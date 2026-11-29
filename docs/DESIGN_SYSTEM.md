@@ -1,63 +1,123 @@
 # Design system — Prime Motors
 
-**Direção aprovada:** Direção 2 — campanha em percurso, com títulos reforçados pela tipografia editorial da Direção 1. Os valores comerciais e o nome Prime Motors permanecem demonstrativos e provisórios.
+## Regra oficial
 
-## Identidade e conteúdo
+**A Direção 2 é a identidade visual definitiva e obrigatória do projeto.** As direções 1 e 3 foram descartadas. Não criar propostas ou identidades alternativas sem solicitação explícita da proprietária.
 
-- “Prime Motors” é nome provisório. O monograma P é uma identificação tipográfica temporária, não um logotipo oficial.
-- A interface é em português brasileiro. Valores monetários, quando definidos, usam BRL.
-- Veículos, valores, especificações e contatos são demonstrativos; não representam estoque, ofertas ou condições comerciais.
-- Fotos atmosféricas aparecem como imagens ilustrativas e não correspondem aos veículos demonstrativos nem representam associação com a concessionária.
-- Não criar depoimentos, marcas parceiras, avaliações, funcionalidades ou dados comerciais sem fonte e autorização.
+Toda nova interface deve consultar e seguir este sistema. Huashu Design pode apoiar a execução, mas deve trabalhar dentro destes tokens e padrões. Evite resultados genéricos; preserve personalidade editorial, consistência, confiança comercial, clareza e usabilidade. O futuro painel administrativo deve manter a mesma identidade e adaptar a densidade à sua função.
 
-## Direção visual aprovada
+O nome Prime Motors, os veículos, preços, estados, contatos e textos comerciais atuais são demonstrativos. Fotos atmosféricas não representam os veículos do catálogo. Não invente fatos comerciais nem sugira relação com marcas ou estoque reais.
 
-- O hero fotográfico em tela ampla, a trilha de seções, a composição editorial e a faixa institucional com fotografia seguem a Direção 2.
-- O hero e a faixa institucional usam tratamento escuro localizado para manter contraste sobre as fotos. A área de veículos e a área de diferenciais usam superfícies claras para preservar respiro, leitura e apresentação comercial.
-- Títulos principais usam uma família serifada de sistema, em escala ampla e peso moderado, com itálico para dar ênfase. Textos, navegação e dados usam uma família sem serifa de sistema.
-- Os cards usam fundo claro, borda fina, sombra discreta e ilustrações demonstrativas em destaque. Cor de ênfase em terracota e lilás suave; não usar vermelho de alerta como cor principal.
-- Não são necessárias fontes externas nem dependências adicionais.
+## Princípios da Direção 2
 
-## Tokens visuais
+- Composição editorial com títulos serifados expressivos, combinados a texto e controles sem serifa.
+- Fotografia atmosférica em áreas de destaque, identificada como ilustrativa e acompanhada por contraste suficiente.
+- Superfícies claras, espaços generosos e ritmo previsível entre seções; fundos escuros ficam restritos à fotografia, ao rodapé e a componentes de navegação correspondentes.
+- Cards comerciais claros, com dados hierarquizados, preço fácil de localizar e estados legíveis por texto e cor.
+- Movimento discreto; nunca comunicar conteúdo ou estado apenas por animação.
+- Manter a identidade aprovada ao ampliar páginas, componentes e estados. Não copiar identidade de sites de referência.
 
-Os tokens são definidos em `src/styles/global.css` e devem ser preferidos a valores isolados em novos componentes.
+## Tokens centralizados
 
-| Token | Valor | Uso |
+`apps/automotive-web/src/styles/tokens.css`, bloco `:root`, é a única fonte para tokens CSS do produto. Componentes e estilos novos devem usar esses tokens; tokens derivados podem representar contextos específicos, mas devem apontar à paleta semântica quando possível.
+
+### Cores
+
+| Grupo | Tokens principais | Aplicação |
 | --- | --- | --- |
-| `--color-page` | `#f4f1eb` | Fundo principal e seção de veículos |
-| `--color-page-soft` | `#ebe7df` | Seção de diferenciais |
-| `--color-surface` | `#fcfbf8` | Superfície base de cards e controles claros |
-| `--color-surface-raised` | `#ffffff` | Cards de veículos |
-| `--color-ink` | `#28272c` | Texto principal sobre fundo claro |
-| `--color-ink-soft` | `#4e4d52` | Texto secundário de alto contraste |
-| `--color-muted` | `#69686c` | Texto auxiliar sobre superfícies claras |
-| `--color-muted-on-dark` | `#d1cfd4` | Texto auxiliar sobre fundo escuro |
-| `--color-accent` | `#a76b50` | Ênfase, links e numeração sobre fundo claro |
-| `--color-accent-bright` | `#c08465` | Ênfase sobre fundo escuro |
-| `--color-lilac` | `#dcc5e8` | Itálico de títulos sobre fotografia |
-| `--color-night` | `#201f25` | Rodapé |
-| `--color-line` | `#d9d4cb` | Bordas e divisores claros |
-| `--color-line-on-dark` | `rgb(255 255 255 / 21%)` | Divisores sobre fundos escuros |
-| `--font-body` | Aptos, Segoe UI, Roboto, Arial | Corpo, navegação, cards e controles |
-| `--font-display` | Georgia, Times New Roman, serif | Títulos principais |
-| `--content-width` | `1280px` | Largura máxima de seções internas |
-| `--container-gutter` | `clamp(22px, 6vw, 88px)` | Margens laterais fluidas |
-| `--space-section` | `clamp(82px, 9vw, 132px)` | Respiro vertical das seções |
-| `--motion-fast` | `180ms ease` | Estados breves de links e controles |
-| `--motion-medium` | `320ms ease` | Elevação e destaque dos cards |
+| Superfícies | `--color-page`, `--color-page-soft`, `--color-surface`, `--color-surface-raised`, `--color-night`, `--color-white` | Fundo, seções, cards e rodapé |
+| Texto | `--color-ink`, `--color-ink-soft`, `--color-muted`, `--color-muted-on-dark`, `--color-copy-on-photo` | Hierarquia tipográfica em fundos claros e escuros |
+| Identidade | `--color-accent`, `--color-accent-bright`, `--color-accent-on-photo`, `--color-accent-on-photo-strong`, `--color-lilac` | Ações, links, numeração e ênfase editorial |
+| Linhas e superfícies de mídia | `--color-line`, `--color-line-on-dark`, `--color-card-border`, `--color-card-border-hover`, `--color-control-hover` | Separação, contornos e hover de controles |
+| Disponibilidade | `--color-status-available*`, `--color-status-reserved*`, `--color-status-sold*` | Texto, contorno e fundo dos três estados |
+| Formulários | `--color-status-error`, `--color-status-error-soft`, `--color-outline-muted` | Erros, avisos e contorno acessível |
+| Apoio | `--color-footer-*`, `--color-menu-*`, `--color-copy-on-photo-*`, `--color-*-border` | Contraste em rodapé, navegação e rótulos |
 
-## Regras de interface e acessibilidade
+Gradientes de seção e ilustrações também ficam centralizados em `--gradient-hero-shade`, `--gradient-hero-shade-mobile`, `--gradient-about-shade`, `--gradient-vehicle-media` e `--gradient-vehicle-placeholder`. Preserve seus valores ao alterar componentes; mudanças de aparência exigem solicitação.
 
-- Usar HTML semântico, hierarquia de títulos coerente, rótulos associados e nomes acessíveis para controles.
-- Garantir navegação por teclado, indicador de foco visível e contraste de texto normal de pelo menos 4,5:1.
-- Corpo de texto com pelo menos 14 px (16 px em interfaces mobile); rótulos com pelo menos 12 px; alvos interativos de pelo menos 44 × 44 px.
-- Respeitar `prefers-reduced-motion`; movimento deve ser discreto e não carregar informação essencial.
-- Validar layouts em 375, 768, 1024 e 1440 px e garantir ausência de rolagem horizontal não intencional.
-- Interfaces devem continuar funcionais sem imagens externas; assets usados precisam ter origem e licença documentadas.
+### Tipografia, espaçamento e movimento
 
-## Implementação e evolução
+| Tokens | Uso |
+| --- | --- |
+| `--font-body`, `--font-display`, `--font-display-weight`, `--tracking-display` | Famílias sem serifa e serifada, peso e desenho dos títulos |
+| `--font-size-body`, `--font-size-body-small`, `--font-size-caption`, `--font-size-button`, `--font-size-navigation`, `--line-height-body` | Escala base e funções tipográficas de interface |
+| `--content-width`, `--container-gutter`, `--space-section` | Largura de leitura, margens fluidas e ritmo vertical |
+| `--space-1` a `--space-16` | Escala de espaçamento para componentes e páginas novos |
+| `--height-control`, `--border-width-default`, `--radius-control` | Dimensão e geometria consistentes dos controles |
+| `--focus-ring`, `--focus-ring-offset` | Foco visível e consistente para teclado |
+| `--motion-fast`, `--motion-medium`, `--shadow-card`, `--shadow-card-hover`, `--shadow-menu` | Transições e elevação discreta |
 
-- O site ativo usa Astro, TypeScript strict, geração estática e conteúdo tipado em `src/data/`.
-- Componentes compartilhados ficam em `src/components/`; o layout base fica em `src/layouts/`.
-- Imagens fotográficas aprovadas para a homepage ficam em `public/images/`; fontes e licença estão em `design-demos/ASSET_SOURCES.md`.
-- Mudanças futuras devem atualizar este arquivo e validar tipos, build, teclado, movimento reduzido e telas responsivas.
+Títulos de campanha podem usar as escalas fluidas `clamp()` existentes para manter o ritmo editorial. Não substituir os títulos serifados por uma escala genérica uniforme.
+
+## Padrões de componentes
+
+### Botões e links de ação
+
+- Usar o padrão `.button` para ações principais; escolher `.button--light` sobre fotografia escura, `.button--primary` em superfícies claras e `.button--secondary` para ação de menor ênfase.
+- Manter altura mínima de 44 px em controles interativos; o botão editorial atual tem 52 px.
+- Texto curto com verbo claro, foco visível, estado desabilitado explícito e contraste suficiente. Links de texto mantêm sublinhado ou outro sinal quando necessários para reconhecimento.
+- Não usar hover como único meio de descoberta.
+
+### Cards
+
+- Veículos: reutilizar `VehicleCard.astro`, com imagem ou placeholder, identificação demonstrativa, especificações em grupos, preço e estado.
+- Manter superfície clara, contorno semântico, sombra moderada e áreas de imagem com proporção consistente. A informação essencial permanece fora da imagem.
+- Não transformar cards em links até existir rota de destino funcional.
+- Novas categorias de card devem seguir a mesma superfície, contorno, hierarquia e comportamento de foco.
+
+### Inputs e formulários
+
+- Usar `.form-layout`, `.form-field`, `.form-label`, `.form-control`, `.form-help` e `.form-message` como base visual.
+- Associar rótulo ao campo; mostrar ajuda e erros em texto próximo; sinalizar erro também com `aria-invalid` e cor sem depender apenas dela.
+- Usar controles de largura total, fundo de superfície, contorno da paleta, dimensões mínimas consistentes e espaço vertical da escala.
+- Mensagens de sucesso e erro devem ser específicas, anunciáveis por tecnologia assistiva e não depender apenas de toast temporário.
+
+## Padrões para etapas futuras
+
+Links de publicações sociais, quando disponíveis no detalhe, são apresentados como links textuais secundários no contexto do veículo. Não usar embeds, imagens externas ou contadores sociais; a seção só aparece quando há links autorizados.
+
+Os padrões abaixo orientam trabalho posterior e não autorizam implementar funcionalidades:
+
+| Área | Padrão visual e de interação |
+| --- | --- |
+| Catálogo | Cabeçalho e rodapé compartilhados, apresentação editorial, filtros compactos quando aprovados, grid responsivo e cards reutilizáveis. |
+| Detalhes do veículo | Galeria com fotos autorizadas, resumo de preço e disponibilidade, dados em grupos legíveis e ação de contato clara. |
+| Login administrativo | Superfície clara e contida, título direto, campos com rótulos, ajuda para erros e ação primária; sem hero de campanha atrás do formulário. |
+| Dashboard | Navegação de trabalho compacta, cabeçalhos claros, indicadores agrupados e listas/tabelas com prioridade à leitura e à tarefa. |
+| Cadastro e edição | Formulários por grupos relacionados, rótulos persistentes, validação junto ao campo, confirmação clara e preservação dos dados em erros. |
+| Upload de fotos e vídeos | Área de seleção identificada, prévias com proporção consistente, progresso e erro textuais, indicação de licença e confirmação de remoção. |
+| Tabelas | Cabeçalhos semânticos, alinhamento previsível de texto e valores, espaçamento de leitura e rolagem contida em telas estreitas. |
+| Modais | Título e ação de fechar visíveis, foco inicial apropriado, foco contido, fechamento por Escape e retorno de foco ao acionador. |
+| Erro, sucesso e disponibilidade | Cor semântica acompanhada de texto e ícone/forma; mensagens específicas e consistentes em páginas, cards e formulários. |
+
+## Acessibilidade e responsividade
+
+- Usar HTML semântico, hierarquia de títulos coerente, nomes acessíveis, navegação por teclado e foco visível.
+- Manter contraste de texto normal de pelo menos 4,5:1 e de elementos de interface conforme WCAG AA.
+- Corpo de texto com pelo menos 14 px (16 px como padrão); rótulos e metadados com pelo menos 12 px; alvos interativos com pelo menos 44 × 44 px.
+- Respeitar `prefers-reduced-motion`. Nenhuma informação pode depender de movimento, cor isolada ou hover.
+- Validar em 375, 768, 1024 e 1440 px; evitar overflow horizontal e preservar leitura quando imagens falharem.
+- Identificar conteúdo e fotos demonstrativos. Documentar origem e licença em [`ASSET_SOURCES.md`](ASSET_SOURCES.md).
+
+## Implementação
+
+- Astro com TypeScript strict e adapter oficial Node em modo standalone. Homepage e catálogo público seguem pré-gerados com `prerender = true`; login, painel e endpoints administrativos renderizam sob demanda.
+- Fonte ativa em `apps/automotive-web/src/`; assets públicos em `apps/automotive-web/public/`. Layouts e padrões reutilizáveis em `apps/automotive-web/src/layouts/` e `apps/automotive-web/src/components/`; estilos globais em `apps/automotive-web/src/styles/global.css`, que importa `tokens.css`.
+- Páginas administrativas usam superfícies claras, títulos serifados, controles e cores dos tokens existentes. O painel privilegia leitura e tarefa; não usa hero de campanha, indicadores fictícios ou aparência de dashboard genérico.
+- Campos de login reutilizam `.form-layout`, `.form-field`, `.form-label`, `.form-control` e `.form-message`; o controle mostrar/ocultar senha deve ter nome e estado acessíveis. Erros ficam junto ao formulário e carregamento não pode impedir tentativa sem JavaScript.
+- Saída de sessão é uma operação POST visível, com estado de foco e retorno ao login; não representar logout como link GET.
+- Consulte [`AGENTS.md`](../AGENTS.md) para regras permanentes, [`ARCHITECTURE.md`](ARCHITECTURE.md) para limites de servidor/dados e [`PROJECT_STATUS.md`](PROJECT_STATUS.md) para escopo concluído e pendências.
+
+## Fundação pública do GOAL 04
+
+- Homepage, catálogo e detalhes do estoque publicado são renderizados sob demanda em Astro. Componentes de navegação e cards continuam Astro. A interação existente usa TypeScript no navegador para menu e comportamento do site, sem hidratação React no público.
+- O título do card abre o detalhe e recebe sublinhado no hover e no foco. O detalhe adota a tipografia editorial, fundo claro, superfície de mídia e estados da Direção 2, com navegação superior escura, breadcrumb e volta ao catálogo. A página mostra as variantes da mídia verificada, com aviso se a imagem estiver indisponível.
+- Os valores de cor, tipografia, espaçamento, contornos, sombras, movimento e foco são os mesmos da baseline em `tokens.css`. Os breakpoints existentes continuam nos pontos de uso em CSS. O detalhe empilha em até 760 px.
+- Tailwind 4.3.5 é compilado via Vite. Apenas o detalhe importa `catalog-utilities.css`, com utilitários `tw:`, sem Preflight. Espaçamento, cores e fontes de marca continuam nos tokens próprios. [Preflight no Tailwind](https://tailwindcss.com/docs/preflight#disabling-preflight)
+- Os WebP licenciados e suas codificações foram preservados. Os elementos informam dimensões intrínsecas e mantêm prioridade alta no hero, carregamento tardio e decodificação assíncrona na região institucional. A mídia opcional do detalhe informa dimensões; as imagens adicionais são tardias.
+
+Capturas Chromium do GOAL 04 em 375, 768, 1024 e 1440 px. As oito imagens comparáveis de homepage e catálogo coincidiram com a baseline. Os detalhes foram inspecionados sem overflow, com navegação por teclado, foco visível, menu operável e contraste de texto aferido. Huashu Design estava indisponível; foram usadas as referências aprovadas deste repositório. [Capturas GOAL 04](screenshots/goal04/)
+
+## Estoque público dinâmico
+
+O GOAL 06C aplica a Direção 2 ao estoque publicado. A homepage mantém a hierarquia editorial e a fotografia atmosférica com crédito. Cards usam fotos verificadas com proporções consistentes. No catálogo, os filtros ficam antes dos resultados e a paginação mantém a consulta. Situações comerciais têm texto explícito. A galeria preserva a foto inteira e oferece miniaturas, botões, teclado e ampliação em diálogo.

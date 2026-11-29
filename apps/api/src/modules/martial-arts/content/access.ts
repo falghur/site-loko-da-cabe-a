@@ -1,0 +1,50 @@
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { sql } from '@platform/database';
+import { boundary, cookie, cookieName, csrf, type AuthRequest } from '../../../core/auth/auth-request.js';
+import { AuthService } from '../../../core/auth/auth.service.js';
+import { DatabaseService } from '../../../core/database/database.service.js';
+
+@Injectable()
+export class SchoolAccess {
+  constructor(@Inject(AuthService) private readonly auth: AuthService, @Inject(DatabaseService) private readonly database: DatabaseService) {}
+  async authorize(request: AuthRequest, organizationId: string, permission: string, mutation = false) {
+    const config = boundary(request, mutation);
+    const { row, csrf: token } = await this.auth.session(cookie(request, cookieName(config, 'session')));
+    if (mutation) csrf(request, token);
+    if (row.organization_id !== organizationId) throw new ForbiddenException('Acesso não autorizado.');
+    const { rows } = await this.database.connections.core.db.execute(sql`
+      SELECT 1 FROM platform.memberships m
+      JOIN platform.organizations o ON o.id=m.organization_id AND o.kind='martial_arts'
+      JOIN platform.sessions s ON s.id=${row.id} AND s.user_id=m.user_id AND s.organization_id=m.organization_id
+      WHERE m.organization_id=${organizationId} AND m.user_id=${row.user_id} AND m.is_active
+        AND s.revoked_at IS NULL AND s.expires_at > now()
+        AND EXISTS (SELECT 1 FROM platform.role_permissions WHERE role_key=m.role_key AND permission_key=${permission})
+    `);
+    if (!rows.length) throw new ForbiddenException('Acesso não autorizado.');
+    return row.user_id;
+  }
+  async isSchool(organizationId: string) {
+    const { rows } = await this.database.connections.core.db.execute(sql`SELECT 1 FROM platform.organizations WHERE id=${organizationId} AND kind='martial_arts'`);
+    return rows.length > 0;
+  }
+  async authorizeAttendance(request:AuthRequest,organizationId:string,sessionId:string,mutation:boolean) {
+    let actor:string;
+    try { return await this.authorize(request,organizationId,mutation?'martial_arts.attendance.manage':'martial_arts.attendance.read',mutation); }
+    catch(error) { if(!(error instanceof ForbiddenException)) throw error; }
+    actor=await this.authorize(request,organizationId,mutation?'martial_arts.attendance.assigned.manage':'martial_arts.attendance.assigned.read',mutation);
+    const {rows}=await this.database.connections.martialArts.db.execute(sql`SELECT 1 FROM platform.class_sessions s JOIN platform.class_instructors ci ON ci.organization_id=s.organization_id AND ci.class_id=s.class_id JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE s.organization_id=${organizationId} AND s.id=${sessionId} AND i.platform_user_id=${actor} AND i.active`);
+    if(!rows.length) throw new ForbiddenException('Acesso não autorizado.');
+    return actor;
+  }
+
+  async authorizeClassAttendance(request:AuthRequest,organizationId:string,classId:string) {
+    let actor:string;
+    try { return await this.authorize(request,organizationId,'martial_arts.attendance.read'); }
+    catch(error) { if(!(error instanceof ForbiddenException)) throw error; }
+    actor=await this.authorize(request,organizationId,'martial_arts.attendance.assigned.read');
+    const {rows}=await this.database.connections.martialArts.db.execute(sql`SELECT 1 FROM platform.classes c JOIN platform.class_instructors ci ON ci.organization_id=c.organization_id AND ci.class_id=c.id JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE c.organization_id=${organizationId} AND c.id=${classId} AND i.platform_user_id=${actor} AND i.active`);
+    if(!rows.length) throw new ForbiddenException('Acesso não autorizado.');
+    return actor;
+  }
+
+}

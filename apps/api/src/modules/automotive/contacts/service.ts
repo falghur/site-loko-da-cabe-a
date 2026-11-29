@@ -1,0 +1,146 @@
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { createHmac, randomUUID } from "node:crypto";
+import { sql } from "@platform/database";
+import { authSecret } from "../../../core/auth/auth.service.js";
+import { DatabaseService } from "../../../core/database/database.service.js";
+import type { z } from "zod";
+import { leadChangeInput, leadListQuery, publicLeadInput, settingsInput } from "./contracts.js";
+
+type Settings = z.infer<typeof settingsInput>;
+type PublicLead = z.infer<typeof publicLeadInput>;
+type Change = z.infer<typeof leadChangeInput>;
+
+function publicSettings(row: Record<string, unknown> | undefined) {
+  if (!row) return null;
+  return {
+    commercialName: row.commercialName, whatsappNumber: row.whatsappNumber, telephone: row.telephone,
+    email: row.email, address: row.address, businessHours: row.businessHours,
+    instagramProfile: row.instagramProfile, whatsappTemplate: row.whatsappTemplate, interestEnabled: row.interestEnabled,
+  };
+}
+function leadState(row: Record<string, unknown>) { return { status: row.status, revision: row.revision }; }
+
+@Injectable()
+export class AutomotiveContacts {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  private get db() { return this.database.connections.automotive.db; }
+
+  async settings(org: string) {
+    const { rows: [row] } = await this.db.execute(sql`SELECT organization_id AS "organizationId", commercial_name AS "commercialName",
+      whatsapp_number AS "whatsappNumber", telephone, email, address, business_hours AS "businessHours",
+      instagram_profile AS "instagramProfile", whatsapp_template AS "whatsappTemplate", interest_enabled AS "interestEnabled",
+      revision, updated_at AS "updatedAt" FROM platform.commercial_settings WHERE organization_id=${org}`);
+    return row ?? null;
+  }
+
+  async saveSettings(org: string, actor: string, input: Settings) {
+    return this.db.transaction(async (tx) => {
+      const { rows: [current] } = await tx.execute(sql`SELECT revision FROM platform.commercial_settings WHERE organization_id=${org} FOR UPDATE`);
+      if (Number(current?.revision ?? 0) !== input.revision) throw new ConflictException("As configurações mudaram. Atualize antes de salvar.");
+      const revision = input.revision + 1;
+      const { rows: [row] } = await tx.execute(sql`INSERT INTO platform.commercial_settings
+        (organization_id,commercial_name,whatsapp_number,telephone,email,address,business_hours,instagram_profile,whatsapp_template,interest_enabled,revision,updated_at,updated_by)
+        VALUES (${org},${input.commercialName},${input.whatsappNumber},${input.telephone},${input.email},${input.address},${input.businessHours},${input.instagramProfile},${input.whatsappTemplate},${input.interestEnabled},${revision},now(),${actor})
+        ON CONFLICT (organization_id) DO UPDATE SET commercial_name=excluded.commercial_name,whatsapp_number=excluded.whatsapp_number,
+          telephone=excluded.telephone,email=excluded.email,address=excluded.address,business_hours=excluded.business_hours,
+          instagram_profile=excluded.instagram_profile,whatsapp_template=excluded.whatsapp_template,interest_enabled=excluded.interest_enabled,
+          revision=excluded.revision,updated_at=now(),updated_by=excluded.updated_by
+        RETURNING organization_id AS "organizationId",commercial_name AS "commercialName",whatsapp_number AS "whatsappNumber",telephone,email,address,
+          business_hours AS "businessHours",instagram_profile AS "instagramProfile",whatsapp_template AS "whatsappTemplate",
+          interest_enabled AS "interestEnabled",revision,updated_at AS "updatedAt"`);
+      await tx.execute(sql`INSERT INTO platform.automotive_settings_events (organization_id,actor_id,revision) VALUES (${org},${actor},${revision})`);
+      return row;
+    });
+  }
+
+  async publicSettings(org: string) { return publicSettings(await this.settings(org) ?? undefined); }
+
+  async submit(input: PublicLead) {
+    if (input.honeypot) return { accepted: true };
+    if (!input.privacyAccepted) throw new BadRequestException("Confirme o aviso de privacidade para enviar.");
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM platform.automotive_lead_limits WHERE organization_id=${input.organizationId} AND window_started < now()-interval '1 day'`);
+      const { rows: [settings] } = await tx.execute(sql`SELECT interest_enabled AS enabled FROM platform.commercial_settings
+        WHERE organization_id=${input.organizationId}`);
+      const interestEnabled = settings?.enabled === true || settings?.enabled === "t";
+      if (!interestEnabled) throw new ConflictException("O formulário de interesse não está disponível.");
+      let vehicle: Record<string, unknown> | null = null;
+      if (input.vehicleSlug) {
+        const { rows: [found] } = await tx.execute(sql`SELECT v.id,v.slug,b.name AS brand,m.name AS model,v.version,v.manufacture_year AS "manufactureYear",
+            v.model_year AS "modelYear",v.commercial_status AS status
+          FROM platform.vehicles v LEFT JOIN platform.vehicle_brands b ON b.organization_id=v.organization_id AND b.id=v.brand_id
+          LEFT JOIN platform.vehicle_models m ON m.organization_id=v.organization_id AND m.id=v.model_id
+          WHERE v.organization_id=${input.organizationId} AND v.slug=${input.vehicleSlug} AND v.publication_status='published' AND v.archived_at IS NULL FOR SHARE OF v`);
+        if (!found) throw new NotFoundException("Este veículo não está disponível para consulta.");
+        vehicle = found;
+      }
+      const contactHash = createHmac("sha256", authSecret()).update(input.organizationId + ":" + input.phone).digest("hex");
+      const { rows: [limit] } = await tx.execute(sql`INSERT INTO platform.automotive_lead_limits
+        (organization_id,contact_hash,window_started,attempts) VALUES (${input.organizationId},${contactHash},now(),1)
+        ON CONFLICT (organization_id,contact_hash) DO UPDATE SET
+          attempts=CASE WHEN platform.automotive_lead_limits.window_started < now()-interval '1 hour' THEN 1 ELSE platform.automotive_lead_limits.attempts+1 END,
+          window_started=CASE WHEN platform.automotive_lead_limits.window_started < now()-interval '1 hour' THEN now() ELSE platform.automotive_lead_limits.window_started END
+        RETURNING attempts`);
+      if (Number(limit.attempts) > 5) throw new HttpException("Muitas solicitações. Tente novamente mais tarde.", HttpStatus.TOO_MANY_REQUESTS);
+      const snapshot = vehicle ? { slug: vehicle.slug, brand: vehicle.brand, model: vehicle.model, version: vehicle.version,
+        manufactureYear: vehicle.manufactureYear, modelYear: vehicle.modelYear, status: vehicle.status } : null;
+      const id = randomUUID();
+      const { rows: [created] } = await tx.execute(sql`INSERT INTO platform.automotive_leads
+        (organization_id,id,vehicle_id,vehicle_snapshot,name,phone,email,message,submission_key)
+        VALUES (${input.organizationId},${id},${vehicle?.id ?? null},${snapshot ? JSON.stringify(snapshot) : null}::jsonb,
+          ${input.name},${input.phone},${input.email},${input.message},${input.submissionKey})
+        ON CONFLICT (organization_id,submission_key) DO NOTHING RETURNING id`);
+      if (!created) throw new ConflictException("Esta solicitação já foi recebida.");
+      await tx.execute(sql`INSERT INTO platform.automotive_lead_events (organization_id,lead_id,event_type,new_state)
+        VALUES (${input.organizationId},${id},'submitted',${JSON.stringify({ status: "new", revision: 1 })}::jsonb)`);
+      return { accepted: true };
+    });
+  }
+
+  async list(org: string, query: z.infer<typeof leadListQuery>) {
+    const parts = [sql`organization_id=${org}`];
+    if (query.status) parts.push(sql`status=${query.status}`);
+    if (query.vehicleId) parts.push(sql`vehicle_id=${query.vehicleId}`);
+    if (query.search) { const pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`; parts.push(sql`(name ILIKE ${pattern} OR phone ILIKE ${pattern} OR coalesce(email,'') ILIKE ${pattern})`); }
+    const where = sql.join(parts.map((part) => sql`(${part})`), sql` AND `);
+    const { rows: [countRow] } = await this.db.execute(sql`SELECT count(*)::integer AS count FROM platform.automotive_leads WHERE ${where}`);
+    const { rows } = await this.db.execute(sql`SELECT id,vehicle_id AS "vehicleId",vehicle_snapshot AS "vehicleSnapshot",name,phone,email,message,status,
+      internal_observations AS "internalObservations",revision,created_at AS "createdAt",updated_at AS "updatedAt"
+      FROM platform.automotive_leads WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT ${query.pageSize+1} OFFSET ${(query.page-1)*query.pageSize}`);
+    return { items: rows.slice(0, query.pageSize), page: query.page, pageSize: query.pageSize, hasMore: rows.length > query.pageSize, total: countRow.count };
+  }
+
+  async leadVehicles(org: string) {
+    const { rows } = await this.db.execute(sql`SELECT DISTINCT ON (vehicle_id) vehicle_id AS id,vehicle_snapshot AS snapshot
+      FROM platform.automotive_leads WHERE organization_id=${org} AND vehicle_id IS NOT NULL
+      ORDER BY vehicle_id,created_at DESC`);
+    return rows;
+  }
+
+  async detail(org: string, id: string) {
+    const { rows: [row] } = await this.db.execute(sql`SELECT id,vehicle_id AS "vehicleId",vehicle_snapshot AS "vehicleSnapshot",name,phone,email,message,status,
+      internal_observations AS "internalObservations",revision,created_at AS "createdAt",updated_at AS "updatedAt"
+      FROM platform.automotive_leads WHERE organization_id=${org} AND id=${id}`);
+    if (!row) throw new NotFoundException("Interessado não encontrado.");
+    const { rows: events } = await this.db.execute(sql`SELECT id,event_type AS event,actor_id AS "actorId",previous_state AS previous,new_state AS current,created_at AS "createdAt"
+      FROM platform.automotive_lead_events WHERE organization_id=${org} AND lead_id=${id} ORDER BY created_at,id`);
+    return { ...row, events };
+  }
+
+  async change(org: string, id: string, actor: string, input: Change) {
+    return this.db.transaction(async (tx) => {
+      const { rows: [current] } = await tx.execute(sql`SELECT status,revision,internal_observations AS "internalObservations" FROM platform.automotive_leads
+        WHERE organization_id=${org} AND id=${id} FOR UPDATE`);
+      if (!current) throw new NotFoundException("Interessado não encontrado.");
+      if (Number(current.revision) !== input.revision) throw new ConflictException("O registro mudou. Atualize para revisar a versão atual.");
+      const { rows: [updated] } = await tx.execute(sql`UPDATE platform.automotive_leads SET status=${input.status},internal_observations=${input.internalObservations},
+        revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id}
+        RETURNING id,vehicle_id AS "vehicleId",vehicle_snapshot AS "vehicleSnapshot",name,phone,email,message,status,
+          internal_observations AS "internalObservations",revision,created_at AS "createdAt",updated_at AS "updatedAt"`);
+      const event = current.status === input.status ? "observations_changed" : "status_changed";
+      await tx.execute(sql`INSERT INTO platform.automotive_lead_events (organization_id,lead_id,actor_id,event_type,previous_state,new_state)
+        VALUES (${org},${id},${actor},${event},${JSON.stringify(leadState(current))}::jsonb,${JSON.stringify(leadState(updated))}::jsonb)`);
+      return updated;
+    });
+  }
+}

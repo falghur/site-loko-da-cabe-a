@@ -1,0 +1,125 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { createLoginChallenge, loginCsrfCookieName, serializeCookie } from "../../lib/security";
+import { centralAuthRequest, copyAuthCookies, usesCentralAuth } from "../../lib/central-auth";
+import { getAppSecurityConfig } from "../../lib/environment";
+
+export const prerender = false;
+
+const queryError = Astro.url.searchParams.get("erro");
+const notice = queryError === "limite"
+  ? "Não foi possível entrar agora. Tente novamente mais tarde."
+  : queryError === "1"
+    ? "E-mail ou senha não conferem."
+    : Astro.url.searchParams.get("saiu") === "1"
+      ? "Sessão encerrada."
+      : "";
+
+let challenge: { token: string } | undefined;
+try {
+  if (usesCentralAuth()) {
+    const result = await centralAuthRequest(Astro.request, "/auth/challenge");
+    if (!result.ok) throw new Error("Desafio indisponível.");
+    const body = await result.json() as { csrf: string };
+    challenge = { token: body.csrf };
+    copyAuthCookies(result, Astro.response.headers);
+  } else {
+    const security = getAppSecurityConfig();
+    const legacy = createLoginChallenge(security.secret);
+    challenge = legacy;
+    Astro.response.headers.append(
+      "Set-Cookie",
+      serializeCookie(loginCsrfCookieName(security.secureCookies), legacy.signedCookie, {
+        secure: security.secureCookies,
+        maxAge: 15 * 60,
+        sameSite: "Strict",
+      }),
+    );
+  }
+} catch {
+  Astro.response.status = 503;
+}
+Astro.response.headers.set("Cache-Control", "no-store, private");
+---
+
+<BaseLayout
+  title="Acesso administrativo | Prime Motors"
+  description="Acesso restrito à área administrativa demonstrativa da Prime Motors."
+  noIndex={true}
+>
+  <main class="admin-login-page">
+    <header class="admin-public-header container">
+      <a class="admin-brand" href="/" aria-label="Prime Motors, retornar à página inicial">
+        <span class="admin-brand__mark" aria-hidden="true">P</span>
+        <span class="admin-brand__copy"><strong>Prime <span>Motors</span></strong><small>Nome provisório</small></span>
+      </a>
+      <a class="admin-return-link" href="/">Retornar ao site <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <section class="admin-login-section container" aria-labelledby="admin-login-title">
+      <div class="admin-login-card">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Área administrativa</p>
+        <h1 id="admin-login-title">Acesso <em>restrito.</em></h1>
+        <p class="admin-login-intro">Entre com as credenciais fornecidas para sua conta administrativa.</p>
+
+        <p
+          class:list={["form-message", "form-message--error"]}
+          id="admin-login-message"
+          role="status"
+          aria-live="polite"
+          tabindex="-1"
+          data-login-message
+          hidden={!notice}
+        >{notice}</p>
+        {!challenge ? (
+          <p class="form-message form-message--error" role="alert">
+            A autenticação ainda não está configurada no servidor.
+          </p>
+        ) : (
+          <form class="form-layout admin-login-form" method="POST" action="/api/admin/login" data-admin-login>
+            <input type="hidden" name="csrf" value={challenge.token} />
+            <div class="form-field">
+              <label class="form-label" for="admin-email">E-mail</label>
+              <input
+                class="form-control"
+                id="admin-email"
+                name="email"
+                type="email"
+                inputmode="email"
+                autocomplete="username"
+                aria-describedby="admin-login-message"
+                maxlength="254"
+                required
+              />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="admin-password">Senha</label>
+              <div class="admin-password-control">
+                <input
+                  class="form-control"
+                  id="admin-password"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  aria-describedby="admin-login-message"
+                  maxlength="1024"
+                  required
+                />
+                <button class="admin-password-toggle" type="button" aria-pressed="false" aria-controls="admin-password">
+                  Mostrar
+                </button>
+              </div>
+            </div>
+            <button class="button button--primary admin-login-submit" type="submit">
+              <span data-submit-label>Entrar</span>
+            </button>
+          </form>
+        )}
+      </div>
+      <p class="admin-login-footnote">Acesso protegido. Não compartilhe suas credenciais.</p>
+    </section>
+  </main>
+  <script>
+    import "../../scripts/admin-login.ts";
+  </script>
+</BaseLayout>

@@ -1,0 +1,37 @@
+{
+  "name": "@platform/automotive-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.13.1"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node --env-file-if-exists=.env ./dist/server/entry.mjs",
+    "preview": "astro preview",
+    "check": "astro check",
+    "db:migrate": "node --env-file-if-exists=.env ./scripts/migrate.mjs",
+    "db:migrate:test": "node --env-file-if-exists=.env ./scripts/migrate.mjs --test",
+    "admin:create": "node --env-file-if-exists=.env ./scripts/create-admin.mjs",
+    "test:unit": "node --test ./scripts/tests/*.test.mjs",
+    "test:smoke": "node ./scripts/test-ui-smoke.mjs",
+    "test:integration": "node --env-file-if-exists=.env ./scripts/test-admin-integration.mjs"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/pg": "8.23.1",
+    "astro": "7.4.13",
+    "typescript": "6.0.3",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/vite": "4.3.5"
+  },
+  "dependencies": {
+    "@platform/automotive-contracts": "workspace:*",
+    "zod": "4.6.7",
+    "@astrojs/node": "11.1.14",
+    "argon2": "0.45.2",
+    "pg": "8.23.1",
+    "@platform/auth-security": "workspace:*"
+  }
+}

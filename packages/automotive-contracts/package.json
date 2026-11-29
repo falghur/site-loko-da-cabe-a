@@ -1,0 +1,21 @@
+{
+  "name": "@platform/automotive-contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./instagram": {
+      "types": "./dist/instagram.d.ts",
+      "default": "./dist/instagram.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

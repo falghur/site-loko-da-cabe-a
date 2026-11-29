@@ -1,0 +1,1 @@
+ALTER TABLE platform.family_groups DROP CONSTRAINT family_group_primary_member;

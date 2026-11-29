@@ -1,25 +1,13 @@
-# Gate de direção visual — GOAL 01.1
+# Identidade visual oficial — Direção 2
 
-## Escolha registrada
+## Decisão permanente
 
-> Escolha aprovada: DIREÇÃO 2.
+**A Direção 2 é a identidade visual definitiva e obrigatória do projeto.** As direções 1 e 3 foram descartadas. Nenhuma proposta alternativa deve ser criada sem solicitação explícita da proprietária.
 
-> Aplicar a Direção 2 como base final da homepage Astro.
+A homepage e o catálogo Astro consolidam a linguagem aprovada: composição editorial, fotografia atmosférica identificada, títulos serifados expressivos, superfícies claras, cartões nítidos e navegação simples. Novas páginas devem reutilizar `docs/DESIGN_SYSTEM.md`; o painel administrativo futuro deve adaptar os mesmos tokens a uma interface de trabalho mais densa.
 
-> Ajustes desejados antes de consolidar:
-> - preservar a elegância e o respiro visual da Direção 2;
-> - aumentar levemente a força e presença dos títulos, aproximando um pouco da confiança tipográfica da Direção 1;
-> - elevar discretamente o impacto das imagens principais, buscando um pouco mais de atmosfera e profundidade, sem transformar o site na estética escura da Direção 3;
-> - dar um pouco mais de presença visual aos cards de veículos, mantendo clareza e sofisticação;
-> - preservar legibilidade, confiança comercial e facilidade de expansão para catálogo, detalhes do veículo e páginas internas.
+## Capturas de referência em produção
 
-## Referências apresentadas
-
-- Primeira tela desktop: `design-demos/screenshots/dir-2.png`
-- Página completa desktop: `design-demos/screenshots/dir-2-full.png`
-- Primeira tela mobile: `design-demos/screenshots/dir-2-mobile.png`
-- Página completa mobile: `design-demos/screenshots/dir-2-mobile-full.png`
-
-## Limites da integração
-
-Aplicar a composição fotográfica de campanha e a navegação por capítulos da Direção 2. Reforçar títulos com escala e desenho editorial, usar cartões mais presentes em superfícies claras e manter as fotografias identificadas como ilustrativas. Manter os dados e seções existentes; não iniciar GOAL 02.
+- Homepage completa: `docs/screenshots/homepage-final-desktop.png` e `homepage-final-mobile.png`.
+- Hero: `docs/screenshots/homepage-final-hero-desktop.png` e `homepage-final-hero-mobile.png`.
+- Catálogo: `docs/screenshots/vehicle-catalog-desktop.png` e `vehicle-catalog-mobile.png`.

@@ -1,0 +1,46 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+export const prerender = false;
+
+const admin = Astro.locals.admin;
+---
+
+<BaseLayout
+  title="Painel administrativo | Prime Motors"
+  description="Área administrativa protegida da Prime Motors."
+  noIndex={true}
+>
+  <main class="admin-dashboard-page">
+    <header class="admin-dashboard-header">
+      <div class="container admin-dashboard-header__inner">
+        <a class="admin-brand admin-brand--dark" href="/" aria-label="Prime Motors, retornar ao site público">
+          <span class="admin-brand__mark" aria-hidden="true">P</span>
+          <span class="admin-brand__copy"><strong>Prime <span>Motors</span></strong><small>Administração</small></span>
+        </a>
+        <nav class="admin-dashboard-nav" aria-label="Navegação administrativa">
+          <span class="admin-dashboard-nav__current" aria-current="page">Visão geral</span>
+          <form method="POST" action="/api/admin/logout">
+            <input type="hidden" name="csrf" value={admin?.csrfToken ?? ""} />
+            <button class="admin-logout" type="submit">Sair</button>
+          </form>
+        </nav>
+      </div>
+    </header>
+
+    <section class="container admin-dashboard-content" aria-labelledby="admin-dashboard-title">
+      <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Área administrativa</p>
+      <h1 id="admin-dashboard-title">Bem-vindo, <em>{admin?.name ?? "administrador"}.</em></h1>
+      <p class="admin-dashboard-intro">Esta área é reservada às ferramentas internas da Prime Motors.</p>
+
+      <section class="admin-stock-panel" aria-labelledby="admin-stock-title">
+        <div class="admin-stock-panel__icon" aria-hidden="true">↗</div>
+        <div>
+          <p class="admin-stock-panel__eyebrow">Próxima estrutura</p>
+          <h2 id="admin-stock-title">Gerenciamento de estoque</h2>
+          <p>O espaço para as ferramentas de estoque será preparado em uma etapa futura.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+</BaseLayout>

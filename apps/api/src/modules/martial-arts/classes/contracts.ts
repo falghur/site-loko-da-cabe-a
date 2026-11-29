@@ -1,0 +1,5 @@
+import { z } from 'zod';
+import { uuid } from '../content/contracts.js';
+const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const session=z.strictObject({id:uuid.optional(),weekday:z.number().int().min(0).max(6),startsAt:time,endsAt:time}).refine(v=>v.startsAt<v.endsAt,{message:'Horário final deve ser posterior ao inicial.'});
+export const classInput=z.strictObject({revision:z.number().int().min(0).max(2147483646),disciplineId:uuid,name:z.string().trim().min(1).max(120),minAge:z.number().int().min(0).max(130).nullable(),maxAge:z.number().int().min(0).max(130).nullable(),experienceLevel:z.string().trim().max(120).nullable(),capacity:z.number().int().min(1).max(10000),location:z.string().trim().max(300).nullable(),active:z.boolean(),publicSchedule:z.boolean(),instructorIds:z.array(uuid).max(30).refine(v=>new Set(v).size===v.length),sessions:z.array(session).max(42)}).refine(v=>v.minAge===null||v.maxAge===null||v.minAge<=v.maxAge).refine(v=>v.sessions.every((a,i)=>v.sessions.every((b,j)=>i===j||a.weekday!==b.weekday||a.endsAt<=b.startsAt||b.endsAt<=a.startsAt)),{message:'Horários da turma se sobrepõem.'});

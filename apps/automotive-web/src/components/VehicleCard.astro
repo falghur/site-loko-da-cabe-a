@@ -1,0 +1,71 @@
+---
+import { browserPhoto } from "../features/catalog/photo-path";
+import type { LiveVehicle } from "../features/catalog/live";
+import { priceInCents, type PublicVehicle } from "../features/catalog/vehicle";
+import { bodyTypeLabels, formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../features/catalog/presentation";
+import VehicleImagePlaceholder from "./VehicleImagePlaceholder.astro";
+
+interface Props {
+  vehicle: PublicVehicle | LiveVehicle;
+  variant?: "featured" | "catalog";
+}
+
+const { vehicle, variant = "catalog" } = Astro.props;
+const isCatalogCard = variant === "catalog";
+const live = "cover" in vehicle;
+const cover = live ? vehicle.cover : vehicle.images[0];
+const src = cover && (live ? browserPhoto(cover.src, "medium") : cover.src);
+const primaryImage = cover && src ? { ...cover, src } : undefined;
+const specs = vehicleSpecs(vehicle);
+const price = vehicle.price === undefined ? undefined : formatBrlFromCents(priceInCents(vehicle.price));
+---
+
+<article class:list={["vehicle-card", isCatalogCard && "vehicle-card--catalog"]}>
+  <div class="vehicle-image-wrap">
+    {primaryImage ? (
+      <img data-inventory-photo={live ? "" : undefined} src={primaryImage.src} alt={primaryImage.alt} width={primaryImage.width} height={primaryImage.height} loading="lazy" decoding="async" />
+    ) : (
+      live ? <p>Foto temporariamente indisponível.</p> : <VehicleImagePlaceholder bodyType={vehicle.bodyType} vehicleSlug={vehicle.slug} />
+    )}
+    {live && primaryImage && <p data-inventory-photo-error hidden>Foto temporariamente indisponível.</p>}
+    {primaryImage && vehicle.demonstration && <span class="demo-badge">Demonstração</span>}
+    {vehicle.featured && <span class="vehicle-featured-badge">{vehicle.demonstration ? "Destaque demonstrativo" : "Destaque"}</span>}
+  </div>
+  <div class="vehicle-card-body">
+    <p class="vehicle-make">{vehicle.brand}</p>
+    <h3 class="vehicle-title"><a class="vehicle-title-link" href={vehiclePath(vehicle.slug)}>{vehicle.model}</a></h3>
+    {vehicle.version && <p class="vehicle-version">{vehicle.version}</p>}
+    {specs.length > 0 && (
+      <ul class="vehicle-specs" aria-label={`Dados de ${vehicle.model}`}>
+        {specs.map(({ label, value }) => <li><span>{label}</span><strong>{value}</strong></li>)}
+      </ul>
+    )}
+    {price && (
+      <div class="vehicle-price-row">
+        <span>{vehicle.demonstration ? "Preço demonstrativo" : vehicle.status === "sold" ? "Preço registrado" : "Preço"}</span><strong>{price}</strong>
+      </div>
+    )}
+    <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
+      <span aria-hidden="true"></span>{statusLabels[vehicle.status]}{vehicle.demonstration && " · demonstrativo"}
+    </p>
+    {isCatalogCard && <span class="vehicle-body-type">{live ? ({ car: "Carro", motorcycle: "Moto" }[vehicle.category] ?? "Veículo") : bodyTypeLabels[vehicle.bodyType]}</span>}
+  </div>
+</article>
+
+
+<script>
+  for (const photo of document.querySelectorAll<HTMLImageElement>("[data-inventory-photo]")) {
+    const fallback = photo.parentElement?.querySelector<HTMLElement>("[data-inventory-photo-error]");
+    const showFallback = () => {
+      photo.hidden = true;
+      if (fallback) fallback.hidden = false;
+    };
+    photo.addEventListener("error", showFallback, { once: true });
+    if (photo.complete && photo.naturalWidth === 0) showFallback();
+  }
+</script>
+
+<style>
+  [data-inventory-photo][hidden] { display: none; }
+  [data-inventory-photo-error]:not([hidden]) { padding: 1rem; }
+</style>

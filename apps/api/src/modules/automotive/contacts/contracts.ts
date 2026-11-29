@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+const phoneInput = z.string().trim().min(8).max(32).transform((value) => value.replace(/[\s().-]/g, ""))
+  .refine((value) => /^\+[1-9]\d{7,14}$/.test(value), "Informe o telefone no formato internacional, por exemplo +5511999999999.");
+const email = z.string().trim().max(254).email().transform((value) => value.toLowerCase()).nullable();
+const optionalText = (max: number) => z.string().trim().max(max).transform((value) => value || null).nullable();
+const instagram = z.string().trim().max(100).url().refine((value) => {
+  try { const url = new URL(value); return url.protocol === "https:" && /^www\.instagram\.com$|^instagram\.com$/.test(url.hostname) && /^\/[A-Za-z0-9._]{1,30}\/?$/.test(url.pathname); }
+  catch { return false; }
+}).nullable();
+const template = z.string().trim().max(500).transform((value) => value || null).nullable().refine((value) =>
+  !value || [...value.matchAll(/\{([^}]+)\}/g)].every(([, name]) => ["vehicle", "status", "url"].includes(name)),
+  "Use somente os campos {vehicle}, {status} e {url}.");
+
+export const settingsInput = z.strictObject({
+  commercialName: z.string().trim().min(1).max(120), whatsappNumber: phoneInput,
+  telephone: phoneInput.nullable(), email, address: optionalText(300), businessHours: z.string().trim().max(500),
+  instagramProfile: instagram, whatsappTemplate: template, interestEnabled: z.boolean(), revision: z.number().int().nonnegative(),
+});
+
+export const publicLeadInput = z.strictObject({
+  organizationId: z.string().uuid(), submissionKey: z.string().uuid(), vehicleSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120).nullable(),
+  name: z.string().trim().min(1).max(120), phone: phoneInput, email: email, message: optionalText(2000),
+  privacyAccepted: z.literal(true), honeypot: z.string().max(200).optional().default(""),
+});
+
+export const leadListQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(["new", "in_progress", "completed", "archived"]).optional(),
+  vehicleId: z.string().uuid().optional(),
+});
+export const leadChangeInput = z.strictObject({
+  revision: z.number().int().positive(), status: z.enum(["new", "in_progress", "completed", "archived"]),
+  internalObservations: z.string().trim().max(4000).nullable().transform((value) => value || null),
+});
+export const uuid = z.string().uuid();

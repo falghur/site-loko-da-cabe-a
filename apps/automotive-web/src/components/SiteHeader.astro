@@ -1,0 +1,46 @@
+---
+import type { PublicCommercialSettings } from "../features/catalog/contacts";
+import { genericWhatsAppUrl } from "../features/catalog/contacts";
+interface Props { settings?: PublicCommercialSettings | null }
+const { settings = null } = Astro.props;
+const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
+const homeHref = isCatalogPage ? "/#inicio" : "#inicio";
+const aboutHref = isCatalogPage ? "/#sobre" : "#sobre";
+const contactHref = settings?.interestEnabled ? "/contato/" : isCatalogPage ? "/#contato" : "#contato";
+const isDetailPage = Astro.url.pathname.startsWith("/veiculos/");
+const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/veiculos/#veiculos" : "#veiculos";
+const exploreHref = isCatalogPage ? catalogAnchor : "/veiculos";
+---
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? "Automotive"}, início`}>
+      <span class="brand-mark" aria-hidden="true">{settings?.commercialName.slice(0, 1) ?? "A"}</span>
+      <span class="brand-copy">
+        <span class="brand-name">{settings?.commercialName ?? "Automotive"}</span>
+        <span class="brand-note">Veículos</span>
+      </span>
+    </a>
+
+    <button
+      class="menu-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Abrir menu de navegação"
+    >
+      <span class="menu-toggle__icon" aria-hidden="true"><span></span><span></span></span>
+    </button>
+
+    <nav class="site-nav" id="primary-navigation" aria-label="Navegação principal">
+      <a href={homeHref}>Início</a>
+      <a href={catalogAnchor}>Veículos</a>
+      <a href={aboutHref}>Sobre nós</a>
+      <a href={contactHref}>Contato</a>
+    </nav>
+
+    <a class="header-cta" href={settings ? genericWhatsAppUrl(settings) : exploreHref} target={settings ? "_blank" : undefined} rel={settings ? "noopener noreferrer" : undefined}>
+      {settings ? "Fale com a equipe" : "Explorar veículos"} <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+</header>

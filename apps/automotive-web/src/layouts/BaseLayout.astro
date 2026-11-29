@@ -1,0 +1,58 @@
+---
+import "../styles/global.css";
+import { configuredPublicOrigin, isIndexablePublicPath } from "../lib/public-seo";
+
+interface Props {
+  title: string;
+  description: string;
+  preloadHero?: boolean;
+  noIndex?: boolean;
+  imagePath?: string;
+  publicPath?: string;
+  breadcrumbs?: readonly { name: string; path: string }[];
+}
+
+const { title, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath } = Astro.props;
+const origin = publicPath ? configuredPublicOrigin() : undefined;
+const canonical = origin && publicPath ? new URL(publicPath, origin).href : undefined;
+const preventIndexing = noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
+const structuredData = origin && breadcrumbs ? JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: breadcrumbs.map(({ name, path }, index) => ({
+    "@type": "ListItem", position: index + 1, name, item: new URL(path, origin).href,
+  })),
+}).replaceAll("<", "\\u003c") : undefined;
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#24232a" />
+    <meta name="description" content={description} />
+    {preventIndexing && <meta name="robots" content="noindex, nofollow" />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {publicPath && (
+      <>
+        <meta property="og:type" content="website" />
+        <meta property="og:locale" content="pt_BR" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        {canonical && <meta property="og:url" content={canonical} />}
+        {origin && (imagePath || preloadHero) && <meta property="og:image" content={new URL(imagePath || "/images/hero-city-atmosphere.webp", origin).href} />}
+      </>
+    )}
+    {structuredData && <script is:inline type="application/ld+json" set:html={structuredData} />}
+    <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href="/images/hero-vehicle.svg" />
+    {preloadHero && <link rel="preload" as="image" href="/images/hero-city-atmosphere.webp" fetchpriority="high" />}
+  </head>
+  <body>
+    <slot />
+    <script>
+      import "../scripts/site.ts";
+    </script>
+  </body>
+</html>

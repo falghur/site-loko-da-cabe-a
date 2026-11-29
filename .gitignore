@@ -1,6 +1,12 @@
 node_modules/
+.goal07b-deps/
 dist/
 .astro/
 .env
 .env.*
 !.env.example
+.turbo/
+coverage/
+/backups/
+*.dump
+*.backup

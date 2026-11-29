@@ -1,0 +1,10 @@
+---
+import '../styles/site.css';
+import { publicOrigin } from '../content/seo';
+const { title, description, schoolName, configured = false } = Astro.props;
+const name = schoolName || 'Escola / Artes Marciais';
+const origin = publicOrigin(import.meta.env.MARTIAL_ARTS_PUBLIC_ORIGIN);
+const canonical = origin ? new URL(Astro.url.pathname, origin).href : undefined;
+const links = [['/sobre/','A escola'],['/modalidades/','Modalidades'],['/professores/','Professores'],['/horarios/','Horários'],['/galeria/','Galeria'],['/contato/','Contato']];
+---
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><meta name="robots" content="noindex,nofollow"/><title>{title} | Artes marciais</title><meta name="description" content={description}/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/>{canonical && <><link rel="canonical" href={canonical}/><meta property="og:url" content={canonical}/></>}</head><body>{!configured && <div class="notice">Informações da escola ainda não configuradas</div>}<header class="header"><a class="brand" href="/">{name}</a><nav class="nav" aria-label="Navegação principal">{links.map(([href,label])=><a href={href}>{label}</a>)}</nav></header><main><slot/></main><footer class="footer"><strong>{name}</strong><span>Artes marciais</span><a href="/contato/">Contato</a></footer></body></html>

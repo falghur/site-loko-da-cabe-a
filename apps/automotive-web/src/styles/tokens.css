@@ -1,0 +1,119 @@
+:root {
+  color-scheme: light;
+  --color-page: #f4f1eb;
+  --color-page-soft: #ebe7df;
+  --color-surface: #fcfbf8;
+  --color-surface-raised: #ffffff;
+  --color-white: #fff;
+  --color-ink: #28272c;
+  --color-ink-soft: #4e4d52;
+  --color-muted: #69686c;
+  --color-muted-on-dark: #d1cfd4;
+  --color-accent: #905740;
+  --color-accent-bright: #c08465;
+  --color-lilac: #dcc5e8;
+  --color-night: #201f25;
+  --color-line: #d9d4cb;
+  --color-line-on-dark: rgb(255 255 255 / 21%);
+  --color-copy-on-photo: #f1eef1;
+  --color-copy-on-photo-quiet: rgb(255 255 255 / 76%);
+  --color-copy-on-photo-muted: rgb(255 255 255 / 82%);
+  --color-copy-on-photo-strong: rgb(255 255 255 / 90%);
+  --color-brand-mark-border: rgb(255 255 255 / 75%);
+  --color-line-on-photo: rgb(255 255 255 / 48%);
+  --color-line-on-photo-soft: rgb(255 255 255 / 25%);
+  --color-border-on-photo: rgb(255 255 255 / 20%);
+  --color-card-overlay-border: rgb(255 255 255 / 48%);
+  --color-card-overlay: rgb(37 35 42 / 82%);
+  --color-card-overlay-light: rgb(252 251 248 / 94%);
+  --color-featured-overlay-border: rgb(255 255 255 / 60%);
+  --color-image-vignette: rgb(40 39 44 / 15%);
+  --color-menu-item-divider: rgb(255 255 255 / 17%);
+  --color-accent-on-photo: #f0c6ab;
+  --color-accent-on-photo-strong: #f0b18c;
+  --color-link-hover-on-dark: #f2cfba;
+  --color-control-hover: #f3ddcf;
+  --color-card-border: #d4cec4;
+  --color-card-border-hover: #c8b8a6;
+  --color-divider-soft: #d0c8bd;
+  --color-outline-muted: #aaa49a;
+  --color-status-available-border: #c7d8cc;
+  --color-status-reserved-border: #dfd1b7;
+  --color-status-sold-border: #d7d4cf;
+  --color-footer-text: #f7f5f3;
+  --color-footer-muted: #c2bfc4;
+  --color-footer-accent: #e7aa87;
+  --color-footer-hover: #efc5aa;
+  --color-menu-surface: #292832;
+  --color-menu-overlay: rgb(34 32 39 / 97%);
+  --color-demo-stamp-backdrop: rgb(20 19 26 / 72%);
+  --color-about-fallback: #38373a;
+  --color-status-error: #9f4038;
+  --color-status-error-soft: #f8edeb;
+  --color-status-available: #3f6d58;
+  --color-status-available-soft: #e9f0eb;
+  --color-status-reserved: #805d2f;
+  --color-status-reserved-soft: #f2ebdf;
+  --color-status-sold: #5d5b60;
+  --color-status-sold-soft: #eceae7;
+  --font-body: "Aptos", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-display-weight: 500;
+  --tracking-display: -0.035em;
+  --font-size-body: 1rem;
+  --font-size-body-small: 0.875rem;
+  --font-size-caption: 0.75rem;
+  --font-size-button: 0.85rem;
+  --font-size-navigation: 0.82rem;
+  --line-height-body: 1.65;
+  --content-width: 1280px;
+  --container-gutter: clamp(22px, 6vw, 88px);
+  --space-section: clamp(82px, 9vw, 132px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --border-width-default: 1px;
+  --radius-control: 0;
+  --height-control: 52px;
+  --focus-ring: 3px solid var(--color-accent);
+  --focus-ring-offset: 4px;
+  --motion-fast: 180ms ease;
+  --motion-medium: 320ms ease;
+  --shadow-card: 0 16px 38px rgb(37 33 29 / 10%);
+  --shadow-card-hover: 0 23px 48px rgb(37 33 29 / 14%);
+  --shadow-menu: 0 18px 30px rgb(0 0 0 / 28%);
+  --gradient-hero-shade:
+    linear-gradient(90deg, rgb(20 19 26 / 68%), rgb(22 20 29 / 40%) 49%, rgb(22 20 29 / 14%) 100%),
+    linear-gradient(0deg, rgb(17 17 23 / 62%), transparent 40%, rgb(17 17 23 / 23%)),
+    radial-gradient(ellipse at 78% 40%, rgb(192 132 101 / 12%), transparent 48%);
+  --gradient-hero-shade-mobile:
+    linear-gradient(90deg, rgb(20 19 26 / 72%), rgb(22 20 29 / 32%) 100%),
+    linear-gradient(0deg, rgb(17 17 23 / 72%), transparent 43%, rgb(17 17 23 / 26%)),
+    radial-gradient(ellipse at 82% 40%, rgb(192 132 101 / 10%), transparent 48%);
+  --gradient-about-shade:
+    linear-gradient(90deg, rgb(24 23 27 / 77%), rgb(24 23 27 / 48%) 55%, rgb(24 23 27 / 15%)),
+    linear-gradient(0deg, rgb(24 23 27 / 43%), transparent 42%);
+  --gradient-vehicle-media:
+    radial-gradient(ellipse at 50% 48%, rgb(220 197 232 / 64%), transparent 64%),
+    radial-gradient(ellipse at 82% 20%, rgb(192 132 101 / 18%), transparent 38%),
+    linear-gradient(135deg, #e5e1da, #f6f4ef 57%, #e6e0d8);
+  --gradient-vehicle-placeholder:
+    radial-gradient(ellipse at 50% 54%, rgb(220 197 232 / 68%), transparent 57%),
+    radial-gradient(ellipse at 84% 14%, rgb(192 132 101 / 19%), transparent 38%),
+    linear-gradient(135deg, #e8e4dd, #f8f6f2 58%, #e6e0d8);
+
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background: var(--color-page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

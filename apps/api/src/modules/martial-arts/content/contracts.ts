@@ -1,0 +1,24 @@
+import { schoolPhone } from "../phone.js";
+import { z } from 'zod';
+export const uuid = z.uuid().transform(value=>value.toLowerCase());
+const optionalText = (max: number) => z.string().trim().max(max);
+const phone = schoolPhone.nullable();
+const revision = z.number().int().min(0).max(2147483646);
+export const settingsInput = z.strictObject({
+  revision, name: z.string().trim().min(1).max(120), introduction: optionalText(4000), history: optionalText(8000),
+  philosophy: optionalText(4000), valuesText: optionalText(4000), homepageText: optionalText(4000),
+  telephone: phone, whatsapp: phone, whatsappMessage: z.string().trim().min(1).max(500).nullable().optional(), email: z.email().max(254).nullable(), address: optionalText(300).nullable(),
+  socialUrl: z.url({protocol:/^https$/}).max(2048).nullable(), businessHours: optionalText(1000),
+  timezone: z.string().max(100).refine(value=>{ try { new Intl.DateTimeFormat('pt-BR',{timeZone:value}); return true; } catch { return false; } }),
+  experimentalEnabled: z.boolean(), published: z.boolean(),
+});
+export const disciplineInput = z.strictObject({
+  revision, slug: z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), name: z.string().trim().min(1).max(120),
+  summary: optionalText(500), description: optionalText(8000), history: optionalText(8000), benefits: optionalText(4000),
+  audience: optionalText(1000), displayOrder: z.number().int().min(0).max(2147483647), active: z.boolean(), published: z.boolean(), photoMediaId: uuid.nullable().optional(),
+});
+export const instructorInput = z.strictObject({
+  revision, name: z.string().trim().min(1).max(120), biography: optionalText(8000), qualifications: optionalText(4000),
+  graduation: optionalText(1000), phone, email: z.email().max(254).nullable(), platformUserId: uuid.nullable(),
+  active: z.boolean(), published: z.boolean(), disciplineIds: z.array(uuid).max(50).refine(ids=>new Set(ids).size===ids.length), photoMediaId: uuid.nullable().optional(),
+});

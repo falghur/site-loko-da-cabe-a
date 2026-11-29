@@ -1,0 +1,164 @@
+---
+import SiteFooter from "../../components/SiteFooter.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import VehicleCard from "../../components/VehicleCard.astro";
+import { liveInventory } from "../../features/catalog/live";
+import { bodyTypeOptions, catalogFilters, sortOptions, statusOptions } from "../../features/catalog/filters";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { liveContactSettings } from "../../features/catalog/contacts";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "no-store");
+const filters = catalogFilters(Astro.url.searchParams);
+const { values } = filters;
+const [inventory, brandResult, contactResult] = await Promise.all([
+  filters.invalid ? null : liveInventory.list(filters.api), liveInventory.brands(), liveContactSettings(),
+]);
+const brands = brandResult.state === "ready" ? brandResult.data : [];
+const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+if (filters.invalid) Astro.response.status = 400;
+if (inventory?.state === "unavailable") Astro.response.status = 503;
+const result = inventory?.state === "ready" ? inventory.data : undefined;
+const vehicles = result?.items ?? [];
+const vehicleCount = `${vehicles.length} ${vehicles.length === 1 ? "veículo nesta página" : "veículos nesta página"}`;
+const categories = { car: "Carros", motorcycle: "Motos", other: "Outros veículos" };
+const pageLink = (number: number) => {
+  const params = new URLSearchParams(Object.entries(values).filter(([, value]) => value !== ""));
+  params.set("page", String(number));
+  return `/veiculos/?${params}#veiculos`;
+};
+
+---
+
+<BaseLayout
+  title={`Veículos | ${commercialSettings?.commercialName ?? "Automotive"}`}
+  description="Consulte veículos publicados, fotografias, especificações e valores."
+  publicPath="/veiculos/"
+  preloadHero={true}
+>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <main id="conteudo" class="catalog-page">
+    <section class="catalog-hero" id="inicio" aria-labelledby="catalog-title">
+      <img
+        class="catalog-hero-image"
+        src="/images/hero-city-atmosphere.webp"
+        width="1440"
+        height="1920"
+        alt="Foto ilustrativa de um carro em movimento ao entardecer, sem relação com o estoque."
+        fetchpriority="high"
+      />
+      <div class="catalog-hero-shade" aria-hidden="true"></div>
+      <SiteHeader settings={commercialSettings} />
+
+      <div class="container catalog-hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Catálogo de veículos</p>
+          <h1 id="catalog-title">Seu próximo<br /><em>caminho.</em></h1>
+        <p>
+          Explore o estoque e encontre veículos por categoria, marca e faixa de preço.
+        </p>
+        <a class="button button--light" href="#veiculos">
+          Ver os veículos <span aria-hidden="true">↓</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section catalog-section" id="veiculos" aria-labelledby="vehicles-title">
+      <div class="container">
+        <div class="catalog-section-heading">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {commercialSettings?.commercialName ?? "Catálogo"} · Veículos</p>
+            <h2 id="vehicles-title">Uma seleção<br /><em>para cada caminho.</em></h2>
+          </div>
+          <p class="section-intro">
+            Use os filtros para encontrar veículos e consulte a situação de cada um.
+          </p>
+        </div>
+
+        <form class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
+          <label>Busca<input type="search" name="search" value={values.search} maxlength="100" /></label>
+          <label>Categoria<select name="category">
+            <option value="">Todas</option>
+            {Object.entries(categories).map(([value, label]) => <option value={value} selected={values.category === value}>{label}</option>)}
+          </select></label>
+          <label>Marca<select name="brand">
+            <option value="">Todas</option>
+            {brands.map((brand) => <option value={brand} selected={values.brand === brand}>{brand}</option>)}
+          </select></label>
+          <label>Modelo<input name="model" placeholder="Digite o nome do modelo" value={values.model} maxlength="100" /></label>
+          <label>Carroceria<select name="bodyType">
+            <option value="">Todas</option>
+            {Object.entries(bodyTypeOptions).map(([value, label]) => <option value={value} selected={values.bodyType === value}>{label}</option>)}
+          </select></label>
+          <label>Preço mínimo (R$)<input name="min" inputmode="decimal" value={values.min} /></label>
+          <label>Preço máximo (R$)<input name="max" inputmode="decimal" value={values.max} /></label>
+          <label>Situação<select name="status">
+            <option value="">Todas</option>
+            {Object.entries(statusOptions).map(([value, label]) => <option value={value} selected={values.status === value}>{label}</option>)}
+          </select></label>
+          <label>Ordenar por<select name="sort">
+            {Object.entries(sortOptions).map(([value, label]) => <option value={value} selected={values.sort === value}>{label}</option>)}
+          </select></label>
+          <div class="catalog-filter-actions">
+            <button class="button" type="submit">Aplicar filtros</button>
+            <a href="/veiculos/#veiculos">Limpar filtros</a>
+          </div>
+        </form>
+
+        {result && <p class="catalog-count" role="status">{vehicleCount}</p>}
+        {vehicles.length ? (
+          <div class="vehicle-grid catalog-grid">
+            {vehicles.map((vehicle) => <VehicleCard vehicle={vehicle} variant="catalog" />)}
+          </div>
+        ) : (
+          <div class="catalog-empty-state" role="status">
+            <h3>{filters.invalid ? "Revise os filtros informados."
+              : inventory?.state === "unconfigured" ? "O estoque público ainda não foi configurado."
+              : inventory?.state === "unavailable" ? "O catálogo está temporariamente indisponível."
+              : filters.active || filters.page > 1 ? "Nenhum veículo encontrado." : "Nenhum veículo publicado no momento."}</h3>
+            {!filters.invalid && (filters.active || filters.page > 1) && <a href="/veiculos/#veiculos">Voltar ao catálogo</a>}
+          </div>
+        )}
+        {result && (result.page > 1 || result.hasMore) && (
+          <nav class="catalog-pagination" aria-label="Páginas do catálogo">
+            {result.page > 1 && <a href={pageLink(result.page - 1)}>Página anterior</a>}
+            <span aria-current="page">Página {result.page}</span>
+            {result.hasMore && result.page < 10000 && <a href={pageLink(result.page + 1)}>Próxima página</a>}
+          </nav>
+        )}
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter settings={commercialSettings} />
+</BaseLayout>
+
+<style>
+  .catalog-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 1rem;
+    padding-block: 1.25rem;
+    margin-block-end: 1rem;
+    border-block: 1px solid currentColor;
+  }
+  .catalog-filters label { display: grid; gap: .35rem; min-width: 0; }
+  .catalog-filters :is(input, select) {
+    width: 100%;
+    min-height: 44px;
+    padding: .5rem;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  .catalog-filter-actions, .catalog-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+  .catalog-filter-actions { grid-column: 1 / -1; }
+  .catalog-pagination { margin-top: 2rem; }
+</style>

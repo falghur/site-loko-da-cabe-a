@@ -1,0 +1,33 @@
+{
+  "name": "@platform/database",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit",
+    "provision": "node scripts/provision.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "status": "node scripts/migrate.mjs --status",
+    "test:integration": "node scripts/test-integration.mjs",
+    "auth:import": "node scripts/import-legacy-auth.mjs",
+    "auth:provision": "node scripts/provision-identity.mjs",
+    "auth:test": "node scripts/test-auth.mjs",
+    "inventory:test": "node scripts/test-inventory.mjs"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "@platform/auth-security": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.0.1",
+    "@types/pg": "8.23.1",
+    "typescript": "6.0.3"
+  }
+}

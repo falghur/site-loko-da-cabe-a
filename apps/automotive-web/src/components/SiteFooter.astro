@@ -1,0 +1,56 @@
+---
+import type { PublicCommercialSettings } from "../features/catalog/contacts";
+import { genericWhatsAppUrl } from "../features/catalog/contacts";
+interface Props { settings?: PublicCommercialSettings | null }
+const { settings = null } = Astro.props;
+const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
+const homeHref = isCatalogPage ? "/#inicio" : "#inicio";
+const aboutHref = isCatalogPage ? "/#sobre" : "#sobre";
+const vehiclesHref = Astro.url.pathname.startsWith("/veiculos/") && Astro.url.pathname !== "/veiculos/"
+  ? "/veiculos/#veiculos" : "#veiculos";
+const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
+---
+
+<footer class="site-footer" id="contato">
+  <div class="container">
+    <div class="footer-top">
+      <div class="footer-brand-column">
+        <a class="brand brand--footer" href={homeHref} aria-label={`${settings?.commercialName ?? "Automotive"}, início`}>
+          <span class="brand-mark" aria-hidden="true">{settings?.commercialName.slice(0, 1) ?? "A"}</span>
+          <span class="brand-copy">
+            <span class="brand-name">{settings?.commercialName ?? "Automotive"}</span>
+            <span class="brand-note">Veículos</span>
+          </span>
+        </a>
+        {settings?.businessHours && <p>{settings.businessHours}</p>}
+      </div>
+
+      <div class="footer-column">
+        <h2>Navegação</h2>
+        <nav class="footer-nav" aria-label="Navegação do rodapé">
+          <a href={homeHref}>Início</a>
+          <a href={vehiclesHref}>Veículos</a>
+          <a href={aboutHref}>Sobre nós</a>
+          <a href={settings?.interestEnabled ? "/contato/" : contactHref}>Contato</a>
+        </nav>
+      </div>
+
+      <div class="footer-column footer-contact">
+        <h2>Contato</h2>
+        {settings?.email && <p><span>E-mail</span><a href={`mailto:${settings.email}`}>{settings.email}</a></p>}
+        {settings?.telephone && <p><span>Telefone</span><a href={`tel:${settings.telephone}`}>{settings.telephone}</a></p>}
+        {settings && <p><span>WhatsApp</span><a href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Fale com a equipe</a></p>}
+        {settings?.address && <p><span>Endereço</span><strong>{settings.address}</strong></p>}
+        {settings?.instagramProfile && <p><span>Instagram</span><a href={settings.instagramProfile} target="_blank" rel="noopener noreferrer">Perfil oficial</a></p>}
+        {!settings && <p>Os canais de contato ainda não foram configurados.</p>}
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p>
+        © <span id="current-year">2026</span> {settings?.commercialName ?? "Automotive"}. Todos os direitos reservados.
+      </p>
+      <a href={homeHref}>Voltar ao topo <span aria-hidden="true">↑</span></a>
+    </div>
+  </div>
+</footer>

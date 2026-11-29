@@ -1,0 +1,5 @@
+---
+const { state } = Astro.props;
+---
+{state === 'unconfigured' && <div class="empty" role="status">As informações da escola ainda não estão configuradas.</div>}
+{state === 'unavailable' && <div class="empty" role="status">As informações estão temporariamente indisponíveis. Tente novamente mais tarde.</div>}

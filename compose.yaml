@@ -1,0 +1,182 @@
+name: meuprojeto
+
+x-app: &app
+  image: platform-workspace-dev:node26.13.1-pnpm10.34.9
+  pull_policy: never
+  init: true
+  environment:
+    NODE_ENV: development
+
+x-postgres-files: &postgres-files
+  - ./infra/postgres/pg_hba.conf:/etc/platform/pg_hba.conf:ro
+  - ./infra/backups:/opt/platform/backups:ro
+
+services:
+  automotive-web:
+    <<: *app
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: development
+    command: ["--filter", "@platform/automotive-web", "dev", "--host", "0.0.0.0", "--port", "4321"]
+    environment:
+      NODE_ENV: development
+      AUTOMOTIVE_PUBLIC_ORIGIN: ${AUTOMOTIVE_PUBLIC_ORIGIN:-}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      APP_SECRET: ${APP_SECRET:?Configure APP_SECRET em .env}
+      AUTOMOTIVE_AUTH_MODE: ${AUTOMOTIVE_AUTH_MODE:-legacy}
+      AUTOMOTIVE_AUTH_ORGANIZATION_ID: ${AUTOMOTIVE_AUTH_ORGANIZATION_ID:-}
+      AUTOMOTIVE_PUBLIC_ORGANIZATION_ID: ${AUTOMOTIVE_PUBLIC_ORGANIZATION_ID:-}
+      AUTOMOTIVE_PUBLIC_API_ORIGIN: http://api:3000
+      AUTOMOTIVE_PUBLIC_INDEXING: "false"
+      AUTH_BRIDGE_KEY: ${AUTH_BRIDGE_KEY:-}
+      DATABASE_URL: ${LEGACY_RUNTIME_DATABASE_URL:-}
+      PLATFORM_REQUIRE_LEGACY_RUNTIME: "1"
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4321/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  martial-arts-web:
+    <<: *app
+    environment:
+      NODE_ENV: development
+      MARTIAL_ARTS_PUBLIC_ORIGIN: ${MARTIAL_ARTS_PUBLIC_ORIGIN:-}
+      MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
+      MARTIAL_ARTS_PUBLIC_API_ORIGIN: http://api:3000
+      MARTIAL_ARTS_APP_ORIGIN: ${MARTIAL_ARTS_APP_ORIGIN:-http://localhost:4322}
+      AUTH_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      AUTH_BRIDGE_KEY: ${AUTH_BRIDGE_KEY:-}
+    command: ["--filter", "@platform/martial-arts-web", "dev"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4322/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  admin:
+    <<: *app
+    command: ["--filter", "@platform/admin", "dev"]
+    environment:
+      NODE_ENV: development
+      ADMIN_AUTH_ORIGIN: http://admin.localhost:${ADMIN_PORT:-5173}
+      ADMIN_AUTH_BRIDGE_KEY: ${ADMIN_AUTH_BRIDGE_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  api:
+    <<: *app
+    env_file: ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.runtime
+    command: ["--filter", "@platform/api", "dev"]
+    environment:
+      NODE_ENV: development
+      MARTIAL_ARTS_APP_ORIGIN: ${MARTIAL_ARTS_APP_ORIGIN:-http://localhost:4322}
+      AUTH_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      ADMIN_AUTH_ORIGIN: http://admin.localhost:${ADMIN_PORT:-5173}
+      ADMIN_AUTH_BRIDGE_KEY: ${ADMIN_AUTH_BRIDGE_KEY:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_BRIDGE_KEY: ${AUTH_BRIDGE_KEY:-}
+      MEDIA_STORAGE_ROOT: /var/lib/platform/media
+    volumes:
+      - platform-media-data:/var/lib/platform/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-automotive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD em .env}
+    command: ["postgres", "-c", "hba_file=/etc/platform/pg_hba.conf", "-c", "platform.cluster_kind=development"]
+    volumes:
+      - ./infra/postgres/pg_hba.conf:/etc/platform/pg_hba.conf:ro
+      - ./infra/backups:/opt/platform/backups:ro
+      - automotive-pg:/var/lib/postgresql
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  postgres-test:
+    image: postgres:18.7
+    profiles: [test]
+    environment:
+      POSTGRES_DB: automotive_test
+      POSTGRES_USER: automotive_test
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
+    command: ["postgres", "-c", "hba_file=/etc/platform/pg_hba.conf", "-c", "platform.cluster_kind=test"]
+    volumes: *postgres-files
+    networks: [database-test]
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck: *pg-health
+
+  db-tools:
+    <<: *app
+    profiles: [tools]
+    env_file:
+      - ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.runtime
+      - ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.migrator
+    environment:
+      PLATFORM_DB_CLUSTER: development
+      LEGACY_DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL em .env}
+      LEGACY_RUNTIME_DATABASE_URL: ${LEGACY_RUNTIME_DATABASE_URL:-}
+      PLATFORM_DB_ADMIN_USER: ${POSTGRES_USER:-automotive}
+      PLATFORM_DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD em .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--filter", "@platform/database", "status"]
+
+  db-test:
+    <<: *app
+    env_file: ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.test
+    profiles: [test]
+    networks: [database-test]
+    extra_hosts: ["automotive.localhost:127.0.0.1", "admin.localhost:127.0.0.1"]
+    environment:
+      PLATFORM_DB_CLUSTER: test
+      PLATFORM_DB_ADMIN_USER: automotive_test
+      PLATFORM_DB_ADMIN_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-}
+      TEST_LEGACY_RUNTIME_DATABASE_URL: ${TEST_LEGACY_RUNTIME_DATABASE_URL:-}
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    command: ["--filter", "@platform/database", "status"]
+
+  auth-browser:
+    extends:
+      service: db-test
+    profiles: [browser]
+    image: platform-auth-browser-test:node26.13.1
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: browser-test
+    environment:
+      AUTH_CHROMIUM: "1"
+    shm_size: "256mb"
+    command: ["exec", "sh", "-ec", "pnpm build && pnpm --filter @platform/database auth:test"]
+
+networks:
+  database-test:
+    internal: true
+
+volumes:
+  automotive-pg:
+  platform-media-data:

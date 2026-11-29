@@ -1,0 +1,31 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import InterestForm from "../components/InterestForm.astro";
+import { liveContactSettings, genericWhatsAppUrl } from "../features/catalog/contacts";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "no-store");
+const result = await liveContactSettings();
+const settings = result.state === "ready" ? result.data : null;
+---
+
+<BaseLayout title={`Contato | ${settings?.commercialName ?? "Automotive"}`} description="Entre em contato com a equipe." noIndex>
+  <div class="detail-navigation"><SiteHeader settings={settings} /></div>
+  <main class="container contact-page">
+    <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Atendimento</p>
+    <h1>Como podemos ajudar?</h1>
+    {settings ? <>
+      {settings.interestEnabled && <InterestForm settings={settings} />}
+      {settings.whatsappNumber && <p><a class="button" href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp</a></p>}
+      {!settings.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
+    </> : <p>Os canais de atendimento ainda não estão configurados.</p>}
+  </main>
+  <SiteFooter settings={settings} />
+</BaseLayout>
+
+<style>
+  .contact-page { min-height: 55vh; padding-block: var(--space-section); }
+  .contact-page h1 { font: var(--font-display-weight) clamp(2.4rem, 6vw, 4.2rem)/1.1 var(--font-display); margin-block: var(--space-4) var(--space-8); }
+</style>

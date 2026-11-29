@@ -1,0 +1,126 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import BenefitCard from "../components/BenefitCard.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import VehicleCard from "../components/VehicleCard.astro";
+import { benefits } from "../data/benefits";
+import { liveInventory } from "../features/catalog/live";
+import { liveContactSettings } from "../features/catalog/contacts";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "no-store");
+const inventory = await liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" });
+const contactResult = await liveContactSettings();
+const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
+if (inventory.state === "unavailable") Astro.response.status = 503;
+---
+
+<BaseLayout
+  title={`${commercialSettings?.commercialName ?? "Automotive"} | Veículos`}
+  description="Consulte veículos publicados e entre em contato com a equipe."
+  publicPath="/"
+  preloadHero={true}
+>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <main id="conteudo">
+    <section class="hero" id="inicio" aria-labelledby="hero-title">
+      <img
+        class="hero-image"
+        src="/images/hero-city-atmosphere.webp"
+        width="1440"
+        height="1920"
+        alt="Carro em movimento em uma rua urbana ao entardecer. Foto ilustrativa, sem relação com o estoque."
+        fetchpriority="high"
+      />
+      <div class="hero-shade" aria-hidden="true"></div>
+      <SiteHeader settings={commercialSettings} />
+
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Uma experiência automotiva</p>
+        <h1 id="hero-title">Escolhas que<br /><em>movem você.</em></h1>
+        <p class="hero-description">
+          Uma nova forma de descobrir veículos, com uma seleção de estoque e uma experiência pensada para cada caminho.
+        </p>
+        <a class="button button--light" href="/veiculos">
+          Explorar veículos <span aria-hidden="true">↗</span>
+        </a>
+        <p class="photo-credit">Foto ilustrativa · iam hogir / Pexels</p>
+      </div>
+
+      <nav class="chapter-rail" aria-label="Atalhos de seção">
+        <a href="#veiculos"><b>01</b><span>Veículos</span></a>
+        <a href="#diferenciais"><b>02</b><span>Diferenciais</span></a>
+        <a href="#sobre"><b>03</b><span>Sobre</span></a>
+      </nav>
+    </section>
+
+    <section class="section vehicles-section" id="veiculos" aria-labelledby="vehicles-title">
+      <div class="container">
+        <div class="section-heading section-heading--split">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 01 / Em destaque</p>
+            <h2 id="vehicles-title">Feitos para ir<br /><em>mais longe.</em></h2>
+          </div>
+          <p class="section-intro">
+            Veja os veículos selecionados e consulte as informações de cada modelo.
+          </p>
+        </div>
+
+        <div class="vehicle-grid">
+          {featuredVehicles.map((vehicle) => (
+            <VehicleCard vehicle={vehicle} variant="featured" />
+          ))}
+        </div>
+        <div class="vehicle-section-actions">
+          {featuredVehicles.length === 0 && <p>{inventory.state === "unavailable"
+            ? "Não foi possível carregar os destaques agora."
+            : inventory.state === "unconfigured" ? "O estoque público ainda não foi configurado."
+            : "Nenhum veículo em destaque no momento."}</p>}
+          <a class="vehicle-catalog-link" href="/veiculos">Ver catálogo completo <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section benefits-section" id="diferenciais" aria-labelledby="benefits-title">
+      <div class="container benefits-grid">
+        <div class="section-heading">
+          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 02 / O que nos move</p>
+          <h2 id="benefits-title">Mais clareza em<br /><em>cada escolha.</em></h2>
+          <p class="section-intro">Uma proposta de atendimento construída em torno do que importa para você.</p>
+        </div>
+
+        <ol class="benefit-list">
+          {benefits.map((benefit, index) => <BenefitCard benefit={benefit} index={index + 1} />)}
+        </ol>
+      </div>
+    </section>
+
+    <section class="about-section" id="sobre" aria-labelledby="about-title">
+      <img
+        src="/images/about-highway-sunset.webp"
+        width="1800"
+        height="1012"
+        decoding="async"
+        alt="Rodovia urbana ao entardecer. Foto ilustrativa, sem relação com a concessionária."
+        loading="lazy"
+      />
+      <div class="about-shade" aria-hidden="true"></div>
+      <div class="container about-copy">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 03 / Sobre a concessionária</p>
+        <h2 id="about-title">Uma jornada com<br /><em>mais intenção.</em></h2>
+        <p class="about-lead">{commercialSettings?.commercialName ?? "Concessionária"}</p>
+        <p>
+          Consulte os veículos disponíveis e fale com a equipe pelos canais de contato configurados.
+        </p>
+        <a class="quiet-link" href="#contato">Fale com a equipe <span aria-hidden="true">↗</span></a>
+        <small>Foto ilustrativa · German Korb / Pexels</small>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter settings={commercialSettings} />
+</BaseLayout>

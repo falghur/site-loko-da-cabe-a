@@ -1,0 +1,151 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import PublicVehicleGallery from "../../components/PublicVehicleGallery.astro";
+import { liveInventory } from "../../features/catalog/live";
+import { browserPhoto } from "../../features/catalog/photo-path";
+import { priceInCents } from "../../features/catalog/vehicle";
+import { formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
+import { liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
+import InterestForm from "../../components/InterestForm.astro";
+import "../../styles/catalog-utilities.css";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "no-store");
+const slug = Astro.params.slug ?? "";
+const result = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
+  ? await liveInventory.detail(slug) : { state: "missing" as const };
+const contactResult = await liveContactSettings();
+const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+const vehicle = result.state === "ready" ? result.data : undefined;
+const unavailable = result.state === "unavailable" || result.state === "unconfigured";
+if (!vehicle) Astro.response.status = unavailable ? 503 : 404;
+const path = vehiclePath(slug);
+const errorTitle = unavailable ? "Detalhes temporariamente indisponíveis" : "Veículo não encontrado";
+const title = vehicle ? [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ") : errorTitle;
+const breadcrumbs = [
+  { name: "Início", path: "/" },
+  { name: "Veículos", path: "/veiculos/" },
+  { name: title, path },
+];
+const specs = vehicle ? vehicleSpecs(vehicle) : [];
+const category = vehicle?.category === "car" ? "Carro" : vehicle?.category === "motorcycle" ? "Moto" : "Veículo";
+const description = vehicle?.description ?? errorTitle;
+const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
+
+---
+
+<BaseLayout title={`${title} | ${commercialSettings?.commercialName ?? "Automotive"}`} description={description} publicPath={path} noIndex={!vehicle} imagePath={cover || undefined} breadcrumbs={vehicle ? breadcrumbs : undefined}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <div class="detail-navigation"><SiteHeader settings={commercialSettings} /></div>
+  <main id="conteudo" class="container detail">
+    {vehicle ? <>
+      <nav aria-label="Caminho da página" class="detail-breadcrumbs">
+        <ol>
+          {breadcrumbs.slice(0, -1).map(({ name, path: href }) => <li><a href={href}>{name}</a></li>)}
+          <li aria-current="page">{vehicle.model}</li>
+        </ol>
+      </nav>
+      <article class="detail-grid">
+        <header class="detail-heading">
+          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>{category}</p>
+          <h1>{vehicle.model}</h1>
+          <p class="detail-version">{vehicle.brand}{vehicle.version && ` · ${vehicle.version}`}</p>
+        </header>
+        <div class="detail-media"><PublicVehicleGallery vehicle={vehicle} /></div>
+        <div class="detail-copy">
+          {vehicle.description && <p>{vehicle.description}</p>}
+          <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
+            <span aria-hidden="true"></span>{statusLabels[vehicle.status]}
+          </p>
+          {commercialSettings && <a class="button detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
+            {vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"}
+          </a>}
+          <div class="vehicle-price-row">
+            <span>{vehicle.status === "sold" ? "Preço registrado" : "Preço"}</span>
+            <strong>{formatBrlFromCents(priceInCents(vehicle.price))}</strong>
+          </div>
+
+          <h2>Especificações</h2>
+          <dl class="detail-specs">
+            <div><dt>Categoria</dt><dd>{category}</dd></div>
+            {specs.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+            {vehicle.color && <div><dt>Cor</dt><dd>{vehicle.color}</dd></div>}
+            {vehicle.engine && <div><dt>Motor</dt><dd>{vehicle.engine}</dd></div>}
+            {vehicle.category === "car" && vehicle.doors && <div><dt>Portas</dt><dd>{vehicle.doors}</dd></div>}
+            {vehicle.displacementCc && <div><dt>Cilindrada</dt><dd>{vehicle.displacementCc} cm³</dd></div>}
+          </dl>
+          {vehicle.features.length > 0 && <section><h2>Equipamentos</h2><ul>{vehicle.features.map((name) => <li>{name}</li>)}</ul></section>}
+          {vehicle.socialLinks?.length ? <section class="social-links"><h2>Conteúdos no Instagram</h2><ul>{vehicle.socialLinks.map((link) => <li>
+            <a href={link.url} target="_blank" rel="noopener noreferrer">{link.title || (link.type === "instagram-reel" ? "Assistir Reel no Instagram" : "Ver publicação no Instagram")}</a>
+          </li>)}</ul></section> : null}
+          {commercialSettings?.interestEnabled && <InterestForm settings={commercialSettings} vehicle={{ slug: vehicle.slug,
+            name: [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" "), status: vehicle.status }} />}
+          <a class="quiet-link" href="/veiculos/#veiculos"><span aria-hidden="true">←</span> Voltar ao catálogo</a>
+        </div>
+      </article>
+    </> : <section class="catalog-empty-state">
+      <h1>{errorTitle}</h1>
+      <p>{result.state === "unconfigured" ? "O estoque público ainda não foi configurado."
+        : unavailable ? "Tente novamente em alguns instantes." : "Este veículo não está listado no catálogo."}</p>
+      <a href="/veiculos/#veiculos">Voltar ao catálogo</a>
+    </section>}
+  </main>
+  <SiteFooter settings={commercialSettings} />
+</BaseLayout>
+
+<style>
+  .detail-navigation { background: var(--color-night); }
+  .detail-navigation :global(.site-header) { position: relative; }
+  .detail { padding-block: var(--space-8) var(--space-section); }
+  .detail-breadcrumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-8);
+    padding: 0;
+    list-style: none;
+  }
+  .detail-breadcrumbs li + li::before { content: "/"; margin-inline-end: var(--space-2); }
+  .detail-breadcrumbs a { text-decoration: underline; text-underline-offset: 0.16em; }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    grid-template-areas: "media heading" "media copy";
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    column-gap: clamp(var(--space-6), 5vw, var(--space-16));
+    row-gap: var(--space-4);
+  }
+  .detail-heading { grid-area: heading; min-width: 0; }
+  .detail-media { grid-area: media; }
+  .detail-copy { grid-area: copy; }
+  .detail-heading h1, .detail-copy h2 {
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-weight: var(--font-display-weight);
+    line-height: 1.12;
+    letter-spacing: var(--tracking-display);
+  }
+  .detail-heading h1 { margin: var(--space-2) 0 var(--space-3); font-size: clamp(2.5rem, 6vw, 4.5rem); }
+  .detail-copy h2 { margin: var(--space-6) 0 var(--space-3); font-size: clamp(1.5rem, 3vw, 2rem); }
+  .detail-version { color: var(--color-muted); }
+  .detail-copy :global(.demo-note) { margin-block: var(--space-4); }
+  .detail-copy :global(.vehicle-status) { margin-block: var(--space-4); }
+  .detail-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-6); }
+  .detail-specs div { border-top: 1px solid var(--color-line); padding-top: var(--space-2); }
+  .detail-specs dt { color: var(--color-muted); font-size: var(--font-size-body-small); }
+  .detail-specs dd { margin: 0; color: var(--color-ink); }
+  .detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
+  .detail-gallery img { width: 100%; height: auto; }
+
+  @media (max-width: 760px) {
+    .detail-grid {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "heading" "media" "copy";
+      grid-template-rows: auto;
+    }
+  }
+</style>

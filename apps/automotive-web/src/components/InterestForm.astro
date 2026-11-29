@@ -1,0 +1,46 @@
+---
+import type { PublicCommercialSettings } from "../features/catalog/contacts";
+interface Props {
+  settings: PublicCommercialSettings;
+  vehicle?: { slug: string; name: string; status: "available" | "reserved" | "sold" };
+}
+const { vehicle } = Astro.props;
+const submissionKey = crypto.randomUUID();
+---
+
+<section class="interest-section" aria-labelledby="interest-title">
+  <h2 id="interest-title">{vehicle ? "Tenho interesse neste veículo" : "Fale com a equipe"}</h2>
+  {vehicle?.status === "sold" && <p>Este veículo foi vendido. Sua mensagem será sobre opções semelhantes.</p>}
+  {vehicle?.status === "reserved" && <p>Este veículo está reservado. A equipe poderá confirmar a situação atual, sem garantia de disponibilidade.</p>}
+  <form class="interest-form" data-interest-form method="post" action="/api/public/automotive/interests">
+    <input type="hidden" name="submissionKey" value={submissionKey} />
+    <input type="hidden" name="vehicleSlug" value={vehicle?.slug ?? ""} />
+    <label class="field">Nome<input class="input" name="name" autocomplete="name" maxlength="120" required /></label>
+    <label class="field">WhatsApp ou telefone <span>Use formato internacional, por exemplo +55 11 99999-9999.</span>
+      <input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="+55 11 99999-9999" required /></label>
+    <label class="field">E-mail (opcional)<input class="input" name="email" type="email" autocomplete="email" maxlength="254" /></label>
+    <label class="field">Mensagem (opcional)<textarea class="input" name="message" maxlength="2000" rows="4"></textarea></label>
+    <label class="interest-honeypot" aria-hidden="true">Não preencher<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
+    <label class="interest-privacy"><input type="checkbox" name="privacyAccepted" required />
+      <span>Autorizo o uso dos meus dados para responder a esta solicitação. Eles não serão usados para marketing.</span></label>
+    <p class="interest-feedback" data-interest-feedback role="status" aria-live="polite"></p>
+    <button class="button" type="submit">Enviar solicitação</button>
+  </form>
+  <p class="interest-privacy-note">Seus dados ficam armazenados no sistema administrativo da organização para atendimento desta solicitação. Consulte o <a href="/privacidade/">aviso de privacidade</a>.</p>
+</section>
+
+<style>
+  .interest-section { max-width: 42rem; margin-block: var(--space-8); padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid var(--color-line); background: var(--color-surface); }
+  .interest-section h2 { font: var(--font-display-weight) 1.8rem/1.2 var(--font-display); margin: 0 0 var(--space-4); }
+  .interest-form { display: grid; gap: var(--space-4); }
+  .interest-form .field { display: grid; gap: var(--space-2); font-weight: 600; }
+  .interest-form .field span { font-weight: 400; color: var(--color-muted); font-size: .9rem; }
+  .interest-form textarea { resize: vertical; }
+  .interest-privacy { display: flex; gap: var(--space-3); align-items: flex-start; }
+  .interest-privacy input { accent-color: var(--color-olive); width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+  .interest-feedback { min-height: 1.5em; color: var(--color-muted); }
+  .interest-feedback[data-kind="error"] { color: #8c342b; }
+  .interest-feedback[data-kind="success"] { color: var(--color-olive); }
+  .interest-privacy-note { color: var(--color-muted); font-size: .9rem; }
+  .interest-honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

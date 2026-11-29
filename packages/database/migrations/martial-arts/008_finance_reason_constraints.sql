@@ -1,0 +1,2 @@
+ALTER TABLE platform.charges ADD CONSTRAINT charges_discount_reason_required CHECK(discount_cents=0 OR (discount_reason IS NOT NULL AND length(btrim(discount_reason))>0));
+ALTER TABLE platform.payments ADD CONSTRAINT payments_reversal_complete CHECK((reversed_at IS NULL AND reversed_by IS NULL AND reversal_reason IS NULL) OR (reversed_at IS NOT NULL AND reversed_by IS NOT NULL AND reversal_reason IS NOT NULL AND length(btrim(reversal_reason))>0));

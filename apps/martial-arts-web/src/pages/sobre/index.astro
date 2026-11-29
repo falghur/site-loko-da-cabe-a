@@ -1,0 +1,5 @@
+---
+import Base from '../../layouts/Base.astro';import PageIntro from '../../components/PageIntro.astro';import ContentState from '../../components/ContentState.astro';import {loadContent} from '../../lib/live';
+const result=await loadContent();Astro.response.headers.set('Cache-Control','no-store');if(result.state==='unavailable')Astro.response.status=503;const school=result.state==='ready'?result.data.school:null;
+---
+<Base title="A escola" description={school?.introduction || 'Conheça a escola, sua filosofia e seus valores.'} schoolName={school?.name} configured={!!school}><PageIntro label="A escola" title="Um lugar para aprender com propósito." description={school?.introduction || 'Informações ainda não publicadas.'}>{result.state!=='ready' && <ContentState state={result.state}/>}</PageIntro><section class="section split border"><div><span class="eyebrow">Filosofia e valores</span><h2>Um caminho construído na prática.</h2></div><div><p>{school?.history}</p><p>{school?.philosophy}</p><p>{school?.valuesText || 'Os valores ainda não foram publicados.'}</p></div></section></Base>

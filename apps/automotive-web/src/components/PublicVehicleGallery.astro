@@ -1,0 +1,125 @@
+---
+import type { LiveVehicle } from "../features/catalog/live";
+import { browserPhoto } from "../features/catalog/photo-path";
+
+const { vehicle } = Astro.props as { vehicle: LiveVehicle };
+const photos = vehicle.images.flatMap((photo) => {
+  const medium = browserPhoto(photo.src, "medium");
+  const main = browserPhoto(photo.src, "main");
+  const thumb = browserPhoto(photo.src, "thumb");
+  return medium && main && thumb ? [{ ...photo, medium, main, thumb }] : [];
+});
+const selected = Math.max(0, photos.findIndex((photo) => photo.cover || photo.id === vehicle.cover.id));
+const primary = photos[selected];
+---
+
+<section class="public-gallery" data-gallery aria-label="Fotos do veículo" tabindex="0">
+  {primary ? <>
+    <a class="gallery-stage" href={primary.main} data-enlarge aria-label="Ampliar foto">
+      <img data-photo src={primary.medium} alt={primary.alt} width={primary.width} height={primary.height} fetchpriority="high" />
+    </a>
+    <p data-image-error hidden>Foto temporariamente indisponível.</p>
+    <div class="gallery-navigation">
+      <button type="button" data-step="-1" aria-label="Foto anterior" hidden>← Anterior</button>
+      <span data-count aria-live="polite">{selected + 1} de {photos.length}</span>
+      <button type="button" data-step="1" aria-label="Próxima foto" hidden>Próxima →</button>
+    </div>
+    {photos.length > 1 && <ol class="gallery-thumbnails">
+      {photos.map((photo, index) => <li>
+        <a href={photo.main} data-medium={photo.medium} data-alt={photo.alt}
+          aria-label={`Foto ${index + 1}: ${photo.alt}`} aria-current={index === selected ? "true" : undefined}>
+          <img src={photo.thumb} alt="" width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+        </a>
+      </li>)}
+    </ol>}
+    <dialog data-dialog aria-label="Foto ampliada">
+      <button type="button" data-close>Fechar</button>
+      <img data-large alt="" />
+    </dialog>
+  </> : <p>Foto temporariamente indisponível.</p>}
+</section>
+
+<script>
+  for (const gallery of document.querySelectorAll<HTMLElement>("[data-gallery]")) {
+    const main = gallery.querySelector<HTMLImageElement>("[data-photo]");
+    const enlarge = gallery.querySelector<HTMLAnchorElement>("[data-enlarge]");
+    const counter = gallery.querySelector("[data-count]");
+    const error = gallery.querySelector<HTMLElement>("[data-image-error]");
+    const dialog = gallery.querySelector<HTMLDialogElement>("[data-dialog]");
+    const large = dialog?.querySelector<HTMLImageElement>("[data-large]");
+    const items = [...gallery.querySelectorAll<HTMLAnchorElement>("[data-medium]")];
+    if (!main || !enlarge || !counter || !error || !dialog || !large) continue;
+    let index = Math.max(0, items.findIndex((item) => item.hasAttribute("aria-current")));
+    main.addEventListener("error", () => { error.hidden = false; });
+    main.addEventListener("load", () => { error.hidden = true; });
+    if (main.complete && main.naturalWidth === 0) error.hidden = false;
+    function select(next: number) {
+      if (items.length < 2 || !main || !enlarge || !counter || !error) return;
+      index = (next + items.length) % items.length;
+      const item = items[index];
+      error.hidden = true;
+      main.src = item.dataset.medium ?? "";
+      main.alt = item.dataset.alt ?? "";
+      enlarge.href = item.href;
+      counter.textContent = `${index + 1} de ${items.length}`;
+      items.forEach((link, position) => position === index
+        ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current"));
+    }
+    items.forEach((item, position) => item.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(position);
+    }));
+    for (const button of gallery.querySelectorAll<HTMLButtonElement>("[data-step]")) {
+      button.hidden = items.length < 2;
+      button.addEventListener("click", () => select(index + Number(button.dataset.step)));
+    }
+    let touchStart: { x: number; y: number } | undefined;
+    let swiped = false;
+    enlarge.addEventListener("touchstart", (event) => {
+      const touch = event.touches[0];
+      touchStart = items.length > 1 && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined;
+      swiped = false;
+    }, { passive: true });
+    enlarge.addEventListener("touchcancel", () => { touchStart = undefined; });
+    enlarge.addEventListener("touchend", (event) => {
+      const touch = event.changedTouches[0];
+      if (!touchStart || !touch) return;
+      const dx = touch.clientX - touchStart.x;
+      const dy = touch.clientY - touchStart.y;
+      touchStart = undefined;
+      if (Math.abs(dx) <= 45 || Math.abs(dx) <= Math.abs(dy)) return;
+      swiped = true;
+      select(index + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    gallery.addEventListener("keydown", (event) => {
+      if (dialog.open || items.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      select(index + (event.key === "ArrowLeft" ? -1 : 1));
+    });
+    enlarge.addEventListener("click", (event) => {
+      if (swiped && event.detail > 0) { event.preventDefault(); swiped = false; return; }
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      large.src = enlarge.href;
+      large.alt = main.alt;
+      dialog.showModal();
+    });
+    dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => { large.removeAttribute("src"); enlarge.focus(); });
+  }
+</script>
+
+<style>
+  .gallery-stage { touch-action: pan-y pinch-zoom; display: block; aspect-ratio: 4 / 3; background: var(--color-night); }
+  .gallery-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .gallery-navigation { display: flex; justify-content: space-between; gap: .75rem; align-items: center; margin-block: .75rem; }
+  button { min-width: 44px; min-height: 44px; padding: .4rem; color: inherit; background: transparent; border: 1px solid currentColor; }
+  .gallery-thumbnails { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
+  .gallery-thumbnails a { display: block; width: 4rem; border: 2px solid transparent; }
+  .gallery-thumbnails a[aria-current] { border-color: currentColor; }
+  .gallery-thumbnails img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; }
+  dialog { max-width: 94vw; max-height: 94vh; }
+  dialog::backdrop { background: #000b; }
+  dialog img { display: block; max-width: 85vw; max-height: 78vh; object-fit: contain; }
+</style>

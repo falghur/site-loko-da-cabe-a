@@ -1,0 +1,12 @@
+import {z} from 'zod';import {uuid} from '../content/contracts.js';
+const amount=z.number().int().min(0).max(1000000000);const revision=z.number().int().min(0).max(2147483646);
+export const planInput=z.strictObject({revision,name:z.string().trim().min(1).max(120),description:z.string().trim().max(4000),priceCents:amount,intervalMonths:z.number().int().min(1).max(120),active:z.boolean(),disciplineIds:z.array(uuid).max(50).refine(v=>new Set(v).size===v.length)});
+export const assignmentInput=z.strictObject({studentId:uuid,planId:uuid,agreedCents:amount,startsOn:z.iso.date(),endsOn:z.iso.date().nullable(),dueDay:z.number().int().min(1).max(28)}).refine(v=>v.endsOn===null||v.endsOn>=v.startsOn);
+export const chargeInput=z.strictObject({studentId:uuid,kind:z.enum(['enrollment','exam','other']),description:z.string().trim().min(1).max(300),originalCents:amount,discountCents:amount,discountReason:z.string().trim().min(1).max(500).nullable(),dueDate:z.iso.date()}).refine(v=>v.discountCents<=v.originalCents&&(v.discountCents===0||v.discountReason!==null));
+export const generateInput=z.strictObject({studentPlanId:uuid,periodStart:z.iso.date(),discountCents:amount,discountReason:z.string().trim().min(1).max(500).nullable()}).refine(v=>v.periodStart.endsWith('-01')&&(v.discountCents===0||v.discountReason!==null));
+export const paymentInput=z.strictObject({revision,amountCents:amount.min(1),date:z.iso.date(),method:z.enum(['cash','pix','debit_card','credit_card','bank_transfer','other']),reference:z.string().trim().max(300).nullable(),notes:z.string().trim().max(1000).nullable()});
+export const reversalInput=z.strictObject({revision,reason:z.string().trim().min(1).max(500)});
+const familyMembers=z.array(uuid).min(1).max(20).refine(v=>new Set(v).size===v.length);
+export const familyGroupInput=z.strictObject({revision,name:z.string().trim().min(1).max(120),discountEnabled:z.boolean(),discountPercent:z.number().int().min(0).max(100),discountScope:z.enum(['all_members','additional_members']),primaryStudentId:uuid.nullable(),minimumEligibleStudents:z.number().int().min(1).max(20),members:familyMembers}).refine(v=>v.discountScope!=='additional_members'||(v.primaryStudentId!==null&&v.members.includes(v.primaryStudentId)));
+export const familyMembersInput=z.strictObject({revision,members:familyMembers,primaryStudentId:uuid.nullable()}).refine(v=>v.primaryStudentId===null||v.members.includes(v.primaryStudentId));
+export const familyPreviewInput=z.strictObject({periodStart:z.iso.date()}).refine(v=>v.periodStart.endsWith('-01'));

@@ -1,0 +1,5 @@
+---
+if (import.meta.env.PROD) return Astro.redirect('/');
+import Direction from '../../../components/Direction.astro';
+---
+<Direction direction={3} />

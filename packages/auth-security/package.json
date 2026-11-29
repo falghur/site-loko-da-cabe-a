@@ -1,0 +1,34 @@
+{
+  "name": "@platform/auth-security",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./security": {
+      "types": "./dist/security.d.ts",
+      "default": "./dist/security.js"
+    },
+    "./password-hash": {
+      "types": "./dist/password-hash.d.ts",
+      "default": "./dist/password-hash.js"
+    },
+    "./admin-input": {
+      "types": "./dist/admin-input.d.ts",
+      "default": "./dist/admin-input.js"
+    },
+    "./terminal": {
+      "types": "./dist/terminal.d.ts",
+      "default": "./dist/terminal.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "argon2": "0.45.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.0.1",
+    "typescript": "6.0.3"
+  }
+}

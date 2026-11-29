@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalPassThroughEnv": ["ASTRO_TELEMETRY_DISABLED"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "check": { "dependsOn": ["^build"], "outputs": [] },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "test:unit": { "dependsOn": ["^build"], "outputs": [] },
+    "test:smoke": { "dependsOn": ["build"], "cache": false }
+  }
+}
