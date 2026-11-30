@@ -142,7 +142,7 @@ Acesse `http://admin.localhost:5173`. Se trocar `ADMIN_PORT`, use a nova porta n
 
 Na tela, selecione a empresa. Você pode criar uma conta com senha inicial, vincular uma conta existente pelo e-mail, trocar o perfil e desativar ou reativar o acesso à empresa. Para conceder acesso aos dois módulos, crie a conta em uma empresa e vincule o mesmo e-mail na outra. As alterações são auditadas e mudanças no vínculo revogam sessões que utilizam aquele acesso.
 
-No Automotive, **Cadastro de veículos** cria rascunhos, e **Links do Instagram** permite atualizar esses links consultando os veículos. Perfis de estoque já existentes preservam suas permissões. No Martial Arts, estão disponíveis os perfis da escola provisionados pela CLI (`school-role owner|staff|instructor|finance`). O histórico do veículo mostra a ação, a data e quem a realizou. [Decisão de gestão de acessos](docs/decisions/panel-access-management.md)
+No Automotive, **Cadastro de veículos** cria rascunhos, e **Links do Instagram** permite atualizar esses links consultando os veículos. Perfis de estoque já existentes preservam suas permissões. No Martial Arts, estão disponíveis os perfis da escola provisionados pela CLI (`school-role owner|staff|instructor|finance`). O template owner inclui acesso à loja; para atualizar um papel owner existente após módulos novos, execute `dc --profile tools run --rm -it db-tools --filter @platform/database auth:provision school-role owner`. A operação é aditiva e idempotente, não atribui o papel a usuários e não concede permissões de loja a instrutores. Papéis são globais, então confira os vínculos ativos do papel antes de atualizá-lo. O histórico do veículo mostra a ação, a data e quem a realizou. [Decisão de gestão de acessos](docs/decisions/panel-access-management.md)
 
 Para repetir o ensaio completo de autenticação e gravar as capturas, prepare os bancos isolados conforme a seção de integração e rode:
 
@@ -197,6 +197,8 @@ dc --profile tools run --rm \
   -v "$PWD/packages/database/migrations:/workspace/packages/database/migrations:ro" \
   db-tools --filter @platform/database migrate martial-arts
 ```
+
+O ajuste de redes sociais múltiplas usa a migration aditiva `martial-arts/026_school_social_links.sql`; inclua-a na validação `_test` e na aplicação local pelo mesmo comando acima antes de salvar novas configurações.
 
 Nenhuma organização, conta, aluno ou conteúdo é criado automaticamente. Para uma escola local aprovada, use um UUID escolhido pelo operador e o provisionador interativo, que solicita o nome e a senha sem ecoá-la:
 
@@ -253,3 +255,13 @@ O Adminer local abre em `http://localhost:8080`. Escolha **PostgreSQL**, servido
 O registro de evidências do GOAL 11, a matriz por módulo, os comandos e as pendências estão em [aceite final local](docs/qa/FINAL_ACCEPTANCE.md). Para repetir as verificações, prepare primeiro `postgres-test` e aplique `db:migrate:test`, provisionamento e migrations de `core`, `automotive` e `martial-arts` conforme a seção [Integração isolada](#integração-isolada). `dc --profile test --profile browser run --rm auth-browser` executa Chromium e `auth:test`; para o teste de inventário, rode `dc --profile test --profile browser run --rm --entrypoint sh auth-browser -ec 'pnpm build && pnpm --filter @platform/database inventory:test'`. A instalação congelada ocorre na construção Docker com `pnpm install --frozen-lockfile`. Os scripts PostgreSQL da API exigem as montagens somente de leitura da seção Martial Arts.
 
 GOAL 11.1 implementa grupos e descontos familiares opcionais para cobranças futuras. O aceite funcional local Martial Arts foi reavaliado; consulte a [matriz de aceite](docs/qa/FINAL_ACCEPTANCE.md). Produção permanece não aprovada: ainda faltam decisões da escola sobre retenção/exclusão de dados, contato de privacidade, avisos e autorização de fotografias. Não há origem pública nem infraestrutura de produção configuradas.
+
+### Loja Martial Arts
+
+A loja local fica em `/martial-arts/store` no painel e em `/loja/` no site da escola. Associe produtos às modalidades para oferecer esse filtro na vitrine. Pedidos são solicitações de retirada; aluno e cliente não precisam de conta. E-mail é opcional e o sistema ainda não dispara mensagens. Consulte o [guia da loja](docs/requirements/MARTIAL_ARTS_STORE.md) para pedidos e consultas de disponibilidade.
+
+Financeiro, planos, acompanhamento de graduações e avaliações iniciais são descritos no [guia de gestão Martial Arts](docs/requirements/MARTIAL_ARTS_MANAGEMENT.md). A coleta pública de avaliações depende de política explícita, chave configurada e permissões específicas.
+
+### Automotive: expansão comercial e vídeos
+
+O fluxo de vídeos, depoimentos, próximas chegadas, agendamento de visitas e promoção institucional está descrito em [Expansão comercial Automotive](docs/requirements/AUTOMOTIVE_COMMERCIAL_EXPANSION.md). O worker `video-worker` processa MP4 no Compose local; conteúdo e promoções começam privados/desativados até autorização e publicação explícitas. Não remova o volume de mídia.

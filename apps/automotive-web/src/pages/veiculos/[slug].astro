@@ -1,4 +1,5 @@
 ---
+import { siteIdentity } from "../../features/catalog/identity";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
@@ -7,7 +8,7 @@ import { liveInventory } from "../../features/catalog/live";
 import { browserPhoto } from "../../features/catalog/photo-path";
 import { priceInCents } from "../../features/catalog/vehicle";
 import { formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
-import { liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
+import { brandingImageUrl, liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
 import InterestForm from "../../components/InterestForm.astro";
 import "../../styles/catalog-utilities.css";
 
@@ -19,6 +20,7 @@ const result = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
   ? await liveInventory.detail(slug) : { state: "missing" as const };
 const contactResult = await liveContactSettings();
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+const logoUrl = contactResult.state === "ready" ? brandingImageUrl(contactResult.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
 const vehicle = result.state === "ready" ? result.data : undefined;
 const unavailable = result.state === "unavailable" || result.state === "unconfigured";
 if (!vehicle) Astro.response.status = unavailable ? 503 : 404;
@@ -37,9 +39,9 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
 
 ---
 
-<BaseLayout title={`${title} | ${commercialSettings?.commercialName ?? "Automotive"}`} description={description} publicPath={path} noIndex={!vehicle} imagePath={cover || undefined} breadcrumbs={vehicle ? breadcrumbs : undefined}>
+<BaseLayout title={`${title} | ${commercialSettings?.commercialName ?? siteIdentity.name}`} description={description} siteName={commercialSettings?.commercialName ?? siteIdentity.name} publicPath={path} noIndex={!vehicle} imagePath={cover || undefined} faviconPath={logoUrl} breadcrumbs={vehicle ? breadcrumbs : undefined}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-  <div class="detail-navigation"><SiteHeader settings={commercialSettings} /></div>
+  <div class="detail-navigation"><SiteHeader settings={commercialSettings} logoUrl={logoUrl} /></div>
   <main id="conteudo" class="container detail">
     {vehicle ? <>
       <nav aria-label="Caminho da página" class="detail-breadcrumbs">
@@ -60,7 +62,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
           <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
             <span aria-hidden="true"></span>{statusLabels[vehicle.status]}
           </p>
-          {commercialSettings && <a class="button detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
+          {commercialSettings?.whatsappNumber && <a class="button detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
             {vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"}
           </a>}
           <div class="vehicle-price-row">
@@ -81,6 +83,19 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
           {vehicle.socialLinks?.length ? <section class="social-links"><h2>Conteúdos no Instagram</h2><ul>{vehicle.socialLinks.map((link) => <li>
             <a href={link.url} target="_blank" rel="noopener noreferrer">{link.title || (link.type === "instagram-reel" ? "Assistir Reel no Instagram" : "Ver publicação no Instagram")}</a>
           </li>)}</ul></section> : null}
+          {vehicle.videos?.length ? <section class="vehicle-videos"><h2>Conheça o veículo em detalhes</h2>
+            {vehicle.videos.map((video) => <article>
+              <h3>{video.title}</h3>
+              {video.playbackUrl && <video controls preload="none" poster={video.posterUrl || undefined} aria-label={video.title}>
+                <source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.
+              </video>}
+              {!video.playbackUrl && video.externalUrl && <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">
+                {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || "Capa do vídeo"} loading="lazy" />}
+                <span>Assistir “{video.title}” em {video.sourceType === "youtube" ? "YouTube" : "Instagram"}</span>
+              </a>}
+              {video.description && <p>{video.description}</p>}{video.transcript && <details><summary>Ler transcrição</summary><p>{video.transcript}</p></details>}
+            </article>)}
+          </section> : null}
           {commercialSettings?.interestEnabled && <InterestForm settings={commercialSettings} vehicle={{ slug: vehicle.slug,
             name: [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" "), status: vehicle.status }} />}
           <a class="quiet-link" href="/veiculos/#veiculos"><span aria-hidden="true">←</span> Voltar ao catálogo</a>
@@ -93,7 +108,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
       <a href="/veiculos/#veiculos">Voltar ao catálogo</a>
     </section>}
   </main>
-  <SiteFooter settings={commercialSettings} />
+  <SiteFooter settings={commercialSettings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>
@@ -140,6 +155,11 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
   .detail-specs dd { margin: 0; color: var(--color-ink); }
   .detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
   .detail-gallery img { width: 100%; height: auto; }
+  .vehicle-videos article { border-top: 1px solid var(--color-line); padding-block: var(--space-4); }
+  .vehicle-videos h3 { font-size: 1.1rem; }
+  .vehicle-videos video, .video-external img { display: block; width: 100%; max-height: 32rem; aspect-ratio: 16 / 9; object-fit: contain; background: #111; }
+  .video-external { display: block; }
+  .video-external span { display: inline-block; margin-top: .75rem; text-decoration: underline; text-underline-offset: .18em; }
 
   @media (max-width: 760px) {
     .detail-grid {

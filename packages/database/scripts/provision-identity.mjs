@@ -12,7 +12,9 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const inventoryRoles = {
   reader: ["automotive.admin.access", "automotive.vehicles.read", "automotive.catalog.read"],
   manager: ["automotive.vehicles.create", "automotive.vehicles.update", "automotive.vehicles.publish",
-    "automotive.vehicles.status.manage", "automotive.vehicles.archive", "automotive.catalog.manage"],
+    "automotive.vehicles.status.manage", "automotive.vehicles.archive", "automotive.catalog.manage",
+    "automotive.videos.read", "automotive.videos.manage", "automotive.testimonials.read", "automotive.testimonials.manage",
+    "automotive.arrivals.read", "automotive.arrivals.manage", "automotive.visits.read", "automotive.visits.manage"],
   supervisor: ["automotive.vehicles.status.correct"],
 };
 const inventoryRoleNames = Object.keys(inventoryRoles).map((name) => "automotive_inventory_" + name);
@@ -27,8 +29,15 @@ const schoolPermissions = [
   "martial_arts.payments.read", "martial_arts.payments.manage", "martial_arts.reports.read",
   "martial_arts.inquiries.read", "martial_arts.inquiries.manage", "martial_arts.dashboard.read",
 ];
+const schoolStorePermissions = [
+  "martial_arts.store.products.read", "martial_arts.store.products.manage", "martial_arts.store.categories.manage",
+  "martial_arts.store.inventory.read", "martial_arts.store.inventory.manage", "martial_arts.store.sales.read",
+  "martial_arts.store.sales.manage", "martial_arts.store.orders.read", "martial_arts.store.orders.manage",
+  "martial_arts.store.discounts.apply", "martial_arts.store.payments.record", "martial_arts.store.financial.correct",
+  "martial_arts.store.reports.cost", "martial_arts.store.settings.manage",
+];
 const schoolRoles = {
-  owner: schoolPermissions,
+  owner: [...schoolPermissions, ...schoolStorePermissions],
   staff: ["martial_arts.settings.read", "martial_arts.settings.manage", "martial_arts.content.read", "martial_arts.content.manage",
     "martial_arts.disciplines.read", "martial_arts.disciplines.manage", "martial_arts.instructors.read", "martial_arts.instructors.manage",
     "martial_arts.students.read", "martial_arts.students.manage", "martial_arts.guardians.read", "martial_arts.guardians.manage",
@@ -42,6 +51,22 @@ const schoolRoles = {
 const schoolRoleNames = Object.keys(schoolRoles).map((name) => "martial_arts_" + name);
 const assignablePermissions = new Set([
   "automotive.settings.read", "automotive.settings.manage", "automotive.leads.read", "automotive.leads.manage", ...schoolPermissions,
+  "automotive.videos.read", "automotive.videos.manage", "automotive.testimonials.read", "automotive.testimonials.manage",
+  "automotive.arrivals.read", "automotive.arrivals.manage", "automotive.visits.read", "automotive.visits.manage",
+  "martial_arts.store.products.read",
+  "martial_arts.store.products.manage",
+  "martial_arts.store.categories.manage",
+  "martial_arts.store.inventory.read",
+  "martial_arts.store.inventory.manage",
+  "martial_arts.store.sales.read",
+  "martial_arts.store.sales.manage",
+  "martial_arts.store.orders.read",
+  "martial_arts.store.orders.manage",
+  "martial_arts.store.discounts.apply",
+  "martial_arts.store.payments.record",
+  "martial_arts.store.financial.correct",
+  "martial_arts.store.reports.cost",
+  "martial_arts.store.settings.manage",
 ]);
 let prompts;
 try {
@@ -65,15 +90,14 @@ try {
       await verifyTarget(connection, core.database);
       await connection.query("BEGIN");
       try {
-        const created = await connection.query("INSERT INTO platform.roles (key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING key", [role]);
-        if (created.rowCount) {
-          await connection.query("INSERT INTO platform.role_permissions SELECT $1, unnest($2::text[])", [role, permissions]);
-        } else {
-          const { rows } = await connection.query("SELECT permission_key FROM platform.role_permissions WHERE role_key=$1", [role]);
-          if (rows.length !== permissions.length || rows.some(({ permission_key }) => !permissions.includes(permission_key))) {
-            throw new Error("O papel existente tem permissões diferentes. Nenhuma alteração foi aplicada.");
-          }
-        }
+        await connection.query("INSERT INTO platform.roles (key) VALUES ($1) ON CONFLICT DO NOTHING", [role]);
+        const { rows: missing } = await connection.query(`
+          SELECT expected.key FROM unnest($1::text[]) AS expected(key)
+          LEFT JOIN platform.permissions p ON p.key=expected.key WHERE p.key IS NULL
+        `, [permissions]);
+        if (missing.length) throw new Error("Permissões do template ainda não existem. Aplique as migrations correspondentes primeiro.");
+        await connection.query(`INSERT INTO platform.role_permissions (role_key,permission_key)
+          SELECT $1, expected.key FROM unnest($2::text[]) AS expected(key) ON CONFLICT DO NOTHING`, [role, permissions]);
         await connection.query("COMMIT");
       } catch (error) {
         await connection.query("ROLLBACK");
@@ -88,15 +112,14 @@ try {
       await verifyTarget(connection, core.database);
       await connection.query("BEGIN");
       try {
-        const created = await connection.query("INSERT INTO platform.roles (key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING key", [role]);
-        if (created.rowCount) {
-          await connection.query("INSERT INTO platform.role_permissions SELECT $1, unnest($2::text[])", [role, permissions]);
-        } else {
-          const { rows } = await connection.query("SELECT permission_key FROM platform.role_permissions WHERE role_key=$1", [role]);
-          if (rows.length !== permissions.length || rows.some(({ permission_key }) => !permissions.includes(permission_key))) {
-            throw new Error("O papel escolar existente tem permissões diferentes. Nenhuma alteração foi aplicada.");
-          }
-        }
+        await connection.query("INSERT INTO platform.roles (key) VALUES ($1) ON CONFLICT DO NOTHING", [role]);
+        const { rows: missing } = await connection.query(`
+          SELECT expected.key FROM unnest($1::text[]) AS expected(key)
+          LEFT JOIN platform.permissions p ON p.key=expected.key WHERE p.key IS NULL
+        `, [permissions]);
+        if (missing.length) throw new Error("Permissões do template ainda não existem. Aplique as migrations correspondentes primeiro.");
+        await connection.query(`INSERT INTO platform.role_permissions (role_key,permission_key)
+          SELECT $1, expected.key FROM unnest($2::text[]) AS expected(key) ON CONFLICT DO NOTHING`, [role, permissions]);
         await connection.query("COMMIT");
       } catch (error) {
         await connection.query("ROLLBACK");

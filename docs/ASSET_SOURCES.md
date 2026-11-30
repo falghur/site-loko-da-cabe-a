@@ -13,3 +13,43 @@ As imagens Pexels abaixo aparecem em `apps/automotive-web/public/images/`. Pexel
 | `apps/automotive-web/src/components/VehicleImagePlaceholder.astro` | Projeto atual | SVG inline, sem fotografia de terceiros | Ilustrações vetoriais dos veículos demonstrativos; mostram que a fotografia autorizada está pendente |
 
 Fotografias individuais de veículos só devem ser incorporadas com origem, licença e correspondência com o veículo documentadas. Até lá, mantenha os placeholders e a identificação demonstrativa.
+
+## Martial Arts — GOAL 13B (referências em revisão)
+
+Perfil oficial informado pela proprietária: [@shen_zhen_guarapuava](https://www.instagram.com/shen_zhen_guarapuava/). A página pública foi aberta no Chromium sem login em 2026-11-28. A bio identifica uma escola de artes marciais em Guarapuava e menciona Kung Fu e Krav Maga Bukan. O avatar apresenta um emblema circular “Shen Zhen” com figura central e faixa vermelha; a imagem exposta pelo próprio perfil tem somente 150 × 150 px. É uma referência para identificar a marca, não um original adequado ao cabeçalho ou favicon. Prévia local do avatar: [`logo-avatar-preview.jpg`](screenshots/goal13b/logo-avatar-preview.jpg).
+
+O perfil aponta para o [Linktree oficial da escola](https://linktr.ee/shenzhengpva), cujo avatar de marca foi carregado publicamente em 320 × 320 px. Usamos essa imagem somente como identificação da escola no cabeçalho, rodapé e favicon, em derivativos locais (`apps/martial-arts-web/public/images/shen-zhen-logo.webp` e `apps/martial-arts-web/public/favicon.png`). Foi reprocessada sem EXIF, sem ampliação e sem hotlink. Fonte observada: [imagem de perfil do Linktree](https://ugc.production.linktr.ee/McszroCIRTyLL5xJ85Le_f3981d58eb187322787560eda064de2b); cópia local de referência: [`linktree-avatar-source.jpg`](screenshots/goal13b/linktree-avatar-source.jpg). Continua sendo um avatar rasterizado, não o logo original em alta resolução/transparente.
+
+Os primeiros 12 cartões de publicações carregados pelo perfil tinham apenas descrições automáticas genéricas e miniaturas entre 360 × 640 e 640 × 640 px. Uma janela de cadastro do Instagram cobriu parte do feed; a sessão foi encerrada sem login, navegação autenticada ou tentativa de contornar a restrição. Os links abaixo são referências para a proprietária revisar, não uma seleção aprovada nem autorização para republicar. A dimensão é da miniatura carregada no perfil, não do arquivo original.
+
+| Publicação de origem | Tipo indicado pelo perfil | Miniatura observada | Situação |
+| --- | --- | ---: | --- |
+| [DaadZGUvT2P](https://www.instagram.com/shen_zhen_guarapuava/reel/DaadZGUvT2P/) | Reel | 360 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [DaabzaHPqPh](https://www.instagram.com/shen_zhen_guarapuava/reel/DaabzaHPqPh/) | Reel | 360 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [DZlAjsdPIc9](https://www.instagram.com/shen_zhen_guarapuava/reel/DZlAjsdPIc9/) | Reel | 361 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [Dd5T5i5PwNF](https://www.instagram.com/shen_zhen_guarapuava/reel/Dd5T5i5PwNF/) | Reel | 360 × 640 | Descrição automática menciona artes marciais/texto; confirmar conteúdo e autorização |
+| [DdPa7YMvT1k](https://www.instagram.com/shen_zhen_guarapuava/p/DdPa7YMvT1k/) | Foto | 640 × 640 | Descrição automática indica cartaz; não selecionada |
+| [DdPLFCJFrmf](https://www.instagram.com/shen_zhen_guarapuava/p/DdPLFCJFrmf/) | Foto | 626 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [DatMG7fEVA_](https://www.instagram.com/shen_zhen_guarapuava/p/DatMG7fEVA_/) | Foto | 640 × 360 | Formato paisagem; conteúdo/participantes e autorização não confirmados |
+| [DatGOBZxnvD](https://www.instagram.com/shen_zhen_guarapuava/reel/DatGOBZxnvD/) | Reel | 360 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [Daa9oYSFh-7](https://www.instagram.com/shen_zhen_guarapuava/p/Daa9oYSFh-7/) | Foto | 480 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [DaacUM9SRVZ](https://www.instagram.com/shen_zhen_guarapuava/reel/DaacUM9SRVZ/) | Reel | 360 × 640 | Conteúdo/participantes e autorização não confirmados |
+| [DaJngtnliuK](https://www.instagram.com/shen_zhen_guarapuava/p/DaJngtnliuK/) | Foto | 640 × 480 | Formato paisagem; conteúdo/participantes e autorização não confirmados |
+| [DZpo2ITlpr3](https://www.instagram.com/shen_zhen_guarapuava/p/DZpo2ITlpr3/) | Foto | 640 × 480 | Formato paisagem; conteúdo/participantes e autorização não confirmados |
+
+**Estado das fotografias:** pendente de confirmação individual. Perfil público não comprova licença ou consentimento de pessoas fotografadas. Não copiamos nem publicamos miniaturas dos posts, não alteramos configurações e não reutilizamos a galeria local já existente: ela contém duas imagens com textos alternativos genéricos (“tesre” e “Teste”), incluindo um retrato cuja origem e autorização não foram confirmadas. Para concluir o GOAL, solicitar de 6 a 12 arquivos originais escolhidos pela escola, com os links de origem e autorização de publicação; fotos em que menores possam ser identificados exigem confirmação apropriada antes de publicar. O emblema é usado como identidade derivada do avatar oficial Linktree, não como confirmação de licença das fotografias. As referências visuais e capturas locais estão em [`screenshots/goal13b/`](screenshots/goal13b/) e não são assets do site, exceto os dois derivados listados acima.
+
+## Fotos de produtos Martial Arts
+
+O painel solicita confirmação de autorização de publicação para fotos cadastradas na loja. A imagem usada na integração é sintética e fica em armazenamento temporário do teste.
+
+## GOAL 14A — Guara Motors
+
+- [Instagram oficial](https://www.instagram.com/guaramotors/) abriu no Chromium sem login. A bio identifica a marca em Guarapuava, Paraná, e apresenta atendimento para compra e venda de veículos em tom direto e pessoal.
+- A bio aponta para [canal oficial de atendimento](https://linklist.bio/whatsapp_guaramotors). Nenhum número, endereço comercial ou horário foi confirmado para gravação nas configurações.
+- A inspeção pública não confirmou um arquivo de logotipo original nem material fotográfico com autorização de republicação. O site usa o nome em texto como fallback; não há monograma oficial. O favicon SVG local preexistente continua genérico e não representa a marca. As fotografias atmosféricas já creditadas acima permanecem ilustrativas. Nenhuma imagem ou publicação do Instagram foi copiada.
+- Os três registros publicados existentes no banco local foram mantidos. As capturas do ambiente mostram imagens associadas a eles sem origem/autorização confirmadas; não as copiamos nem as tratamos como fotografias aprovadas da concessionária. Revisar esses registros antes de qualquer publicação real.
+
+## GOAL 14B — mídia institucional e vídeos
+
+Nenhum vídeo, Reel, logo ou fotografia de clientes/alunos foi copiado dos perfis da Guara Motors ou Shen Zhen. A biblioteca exige origem própria/autorização e consentimento explícito antes de publicar pessoas identificáveis. A seleção de testemunhos, vídeos institucionais, fotografias comerciais e logos originais continua pendente de arquivos aprovados pelas responsáveis. Promoções começam desativadas. As três fotos associadas a veículos existentes continuam intocadas e pendentes de revisão.

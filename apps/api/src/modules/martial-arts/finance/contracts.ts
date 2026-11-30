@@ -10,3 +10,19 @@ const familyMembers=z.array(uuid).min(1).max(20).refine(v=>new Set(v).size===v.l
 export const familyGroupInput=z.strictObject({revision,name:z.string().trim().min(1).max(120),discountEnabled:z.boolean(),discountPercent:z.number().int().min(0).max(100),discountScope:z.enum(['all_members','additional_members']),primaryStudentId:uuid.nullable(),minimumEligibleStudents:z.number().int().min(1).max(20),members:familyMembers}).refine(v=>v.discountScope!=='additional_members'||(v.primaryStudentId!==null&&v.members.includes(v.primaryStudentId)));
 export const familyMembersInput=z.strictObject({revision,members:familyMembers,primaryStudentId:uuid.nullable()}).refine(v=>v.primaryStudentId===null||v.members.includes(v.primaryStudentId));
 export const familyPreviewInput=z.strictObject({periodStart:z.iso.date()}).refine(v=>v.periodStart.endsWith('-01'));
+
+export const chargeCorrectionInput = z.strictObject({
+  description: chargeInput.shape.description,
+  originalCents: amount,
+  discountCents: amount,
+  discountReason: chargeInput.shape.discountReason,
+  dueDate: z.iso.date(),
+  periodStart: z.iso.date().refine(value => value.endsWith('-01')).optional(),
+  revision: revision.min(1),
+  reason: z.string().trim().min(1).max(500),
+}).refine(value => value.discountCents <= value.originalCents);
+
+export const planLifecycleInput = z.strictObject({
+  revision: revision.min(1),
+  action: z.enum(['activate', 'deactivate', 'archive', 'delete']),
+});

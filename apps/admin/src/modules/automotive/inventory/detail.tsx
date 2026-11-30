@@ -11,6 +11,7 @@ import { blockers, VehicleForm } from "./form";
 import { vehicleName } from "./list";
 import { Badges, Modal, PageButtons, Problem } from "./ui";
 import { SocialLinksPanel } from "./social-links-panel";
+import { VehicleLeadsPanel, VehicleVideosPanel } from "../../video-manager";
 
 const VehicleGallery = lazy(() => import("./gallery"));
 
@@ -38,7 +39,7 @@ export function VehicleRoute({ edit = false, duplicate = false }: { edit?: boole
 }
 
 function VehicleDetail({ entry }: { entry: Vehicle }) {
-  const { api, key, allowed, categories, invalidate } = useInventory();
+  const { api, key, allowed, categories, invalidate, organization, user } = useInventory();
   const navigation = useLocation();
   const [selected, setSelected] = useState<Action | null>(null);
   const [notice, setNotice] = useState(typeof navigation.state?.notice === "string" ? navigation.state.notice : "");
@@ -103,6 +104,8 @@ function VehicleDetail({ entry }: { entry: Vehicle }) {
         onClick={() => { mutation.reset(); setNotice(""); setSelected(action); }}>{action.label}</Button>)}</div>
     </section>
     <Suspense fallback={<Loading>Carregando galeria…</Loading>}><VehicleGallery vehicle={entry} /></Suspense>
+    <VehicleVideosPanel organization={organization} user={user} vehicleId={entry.id} canManage={allowed("videos.manage") && !entry.archivedAt} />
+    {allowed("leads.read") && <VehicleLeadsPanel organization={organization} vehicleId={entry.id} />}
     <SocialLinksPanel vehicleId={entry.id} revision={entry.revision} disabled={!!entry.archivedAt} />
     <section className="stock-section"><h2>Dados do veículo</h2>
       <dl className="stock-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>

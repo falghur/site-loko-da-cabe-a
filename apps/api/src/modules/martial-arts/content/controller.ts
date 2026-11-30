@@ -75,9 +75,9 @@ export class PublicSchoolContentController {
     const org=parse(uuid,raw); if(!await this.access.isSchool(org)) return {school:null,disciplines:[],instructors:[],schedule:[],scheduleExceptions:[],gallery:[]};
     const settings=await this.content.settings(org);
     if(!settings || !settings.published) return {school:null,disciplines:[],instructors:[],schedule:[],scheduleExceptions:[],gallery:[]};
-    const {name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,businessHours,experimentalEnabled}=settings;
+    const {name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,socialLinks,businessHours,experimentalEnabled}=settings;
     const disciplines=(await this.content.disciplines(org,true)).map(({id,slug,name,summary,description,history,benefits,audience,displayOrder,photoMediaId,photoWidth,photoHeight})=>({id,slug,name,summary,description,history,benefits,audience,displayOrder,photoMediaId,photoWidth,photoHeight}));
     const instructors=(await this.content.instructors(org,true)).map(({id,name,biography,qualifications,graduation,photoMediaId,photoWidth,photoHeight})=>({id,name,biography,qualifications,graduation,photoMediaId,photoWidth,photoHeight}));
-    return {school:{name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,businessHours,experimentalEnabled},disciplines,instructors,schedule:await this.content.publicSchedule(org),scheduleExceptions:await this.content.publicScheduleExceptions(org),gallery:(await this.media.list(org,true)).map(({id,alt,width,height})=>({id,alt,width,height}))};
+    return {school:{name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,socialLinks:socialLinks??(socialUrl?[{name:'Rede social',url:socialUrl}]:[]),businessHours,experimentalEnabled},disciplines,instructors,schedule:await this.content.publicSchedule(org),scheduleExceptions:await this.content.publicScheduleExceptions(org),gallery:(await this.media.list(org,true)).map(({id,alt,width,height})=>({id,alt,width,height}))};
   }
 }

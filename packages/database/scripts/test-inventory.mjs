@@ -81,6 +81,18 @@ async function upload(entry, session, expected = 201, { bytes = fixture, name = 
   return data;
 }
 
+async function uploadBranding(slot, session, { revision = 0, id, alt = "Imagem sintética de teste", authorized = "true", expected = 201 } = {}) {
+  const query = new URLSearchParams({ revision: String(revision), alt, authorized });
+  if (id) query.set("id", id);
+  const form = new FormData();
+  form.append("photo", new Blob([fixture], { type: "image/png" }), `${slot}.png`);
+  const response = await fetch(base + admin() + `/settings/branding/${slot}?${query}`, { method: "POST", body: form,
+    headers: { "x-auth-bridge": bridge, Origin: origin, Cookie: session.cookie, "x-csrf-token": session.csrf } });
+  const data = await response.json();
+  assert.equal(response.status, expected, data.erro ?? `Imagem ${slot}`);
+  return { response, data };
+}
+
 const isSqlState = (code) => (error) => error?.code === code;
 let api;
 let storefront;
@@ -123,8 +135,12 @@ try {
   const { data: spec } = await request("/openapi.json", 200);
   assert.ok(spec.paths[publicPath].get.responses["200"].content["application/json"].schema.properties.items);
   assert.equal(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/publish"].post["x-permission"], "automotive.vehicles.publish");
-  assert.equal(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/social-links"].post["x-permission"], "automotive.vehicles.update");
-  assert.equal(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/social-links/{linkId}"].delete["x-permission"], "automotive.vehicles.update");
+  assert.deepEqual(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/social-links"].post["x-permissions"], [
+    "automotive.social_links.manage", "automotive.vehicles.update",
+  ]);
+  assert.deepEqual(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/social-links/{linkId}"].delete["x-permissions"], [
+    "automotive.social_links.manage", "automotive.vehicles.update",
+  ]);
   assert.equal(spec.paths["/public/automotive/vehicles/{slug}"].get.responses["200"].content["application/json"].schema.properties.socialLinks.maxItems, 20);
   assert.ok(spec.paths["/admin/automotive/{organizationId}/vehicles/{id}/photos"].post.requestBody.content["multipart/form-data"]);
   assert.ok(spec.paths["/public/automotive/vehicles/{id}/photos/{photo}/{variant}"].get.responses["200"].content["image/webp"]);
@@ -225,10 +241,11 @@ try {
   const settingsPath = admin() + "/settings";
   assert.equal(await get(settingsPath), null);
   const settingsBase = { commercialName: "Concessionária de teste", whatsappNumber: "+55 (11) 99999-0000",
+    branding: { headline: "Atendimento de teste", supportingText: "Texto de apoio", institutionalDescription: "Descrição sintética." },
     telephone: "+55 11 3333-4444", email: "CONTATO@EXAMPLE.TEST", address: "Endereço sintético de teste",
     businessHours: "Segunda a sexta, horário de teste", instagramProfile: "https://instagram.com/teste.oficial",
     whatsappTemplate: "Referência {vehicle}; situação: {status}; link {url}", interestEnabled: false };
-  await write(settingsPath, 400, { ...settingsBase, whatsappNumber: "11999990000", revision: 0 }, "PUT");
+  await write(settingsPath, 400, { ...settingsBase, whatsappNumber: "11999900", revision: 0 }, "PUT");
   await write(settingsPath, 400, { ...settingsBase, whatsappTemplate: "Use {unsupported}", revision: 0 }, "PUT");
   let settings = await write(settingsPath, 200, { ...settingsBase, revision: 0 }, "PUT");
   assert.equal(settings.interestEnabled, false);
@@ -240,17 +257,48 @@ try {
   assert.equal(publicSettings.settings.revision, undefined);
   assert.equal(publicSettings.settings.updatedBy, undefined);
   assert.equal(publicSettings.settings.whatsappTemplate, settingsBase.whatsappTemplate);
+  assert.equal(publicSettings.settings.branding.headline, "Atendimento de teste");
+  assert.deepEqual(publicSettings.images, []);
   assert.equal((await get("/public/automotive/settings?organization=" + secondOrg)).settings, null);
+  assert.deepEqual(await get(admin() + "/settings/branding"), []);
+  await request(admin() + "/settings/branding", 403, { session: limited });
+  const unauthorizedImage = await uploadBranding("hero", session, { authorized: "false", expected: 400 });
+  assert.ok(unauthorizedImage.data.erro);
+  const { data: firstBranding } = await uploadBranding("hero", session, { alt: "Hero sintético do teste" });
+  assert.equal(firstBranding.length, 1);
+  assert.equal(firstBranding[0].slot, "hero");
+  assert.equal(firstBranding[0].revision, 1);
+  const publicBranding = await get("/public/automotive/settings?organization=" + org);
+  assert.equal(publicBranding.images[0].alt, "Hero sintético do teste");
+  const publicBrandingImage = await fetch(base + `/public/automotive/branding/${firstBranding[0].id}/medium?organization=${org}`);
+  assert.equal(publicBrandingImage.status, 200);
+  assert.equal(publicBrandingImage.headers.get("content-type"), "image/webp");
+  await publicBrandingImage.arrayBuffer();
+  assert.equal((await fetch(base + `/public/automotive/branding/${firstBranding[0].id}/medium?organization=${secondOrg}`)).status, 404);
+  const previewPath = admin() + `/settings/branding/hero/medium?id=${firstBranding[0].id}`;
+  const privatePreview = await fetch(base + previewPath, { headers: { "x-auth-bridge": bridge, Cookie: session.cookie } });
+  assert.equal(privatePreview.status, 200);
+  assert.equal(privatePreview.headers.get("content-type"), "image/webp");
+  await privatePreview.arrayBuffer();
+  const deniedPreview = await fetch(base + previewPath, { headers: { "x-auth-bridge": bridge, Cookie: limited.cookie } });
+  assert.equal(deniedPreview.status, 403, await deniedPreview.text());
+  const staleBranding = await uploadBranding("hero", session, { id: firstBranding[0].id, revision: 0, expected: 409 });
+  assert.match(staleBranding.data.erro, /alterada|atualize/i);
+  await request(admin() + `/settings/branding/hero?id=${firstBranding[0].id}&revision=99`, 409,
+    { method: "DELETE", session });
+  await request(admin() + `/settings/branding/hero?id=${firstBranding[0].id}&revision=1`, 200,
+    { method: "DELETE", session });
+  assert.deepEqual(await get(admin() + "/settings/branding"), []);
   if (storefrontEnabled) {
     assert.match(await (await site("/")).text(), /Concessionária de teste/);
     assert.match(await (await site("/")).text(), /wa\.me\/5511999990000/);
   }
   const publicPayload = { organizationId: org, submissionKey: randomUUID(), vehicleSlug: null, name: "Contato de teste",
-    phone: "+55 (11) 98888-0000", email: "LEAD@EXAMPLE.TEST", message: "Mensagem descartável", privacyAccepted: true };
+    phone: "(11) 98888-0000", email: "LEAD@EXAMPLE.TEST", message: "Mensagem descartável", privacyAccepted: true };
   await submitPublicLead(publicPayload, 403, null);
   await submitPublicLead(publicPayload, 403, publicBridge, "http://invalid.example.test");
   await submitPublicLead({ ...publicPayload, privacyAccepted: false }, 400);
-  await submitPublicLead({ ...publicPayload, phone: "11988880000" }, 400);
+  await submitPublicLead({ ...publicPayload, phone: "988880000" }, 400);
   await submitPublicLead({ ...publicPayload, honeypot: "robot" }, 201);
   assert.equal((await get(admin() + "/leads")).total, 0);
   await submitPublicLead(publicPayload, 409);
@@ -482,7 +530,8 @@ try {
   }
   assert.equal(publicVehicle.price, fields.price);
   assert.deepEqual(Object.keys(publicVehicle).sort(), ["demonstration","slug","category","brand","model","version","manufactureYear","modelYear",
-    "mileage","color","fuel","transmission","engine","bodyType","doors","displacementCc","price","description","status","featured","cover","images","features","socialLinks"].sort());
+    "mileage","color","fuel","transmission","engine","bodyType","doors","displacementCc","price","description","status","featured","cover","images","features","socialLinks","videos"].sort());
+  assert.deepEqual(publicVehicle.videos, []);
   assert.equal(publicVehicle.cover.id, firstPhoto.id);
   assert.equal(publicVehicle.images.length, 2);
   const publicImage = await fetch(base + publicPhoto);

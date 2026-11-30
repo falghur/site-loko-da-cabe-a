@@ -27,8 +27,13 @@ services:
     volumes:
       - ./apps/admin/src:/workspace/apps/admin/src:ro
       - ./apps/admin/index.html:/workspace/apps/admin/index.html:ro
+      - ./apps/admin/vite.config.ts:/workspace/apps/admin/vite.config.ts:ro
   api:
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     volumes:
       - ./apps/api/src:/workspace/apps/api/src:ro
+  db-tools:
+    volumes:
+      - ./packages/database/scripts:/workspace/packages/database/scripts:ro
+      - ./packages/database/migrations:/workspace/packages/database/migrations:ro

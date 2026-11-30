@@ -95,6 +95,29 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  video-worker:
+    image: platform-video-worker:node26.13.1
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: video-worker
+    env_file: ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.runtime
+    command: ["--filter", "@platform/api", "video:worker"]
+    environment:
+      NODE_ENV: development
+      MEDIA_STORAGE_ROOT: /var/lib/platform/media
+    volumes:
+      - platform-media-data:/var/lib/platform/media
+    networks: [default, video-processing]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cpus: 2.0
+    mem_limit: 1g
+    tmpfs:
+      - /tmp:size=1g,mode=1777
   postgres:
     image: postgres:18.7
     environment:
@@ -106,6 +129,7 @@ services:
       - ./infra/postgres/pg_hba.conf:/etc/platform/pg_hba.conf:ro
       - ./infra/backups:/opt/platform/backups:ro
       - automotive-pg:/var/lib/postgresql
+    networks: [default, video-processing]
     healthcheck: &pg-health
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -174,6 +198,8 @@ services:
     command: ["exec", "sh", "-ec", "pnpm build && pnpm --filter @platform/database auth:test"]
 
 networks:
+  video-processing:
+    internal: true
   database-test:
     internal: true
 

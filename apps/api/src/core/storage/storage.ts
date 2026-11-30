@@ -1,7 +1,9 @@
-import { constants, type ReadStream } from "node:fs";
-import { link, open, lstat, realpath, unlink } from "node:fs/promises";
+import { constants, createWriteStream, type ReadStream } from "node:fs";
+import { link, open, lstat, realpath, unlink, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, resolve } from "node:path";
+import { Transform, type Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 export interface Storage {
   write(key: string, data: Uint8Array): Promise<void>;
@@ -27,7 +29,8 @@ export class LocalStorage implements Storage {
   }
 
   private path(key: string): string {
-    if (!/^[a-f0-9]{32}-(main|medium|thumb)\.webp$/.test(key)) {
+    if (!/^[a-f0-9]{32}-(main|medium|thumb|poster)\.webp$/.test(key) &&
+        !/^[a-f0-9]{32}-(source|optimized)\.mp4$/.test(key)) {
       throw new Error("Chave de mídia inválida.");
     }
     return join(this.root, key);
@@ -55,8 +58,48 @@ export class LocalStorage implements Storage {
     }
   }
 
+  /** Stream large, untrusted uploads to an exclusive staging file with a hard byte limit. */
+  async writeStream(key: string, input: Readable, maxBytes: number): Promise<number> {
+    const destination = this.path(key);
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("Limite de upload inválido.");
+    await this.verifyRoot();
+    const temporary = join(this.root, `.stage-${randomUUID()}`);
+    let size = 0;
+    try {
+      await pipeline(input, new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          size += chunk.length;
+          if (size > maxBytes) callback(Object.assign(new Error("FILE_TOO_LARGE"), { code: "FILE_TOO_LARGE" }));
+          else callback(null, chunk);
+        },
+      }), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
+      await link(temporary, destination);
+      await unlink(temporary);
+      return size;
+    } catch (error) {
+      await unlink(temporary).catch((failure: NodeJS.ErrnoException) => {
+        if (failure.code !== "ENOENT") throw failure;
+      });
+      throw error;
+    }
+  }
+
   read(key: string): Promise<ReadStream> {
     return this.openRead(this.path(key));
+  }
+
+  async readRange(key: string, start: number, end: number): Promise<ReadStream> {
+    const path = this.path(key);
+    await this.verifyRoot();
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || start < 0 || end < start || end >= info.size) throw new Error("Intervalo de mídia inválido.");
+      return handle.createReadStream({ start, end });
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
   }
 
   private async openRead(path: string): Promise<ReadStream> {
@@ -94,5 +137,11 @@ export class LocalStorage implements Storage {
     const info = await lstat(path);
     if (!info.isFile()) throw new Error("Objeto de mídia inválido.");
     return info.size;
+  }
+
+  async listKeys(): Promise<string[]> {
+    await this.verifyRoot();
+    const names = await readdir(this.root);
+    return names.filter((name) => /^[a-f0-9]{32}-(?:main|medium|thumb|poster|source|optimized)\.(?:webp|mp4)$/.test(name));
   }
 }

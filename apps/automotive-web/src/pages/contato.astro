@@ -1,18 +1,20 @@
 ---
+import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import InterestForm from "../components/InterestForm.astro";
-import { liveContactSettings, genericWhatsAppUrl } from "../features/catalog/contacts";
+import { brandingImageUrl, liveContactSettings, genericWhatsAppUrl } from "../features/catalog/contacts";
 
 export const prerender = false;
 Astro.response.headers.set("Cache-Control", "no-store");
 const result = await liveContactSettings();
 const settings = result.state === "ready" ? result.data : null;
+const logoUrl = result.state === "ready" ? brandingImageUrl(result.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
 ---
 
-<BaseLayout title={`Contato | ${settings?.commercialName ?? "Automotive"}`} description="Entre em contato com a equipe." noIndex>
-  <div class="detail-navigation"><SiteHeader settings={settings} /></div>
+<BaseLayout title={`Contato | ${settings?.commercialName ?? siteIdentity.name}`} description="Entre em contato com a equipe." noIndex faviconPath={logoUrl}>
+  <div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logoUrl} /></div>
   <main class="container contact-page">
     <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Atendimento</p>
     <h1>Como podemos ajudar?</h1>
@@ -22,7 +24,7 @@ const settings = result.state === "ready" ? result.data : null;
       {!settings.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
     </> : <p>Os canais de atendimento ainda não estão configurados.</p>}
   </main>
-  <SiteFooter settings={settings} />
+  <SiteFooter settings={settings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>

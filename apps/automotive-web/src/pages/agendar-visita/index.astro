@@ -1,0 +1,31 @@
+---
+import { siteIdentity } from "../../features/catalog/identity";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import VisitRequestForm from "../../components/VisitRequestForm.astro";
+import { liveArrivals, liveInventory, liveVisitSchedule } from "../../features/catalog/live";
+import { liveContactSettings, brandingImageUrl } from "../../features/catalog/contacts";
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "no-store");
+const [schedule, contact, arrivals] = await Promise.all([liveVisitSchedule(), liveContactSettings(), liveArrivals()]);
+const slug = Astro.url.searchParams.get("veiculo");
+const vehicleResult = slug ? await liveInventory.detail(slug) : null;
+const vehicle = vehicleResult?.state === "ready" ? vehicleResult.data : null;
+const arrivalId = Astro.url.searchParams.get("chegada");
+const arrival = arrivalId ? arrivals.find(item => item.id === arrivalId) : null;
+const selectedContext = vehicle ? [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ") : arrival?.title;
+const settings = contact.state === "ready" ? contact.data : null;
+const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(item => item.slot === "logo"), "medium") : undefined;
+if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
+---
+<BaseLayout title="Agende sua visita" siteName={settings?.commercialName ?? siteIdentity.name} description="Solicite uma visita à loja. O horário será confirmado pela equipe." publicPath="/agendar-visita/" noIndex imagePath="/images/hero-city-atmosphere.webp" faviconPath={logo}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logo}/></div>
+  <main id="conteudo" class="container visit-page"><p class="eyebrow">Atendimento presencial</p><h1>Uma conversa começa<br/><em>por aqui.</em></h1>
+    {!schedule ? <section class="catalog-empty-state"><h2>Agendamento temporariamente indisponível</h2><p>Entre em contato com a equipe pelos canais do site.</p><a href="/contato/">Ver contato</a></section>
+      : <VisitRequestForm schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined}/ >}
+  </main><SiteFooter settings={settings} logoUrl={logo}/>
+</BaseLayout>
+<style>
+  .detail-navigation{background:var(--color-night)}.visit-page{padding-block:clamp(3rem,8vw,7rem)}.visit-page h1{margin-block:1rem 3rem;font-size:clamp(2.7rem,6vw,5rem)}
+</style>

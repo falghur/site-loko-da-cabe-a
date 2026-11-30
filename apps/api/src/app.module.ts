@@ -1,6 +1,12 @@
+import { AutomotiveBrandingMedia } from "./modules/automotive/contacts/branding-media.js";
 import { Module } from "@nestjs/common";
 import { DatabaseService } from "./core/database/database.service.js";
 import { HealthController } from "./core/health/health.controller.js";
+import { VideoLibrary } from "./core/video/video.service.js";
+import { VideoController } from "./core/video/video.controller.js";
+import { AutomotiveExpansionController } from "./modules/automotive/commercial/controller.js";
+import { AutomotiveExpansion } from "./modules/automotive/commercial/expansion.js";
+import { UpcomingArrivalMedia } from "./modules/automotive/commercial/arrival-media.js";
 
 import { AuthController } from "./core/auth/auth.controller.js";
 import { PanelAccess } from "./core/auth/panel-access.service.js";
@@ -43,6 +49,19 @@ import { Finance } from './modules/martial-arts/finance/service.js';
 import { FamilyDiscounts } from './modules/martial-arts/finance/family-discounts.js';
 import { FinanceController } from './modules/martial-arts/finance/controller.js';
 
+import { StoreCatalog } from './modules/martial-arts/store/catalog.js';
+import { AdminStoreCatalogController, PublicStoreCatalogController } from './modules/martial-arts/store/catalog-controller.js';
+import { OrderSubmission } from './modules/martial-arts/store/order-submission.js';
+import { OrderReservations } from './modules/martial-arts/store/order-reservations.js';
+import { AdminStoreOrdersController, PublicStoreOrdersController } from './modules/martial-arts/store/order-controller.js';
+import { StoreSales } from './modules/martial-arts/store/sales.js';
+import { AdminStoreSalesController } from './modules/martial-arts/store/sales-controller.js';
+import { StoreMedia } from './modules/martial-arts/store/media.js';
+import { AdminStoreMediaController, PublicStoreMediaController } from './modules/martial-arts/store/media-controller.js';
+import { StoreInventory } from './modules/martial-arts/store/inventory.js';
+import { AdminStoreInventoryController } from './modules/martial-arts/store/controller.js';
+import { Assessments } from './modules/martial-arts/assessments/service.js';
+import { AdminAssessmentsController, PublicAssessmentsController } from './modules/martial-arts/assessments/controller.js';
 import { Inquiries } from './modules/martial-arts/inquiries/service.js';
 import { AdminInquiriesController, PublicInquiriesController } from './modules/martial-arts/inquiries/controller.js';
 
@@ -53,7 +72,7 @@ import { SchoolDashboard } from './modules/martial-arts/dashboard/service.js';
 import { SchoolDashboardController } from './modules/martial-arts/dashboard/controller.js';
 
 @Module({
-  controllers: [SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
-  providers: [SchoolDashboard, SchoolMedia, Inquiries, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
+  controllers: [AutomotiveExpansionController, VideoController, AdminAssessmentsController, PublicAssessmentsController, AdminStoreMediaController, PublicStoreMediaController, AdminStoreSalesController, PublicStoreOrdersController, PublicStoreCatalogController, AdminStoreOrdersController, AdminStoreCatalogController, AdminStoreInventoryController, SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
+  providers: [UpcomingArrivalMedia, AutomotiveExpansion, VideoLibrary, AutomotiveBrandingMedia, Assessments, StoreMedia, StoreSales, OrderSubmission, OrderReservations, StoreCatalog, StoreInventory, SchoolDashboard, SchoolMedia, Inquiries, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
 })
 export class AppModule {}

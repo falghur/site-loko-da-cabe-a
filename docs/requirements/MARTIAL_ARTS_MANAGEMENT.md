@@ -2,6 +2,12 @@
 
 Este documento descreve a implementação local atual até o GOAL 11.1. Não representa aprovação de conteúdo oficial, política de retenção, configuração operacional de uma escola ou liberação para produção.
 
+## Vídeos e divulgação automotiva — GOAL 14B
+
+A navegação administrativa inclui **Vídeos** e **Divulgação automotiva**. A biblioteca Martial Arts usa o processamento de mídia compartilhado, mas mantém arquivos em storage próprio e registros no banco `martial_arts`; permissões continuam ligadas à organização escolar. Envie somente material próprio ou autorizado. Links aceitos do YouTube/Instagram são referências externas: não são baixados nem carregados automaticamente.
+
+A promoção para Guara Motors é opcional e começa desativada. Para exibi-la no site, configure o texto, a URL de destino e um vídeo da própria organização em estado pronto, publicado e autorizado. A seção não acessa alunos, responsáveis ou dados escolares. Logos e vídeos institucionais aprovados continuam pendentes; consulte [`ASSET_SOURCES.md`](../ASSET_SOURCES.md) antes de habilitar publicação real.
+
 ## Fonte de dados e acesso
 
 - Conteúdo escolar e operações ficam no banco `martial_arts`; identidades, organizações, memberships e permissões ficam em `platform_core`.
@@ -46,7 +52,7 @@ Grupos familiares guardam associações financeiras de IDs de alunos, sem afirma
 
 ## Provisionamento local
 
-Valide migrations no banco isolado `_test` antes de executar `db-tools` nos bancos locais. O procedimento de criação explícita de organização, papel e conta está em [README — Martial Arts e Adminer local](../../README.md#martial-arts-e-adminer-local). Não há credenciais padrão. `school-role` recusa papéis preexistentes cuja lista de permissões diverge do template; para papéis customizados, conceda permissões uma a uma após autorização e revisão do alcance sobre todas as memberships.
+Valide migrations no banco isolado `_test` antes de executar `db-tools` nos bancos locais. O procedimento de criação explícita de organização, papel e conta está em [README — Martial Arts e Adminer local](../../README.md#martial-arts-e-adminer-local). Não há credenciais padrão. `school-role` agora adiciona idempotentemente ao papel as permissões faltantes do template e preserva atribuições extras. Papéis são globais: revise todas as memberships ativas antes de ampliar um papel. O template de instrutor não recebe permissões da loja; papéis customizados exigem atribuição explícita e revisão de alcance.
 
 ## Validação e capturas desta execução
 
@@ -64,3 +70,35 @@ Valide migrations no banco isolado `_test` antes de executar `db-tools` nos banc
 
 
 Telefones podem ser preenchidos com DDD e número, com ou sem pontuação e código do país. O servidor normaliza números nacionais com `+55`. A ponte da solicitação de aula experimental usa `MARTIAL_ARTS_APP_ORIGIN` na API e no site. Em modalidades e professores, o campo de foto lista as imagens publicadas na galeria.
+
+## Loja
+
+Consulte o [guia da loja](MARTIAL_ARTS_STORE.md) para catálogo, categorias, associação de produtos por modalidade, estoque, pedidos e vendas. Pedidos de retirada não requerem conta de aluno; as compras vinculadas a alunos aparecem no financeiro como compras na loja.
+
+As configurações permitem vários links sociais nomeados (migration aditiva `martial-arts/026_school_social_links.sql`). Valores financeiros são apresentados em reais no painel e convertidos para centavos apenas no contrato/persistência; filtros financeiros consultam situação e nome/descrição. Estornos são registros internos, não uma devolução por gateway.
+
+## Financeiro e planos
+
+A lista do Financeiro mostra a cobrança, o responsável pagador quando registrado na venda, o período, os valores original, descontado, final, pago e pendente, e as datas de emissão e vencimento. Os filtros combinados são aplicados no servidor. O atraso usa o dia em São Paulo e só se aplica a cobranças em aberto. Atribuir plano ou emitir cobrança avulsa usa um seletor pesquisável de alunos.
+
+Corrigir uma cobrança exige justificativa e revisão atual. Qualquer pagamento no histórico, inclusive estornado, impede reescrever a cobrança. Valores de descontos familiares registrados são preservados. Corrigir o período de uma mensalidade exige que o novo mês siga a vigência e o intervalo acordados. Solicitações para períodos anteriores continuam retornando a mesma cobrança, preservando a emissão idempotente. O período associado a desconto familiar registrado fica preservado. A duplicação abre uma cobrança avulsa para revisão e exige confirmação. Mensalidades recorrentes são emitidas pelo plano atribuído. Compras de loja nascem da venda original e passam pelo fluxo de vendas para correção ou cancelamento. Cancelamentos comuns pedem motivo, preservam histórico e exigem estorno prévio dos pagamentos ativos.
+
+Planos podem ser consultados, editados, duplicados, ativados, desativados e arquivados. O plano com atribuição fica no histórico. Excluir um plano sem atribuição exige confirmação. O arquivamento impede novas atribuições. As anteriores conservam o preço e intervalo acordados, e cobranças emitidas permanecem vinculadas a essas condições.
+
+## Graduações e exames
+
+A página de graduações lista matrículas ativas com e sem nível registrado. Contagens e distribuição mostram a progressão por modalidade. Use os filtros para localizar alunos, turmas, níveis e situações. Abra o histórico para registrar graduação inicial, promoção ou correção. Uma graduação anterior pode ser registrada com a data e a origem nas observações.
+
+No exame, registre o resultado dos participantes antes de abrir **Graduação em lote**. Selecione o nível pretendido de cada aprovado, confira a prévia e confirme. Cada aluno recebe um retorno. A API exige exame aprovado, matrícula ativa, nível da modalidade e revisão vigente. Um exame já registrado para aquele aluno não gera nova promoção.
+
+## Avaliação inicial
+
+O questionário tem versões imutáveis. Em **Dados da escola**, um operador autorizado pode carregar o modelo sugerido e adaptar perguntas, condições, ordenação, aviso e retenção. Cada versão nova requer sua própria aprovação. Em **Aulas experimentais**, uma aula confirmada pode receber link individual de sete dias ou uma avaliação presencial. Gere outro link para revogar o anterior. O token é de uso único e seu hash é o único identificador gravado. O link usa fragmento para evitar o envio do token como parte da URL HTTP. A conversão em aluno mantém a referência pela solicitação original.
+
+As permissões de avaliação são separadas. `assessments.configure` altera o modelo e aprova a política. `assessments.manage` emite e revoga links ou registra uma avaliação presencial. `assessments.review` consulta respostas e registra precauções. `assessments.assigned.read` recebe somente precauções preparadas, dentro de turma atribuída. `assessments.erase` elimina conteúdo fora da retenção e mantém a trilha de eventos. Todas têm prefixo `martial_arts.`. Registrar uma permissão no catálogo não a concede a nenhum papel.
+
+A chave ativa e as chaves de leitura ficam na configuração privada do processo da API. `MARTIAL_ARTS_ASSESSMENT_KEYS` recebe um objeto JSON que associa identificadores a chaves de 32 bytes em base64url. `MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY` indica o identificador usado em novas gravações. Mantenha cópias protegidas das chaves necessárias para recuperar registros e backups, separadas dos backups do banco. A rotação escolhe uma nova chave ativa e mantém temporariamente as anteriores para leitura. A restauração deve preservar o escopo de acesso e reaplicar exclusões vencidas antes de servir o banco restaurado.
+
+Mantenha a coleta pública desabilitada até a escola aprovar perguntas, aviso, base legal, prazo de retenção e responsáveis pelo acesso. A eliminação de dados expirados está disponível para operador autorizado e deve fazer parte da rotina de retenção. O questionário não emite diagnóstico nem atestado de aptidão.
+
+Antes de conceder uma permissão sensível com o provisionador `role-permission`, verifique todos os vínculos do papel. Papéis são globais na plataforma. Use um papel dedicado com os vínculos autorizados para evitar concessões em outra organização. Para instrutores, conceda somente `martial_arts.assessments.assigned.read` quando aprovado e confira a atribuição de turma.

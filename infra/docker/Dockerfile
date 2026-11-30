@@ -39,3 +39,10 @@ ENTRYPOINT ["pnpm"]
 
 FROM development AS build
 RUN pnpm build
+
+FROM development AS video-worker
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+USER node

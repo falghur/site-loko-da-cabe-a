@@ -14,6 +14,9 @@ const id = "[0-9a-fA-F-]{36}";
 const inventoryRoutes: [RegExp, readonly string[]][] = [
   [new RegExp(`^/admin/automotive/${id}/vehicles$`), ["GET", "POST"]],
   [new RegExp(`^/admin/automotive/${id}/settings$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/automotive/${id}/settings/branding$`), ["GET"]],
+  [new RegExp(`^/admin/automotive/${id}/settings/branding/(logo|hero|institutional)/(main|medium|thumb)$`), ["GET"]],
+  [new RegExp(`^/admin/automotive/${id}/settings/branding/(logo|hero|institutional)$`), ["POST", "DELETE"]],
   [new RegExp(`^/admin/automotive/${id}/leads$`), ["GET"]],
   [new RegExp(`^/admin/automotive/${id}/leads/vehicles$`), ["GET"]],
   [new RegExp(`^/admin/automotive/${id}/leads/${id}$`), ["GET", "PUT"]],
@@ -32,7 +35,50 @@ const inventoryRoutes: [RegExp, readonly string[]][] = [
   [new RegExp(`^/admin/automotive/${id}/catalog/(brands|models|features)/${id}/deactivate$`), ["POST"]],
 ];
 
+const commercialRoutes: [RegExp, readonly string[]][] = [
+  [new RegExp(`^/admin/automotive/${id}/arrivals$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/automotive/${id}/arrivals/${id}$`), ["PATCH"]],
+  [new RegExp(`^/admin/automotive/${id}/arrivals/${id}/(convert|archive)$`), ["POST"]],
+  [new RegExp(`^/admin/automotive/${id}/arrivals/${id}/photos$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/automotive/${id}/arrivals/${id}/photos/order$`), ["PUT"]],
+  [new RegExp(`^/admin/automotive/${id}/arrivals/${id}/photos/${id}$`), ["PATCH", "DELETE"]],
+  [new RegExp(`^/admin/automotive/${id}/visits$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/automotive/${id}/visits/settings$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/automotive/${id}/visits/${id}$`), ["PATCH"]],
+  [new RegExp(`^/admin/automotive/${id}/testimonials$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/automotive/${id}/testimonials/order$`), ["PUT"]],
+  [new RegExp(`^/admin/automotive/${id}/testimonials/${id}$`), ["PATCH", "DELETE"]],
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/cross-promotion$`), ["GET", "PUT"]],
+];
+
+const videoRoutes: [RegExp, readonly string[]][] = [
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/videos$`), ["GET"]],
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/videos/(external|upload)$`), ["POST"]],
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/videos/${id}$`), ["PATCH", "DELETE"]],
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/videos/${id}/(replace|publication|retry|poster)$`), ["POST"]],
+  [new RegExp(`^/admin/(automotive|martial-arts)/${id}/videos/${id}/(poster|playback)$`), ["GET"]],
+  [new RegExp(`^/admin/automotive/${id}/vehicles/${id}/videos$`), ["GET"]],
+  [new RegExp(`^/admin/automotive/${id}/vehicles/${id}/videos/order$`), ["PUT"]],
+  [new RegExp(`^/admin/automotive/${id}/vehicles/${id}/videos/${id}$`), ["POST", "DELETE"]],
+];
+
 const schoolRoutes: [RegExp, readonly string[]][] = [
+  [new RegExp(`^/admin/martial-arts/${id}/store/(categories|products|sales|disciplines)$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/(categories|products)/${id}(?:/visibility)?$`), ["PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/sellables$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/sellables/${id}$`), ["PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/costs$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/photos$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/photos/${id}$`), ["PATCH"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/photos/${id}/(main|medium|thumb)$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/settings$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/(inventory|orders)(?:/summary)?$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/inventory/${id}/movements$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/inventory/${id}/adjustments$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/orders/${id}$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/orders/${id}/(reservation|complete)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/sales/(summary|margin|best-sellers|${id})$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/store/sales/${id}/reversal$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/classes/${id}/students$`), ["GET"]],
   [new RegExp(`^/admin/martial-arts/${id}/classes/${id}/students/${id}$`), ["PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/classes/${id}/attendance/history$`), ["GET"]],
@@ -50,12 +96,22 @@ const schoolRoutes: [RegExp, readonly string[]][] = [
   [new RegExp(`^/admin/martial-arts/${id}/(disciplines|instructors|students|guardians|classes|enrollments|levels|exams|inquiries|plans|charges)/${id}$`), ["GET", "PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/student-plans$`), ["GET", "POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/sessions$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/progressions$`), ["GET"]],
   [new RegExp(`^/admin/martial-arts/${id}/(progressions|charges/generate)$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/sessions/${id}$`), ["PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/sessions/${id}/attendance$`), ["GET", "PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/students/${id}/(guardians|attendance|progression)$`), ["GET", "PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/students/${id}/approved-exams$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/exams/${id}/promotions$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/exams/${id}/participants$`), ["PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/assessment-template$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/assessment-collection$`), ["PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/assessments/erase-expired$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/inquiries/${id}/assessments$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/inquiries/${id}/assessments/manual$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/inquiries/${id}/assessments/${id}$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/inquiries/${id}/assessments/${id}/revoke$`), ["PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/(students|inquiries)/${id}/assessment-precautions$`), ["GET"]],
   [new RegExp(`^/admin/martial-arts/${id}/inquiries/${id}/convert$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/charges/${id}/(cancel|payments)$`), ["POST", "PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/payments/${id}/reverse$`), ["PUT"]],
@@ -86,7 +142,7 @@ export default defineConfig({
           response.setHeader("Cache-Control", "no-store, private");
           const method = request.method ?? "";
           const allowed = isAuth ? authRoutes.get(path.split("?")[0]) === method :
-            [...inventoryRoutes, ...schoolRoutes].some(([pattern, methods]) => pattern.test(path.split("?")[0]) && methods.includes(method));
+            [...inventoryRoutes, ...commercialRoutes, ...videoRoutes, ...schoolRoutes].some(([pattern, methods]) => pattern.test(path.split("?")[0]) && methods.includes(method));
           if (!allowed) {
             response.writeHead(404).end();
             return;

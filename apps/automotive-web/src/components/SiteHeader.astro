@@ -1,23 +1,23 @@
 ---
+import { siteIdentity } from "../features/catalog/identity";
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
-import { genericWhatsAppUrl } from "../features/catalog/contacts";
-interface Props { settings?: PublicCommercialSettings | null }
-const { settings = null } = Astro.props;
+interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string }
+const { settings = null, logoUrl } = Astro.props;
+const isHome = Astro.url.pathname === "/";
 const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
-const homeHref = isCatalogPage ? "/#inicio" : "#inicio";
-const aboutHref = isCatalogPage ? "/#sobre" : "#sobre";
-const contactHref = settings?.interestEnabled ? "/contato/" : isCatalogPage ? "/#contato" : "#contato";
+const homeHref = isHome ? "#inicio" : "/#inicio";
+const aboutHref = isHome ? "#sobre" : "/#sobre";
+const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
 const isDetailPage = Astro.url.pathname.startsWith("/veiculos/");
 const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/veiculos/#veiculos" : "#veiculos";
-const exploreHref = isCatalogPage ? catalogAnchor : "/veiculos";
 ---
 
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? "Automotive"}, início`}>
-      <span class="brand-mark" aria-hidden="true">{settings?.commercialName.slice(0, 1) ?? "A"}</span>
+    <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
+      {logoUrl && <img class="brand-logo" src={logoUrl} alt="" width="120" height="48" />}
       <span class="brand-copy">
-        <span class="brand-name">{settings?.commercialName ?? "Automotive"}</span>
+        <span class="brand-name">{settings?.commercialName ?? siteIdentity.name}</span>
         <span class="brand-note">Veículos</span>
       </span>
     </a>
@@ -34,13 +34,14 @@ const exploreHref = isCatalogPage ? catalogAnchor : "/veiculos";
 
     <nav class="site-nav" id="primary-navigation" aria-label="Navegação principal">
       <a href={homeHref}>Início</a>
-      <a href={catalogAnchor}>Veículos</a>
+      <a href={isHome ? "#veiculos" : isCatalogPage ? catalogAnchor : "/veiculos/"}>Veículos</a>
       <a href={aboutHref}>Sobre nós</a>
+      <a href="/agendar-visita/">Agendar visita</a>
       <a href={contactHref}>Contato</a>
     </nav>
 
-    <a class="header-cta" href={settings ? genericWhatsAppUrl(settings) : exploreHref} target={settings ? "_blank" : undefined} rel={settings ? "noopener noreferrer" : undefined}>
-      {settings ? "Fale com a equipe" : "Explorar veículos"} <span aria-hidden="true">↗</span>
+    <a class="header-cta" href="/agendar-visita/">
+      Agende sua visita <span aria-hidden="true">↗</span>
     </a>
   </div>
 </header>

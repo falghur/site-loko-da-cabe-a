@@ -36,6 +36,8 @@ const api = "http://localhost:3000";
 const port = await freePort();
 const legacyOrigin = `http://localhost:${port}`;
 const coreOrigin = `http://automotive.localhost:${port}`;
+const schoolPort = await freePort();
+const schoolPublicOrigin = `http://127.0.0.1:${schoolPort}`;
 let web = legacyOrigin;
 
 async function freePort() {
@@ -53,7 +55,7 @@ function start(file, cwd, env, args = []) {
   const child = spawn(process.execPath, [file, ...args], {
     cwd: resolve(workspace, cwd),
     env: { ...process.env, NODE_ENV: "test", ...env },
-    stdio: "ignore",
+    stdio: "inherit",
   });
   running.add(child);
   return child;
@@ -79,13 +81,14 @@ async function ready(origin, path) {
 }
 
 function startApi(origin = coreOrigin) {
-  return start("dist/main.js", "apps/api", { AUTH_ORIGIN: origin, AUTH_SECRET: secret, AUTH_BRIDGE_KEY: bridge, ADMIN_AUTH_ORIGIN: adminOrigin, ADMIN_AUTH_BRIDGE_KEY: adminBridge });
+  return start("dist/main.js", "apps/api", { AUTH_ORIGIN: origin, AUTH_SECRET: secret, AUTH_BRIDGE_KEY: bridge, ADMIN_AUTH_ORIGIN: adminOrigin, ADMIN_AUTH_BRIDGE_KEY: adminBridge, MARTIAL_ARTS_APP_ORIGIN: schoolPublicOrigin });
 }
 
 function startWeb(mode, appSecret = legacySecret) {
   web = mode === "core" ? coreOrigin : legacyOrigin;
   return start("dist/server/entry.mjs", "apps/automotive-web", {
     APP_ORIGIN: web, APP_SECRET: appSecret, AUTOMOTIVE_AUTH_MODE: mode, AUTOMOTIVE_AUTH_ORGANIZATION_ID: org,
+    AUTOMOTIVE_PUBLIC_ORGANIZATION_ID: org, AUTOMOTIVE_PUBLIC_API_ORIGIN: api,
     AUTH_INTERNAL_URL: api, AUTH_BRIDGE_KEY: bridge, DATABASE_URL: required("TEST_LEGACY_RUNTIME_DATABASE_URL"),
     DATABASE_SSL: "disable", HOST: "127.0.0.1", PORT: String(port),
   });
@@ -155,7 +158,7 @@ async function sqlLegacy(operation) {
 async function importFixture(mode, expected = 0) {
   const child = spawn(process.execPath, [
     "./scripts/import-legacy-auth.mjs", "--from-to", legacy.database, core.database, org, mode,
-  ], { cwd: import.meta.dirname + "/..", stdio: "ignore" });
+  ], { cwd: import.meta.dirname + "/..", stdio: "inherit" });
   const [exit] = await once(child, "exit");
   assert.equal(exit, expected, `Importação ${mode}`);
 }
@@ -202,8 +205,6 @@ async function browserFlow() {
     const adminProcess = start("node_modules/vite/bin/vite.js", "apps/admin", {
       ADMIN_AUTH_ORIGIN: adminOrigin, ADMIN_AUTH_BRIDGE_KEY: adminBridge, ADMIN_AUTH_API_TARGET: api,
     }, ["--port", String(adminPort)]);
-    const schoolPort = await freePort();
-    const schoolPublicOrigin = `http://127.0.0.1:${schoolPort}`;
     const schoolPublicProcess = start("dist/server/entry.mjs", "apps/martial-arts-web", {
       HOST: "127.0.0.1", PORT: String(schoolPort), NODE_ENV: "test",
       MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: school,
@@ -233,8 +234,14 @@ async function browserFlow() {
 let seeded = false;
 try {
   await sqlLegacy(async (client) => {
+    const existing = await client.query("SELECT id, email FROM public.admin_users ORDER BY id");
+    if (existing.rowCount) {
+      const fixtureEmails = existing.rows.every((row) => /^.{36}@example\.test$/.test(row.email));
+      assert.ok(fixtureEmails, "A origem de teste contém usuários não pertencentes às fixtures; interrompendo sem apagar dados.");
+      await client.query("DELETE FROM public.admin_users WHERE id = ANY($1)", [existing.rows.map((row) => row.id)]);
+    }
     assert.equal((await client.query("SELECT 1 FROM public.admin_users LIMIT 1")).rowCount, 0,
-      "Execute o ensaio em uma origem de teste vazia, reservada para as fixtures.");
+      "A origem descartável não pôde ser preparada para as fixtures.");
     seeded = true;
     for (const id of ids) {
       await client.query(`INSERT INTO public.admin_users (id,name,email,password_hash,is_active,created_at)

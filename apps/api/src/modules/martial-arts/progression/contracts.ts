@@ -4,3 +4,17 @@ export const levelInput=z.strictObject({revision,disciplineId:uuid,name:z.string
 export const promotionInput=z.strictObject({revision,studentId:uuid,disciplineId:uuid,newLevelId:uuid,promotionDate:z.iso.date(),instructorId:uuid.nullable(),examId:uuid.nullable().optional().default(null),examResult:z.string().trim().max(500).nullable(),notes:z.string().trim().max(4000).nullable(),eventType:z.enum(['initial','promotion','correction'])});
 export const examInput=z.strictObject({revision,disciplineId:uuid,date:z.iso.date(),location:z.string().trim().max(300).nullable(),notes:z.string().trim().max(4000).nullable()});
 export const participantInput=z.strictObject({revision,studentId:uuid,result:z.enum(['pending','approved','not_approved','absent']),observations:z.string().trim().max(4000).nullable()});
+
+export const rosterQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  search: z.string().trim().max(100).default(''),
+  discipline: uuid.optional(),
+  className: z.string().trim().max(100).optional(),
+  level: uuid.optional(),
+  graduation: z.enum(['registered', 'missing']).optional(),
+  studentStatus: z.enum(['active', 'inactive', 'suspended', 'former']).optional(),
+});
+
+export const batchPromotionInput = z.strictObject({
+  items: z.array(z.strictObject({ studentId: uuid, newLevelId: uuid, revision })).min(1).max(50),
+}).refine(value => new Set(value.items.map(item => item.studentId)).size === value.items.length);

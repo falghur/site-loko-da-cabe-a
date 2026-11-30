@@ -1,14 +1,22 @@
-import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {planInput,assignmentInput,chargeInput,generateInput,paymentInput,reversalInput,familyGroupInput,familyMembersInput} from './contracts.js';
+import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {planInput,planLifecycleInput,assignmentInput,chargeInput,chargeCorrectionInput,generateInput,paymentInput,reversalInput,familyGroupInput,familyMembersInput} from './contracts.js';
 type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInput>;type Charge=z.infer<typeof chargeInput>;type Generate=z.infer<typeof generateInput>;type Payment=z.infer<typeof paymentInput>;type Reversal=z.infer<typeof reversalInput>;type FamilyGroup=z.infer<typeof familyGroupInput>;type FamilyMembers=z.infer<typeof familyMembersInput>;
 @Injectable() export class Finance {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}private get db(){return this.database.connections.martialArts.db;}
- async savePlan(org:string,id:string|null,actor:string,v:Plan){return this.db.transaction(async tx=>{await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1014))`);if(v.disciplineIds.length){const {rows}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id IN (${sql.join(v.disciplineIds.map(x=>sql`${x}`),sql`, `)}) FOR SHARE`);if(rows.length!==v.disciplineIds.length)throw new ConflictException('Modalidade não encontrada.');}let saved:string;if(id){const {rows:[r]}=await tx.execute(sql`UPDATE platform.financial_plans SET name=${v.name},description=${v.description},price_cents=${v.priceCents},interval_months=${v.intervalMonths},active=${v.active},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${v.revision} RETURNING id`);if(!r)throw new ConflictException('Plano ausente ou alterado.');saved=String(r.id);await tx.execute(sql`DELETE FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${saved}`);}else{if(v.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.financial_plans (organization_id,name,description,price_cents,interval_months,active) VALUES (${org},${v.name},${v.description},${v.priceCents},${v.intervalMonths},${v.active}) RETURNING id`);saved=String(r.id);}for(const d of v.disciplineIds)await tx.execute(sql`INSERT INTO platform.financial_plan_disciplines (organization_id,plan_id,discipline_id) VALUES (${org},${saved},${d})`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'plan',${saved},${id?'updated':'created'})`);return {id:saved,revision:v.revision+1};});}
+ async savePlan(org:string,id:string|null,actor:string,v:Plan){return this.db.transaction(async tx=>{await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1014))`);if(v.disciplineIds.length){const {rows}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id IN (${sql.join(v.disciplineIds.map(x=>sql`${x}`),sql`, `)}) FOR SHARE`);if(rows.length!==v.disciplineIds.length)throw new ConflictException('Modalidade não encontrada.');}let saved:string;if(id){const {rows:[r]}=await tx.execute(sql`UPDATE platform.financial_plans SET name=${v.name},description=${v.description},price_cents=${v.priceCents},interval_months=${v.intervalMonths},active=${v.active},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND archived_at IS NULL AND revision=${v.revision} RETURNING id`);if(!r)throw new ConflictException('Plano ausente ou alterado.');saved=String(r.id);await tx.execute(sql`DELETE FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${saved}`);}else{if(v.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.financial_plans (organization_id,name,description,price_cents,interval_months,active) VALUES (${org},${v.name},${v.description},${v.priceCents},${v.intervalMonths},${v.active}) RETURNING id`);saved=String(r.id);}for(const d of v.disciplineIds)await tx.execute(sql`INSERT INTO platform.financial_plan_disciplines (organization_id,plan_id,discipline_id) VALUES (${org},${saved},${d})`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'plan',${saved},${id?'updated':'created'})`);return {id:saved,revision:v.revision+1};});}
  async assign(org:string,actor:string,v:Assignment){return this.db.transaction(async tx=>{const {rows:[plan]}=await tx.execute(sql`SELECT interval_months AS interval FROM platform.financial_plans WHERE organization_id=${org} AND id=${v.planId} AND active FOR SHARE`);if(!plan)throw new ConflictException('Plano indisponível.');const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${v.studentId} FOR SHARE`);if(!student)throw new ConflictException('Aluno não encontrado.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.student_plans (organization_id,student_id,plan_id,agreed_cents,interval_months,starts_on,ends_on,due_day) VALUES (${org},${v.studentId},${v.planId},${v.agreedCents},${plan.interval},${v.startsOn},${v.endsOn},${v.dueDay}) RETURNING id`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'student_plan',${r.id},'assigned')`);return r;});}
  async issue(org:string,actor:string,v:Charge){return this.db.transaction(async tx=>{const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.charges (organization_id,student_id,kind,description,original_cents,discount_cents,discount_reason,discount_source,due_date,created_by) VALUES (${org},${v.studentId},${v.kind},${v.description},${v.originalCents},${v.discountCents},${v.discountReason},${v.discountCents>0?'manual':'none'},${v.dueDate},${actor}) RETURNING id,revision`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${r.id},'issued')`);return r;});}
  async generate(org:string,actor:string,v:Generate){
   return this.db.transaction(async tx=>{
    const {rows:[p]}=await tx.execute(sql`SELECT id,student_id AS student,agreed_cents AS price,interval_months AS interval,starts_on AS start,ends_on AS finish,due_day AS day FROM platform.student_plans WHERE organization_id=${org} AND id=${v.studentPlanId} AND active FOR UPDATE`);
    if(!p)throw new ConflictException('Plano do aluno indisponível.');
+   const {rows:[previous]}=await tx.execute(sql`
+    SELECT c.id,c.revision,c.discount_cents AS "discountCents",c.discount_source AS "discountSource",
+      c.discount_snapshot AS "discountSnapshot"
+    FROM platform.charge_period_history h
+    JOIN platform.charges c ON c.organization_id=h.organization_id AND c.id=h.charge_id
+    WHERE h.organization_id=${org} AND h.student_plan_id=${v.studentPlanId} AND h.period_start=${v.periodStart}
+   `);
+   if(previous) return {...previous,created:false};
    const {rows:[valid]}=await tx.execute(sql`SELECT ${v.periodStart}::date >= date_trunc('month',${p.start}::date)::date AND (${p.finish}::date IS NULL OR ${v.periodStart}::date <= ${p.finish}::date) AND (((extract(year from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int*12)+extract(month from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int) % ${p.interval}::int)=0 AS valid`);
    if(!valid.valid||v.discountCents>Number(p.price))throw new ConflictException('Período ou desconto inválido.');
    let discountCents=v.discountCents,discountReason=v.discountReason,discountSource='none',discountSnapshot=null as Record<string,unknown>|null;
@@ -32,17 +40,181 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
   });
  }
  async pay(org:string,charge:string,actor:string,v:Payment){return this.db.transaction(async tx=>{const {rows:[c]}=await tx.execute(sql`SELECT original_cents-discount_cents-COALESCE((SELECT sum(amount_cents) FROM platform.payments WHERE organization_id=${org} AND charge_id=${charge} AND reversed_at IS NULL),0) AS balance,revision,cancelled_at AS cancelled FROM platform.charges WHERE organization_id=${org} AND id=${charge} FOR UPDATE`);if(!c||c.cancelled||Number(c.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');if(BigInt(v.amountCents)>BigInt(String(c.balance)))throw new ConflictException('Pagamento excede o saldo.');const {rows:[p]}=await tx.execute(sql`INSERT INTO platform.payments (organization_id,charge_id,amount_cents,payment_date,method,reference,notes,created_by) VALUES (${org},${charge},${v.amountCents},${v.date},${v.method},${v.reference},${v.notes},${actor}) RETURNING id`);await tx.execute(sql`UPDATE platform.charges SET revision=revision+1 WHERE organization_id=${org} AND id=${charge}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'payment',${p.id},'recorded')`);return {id:p.id,revision:v.revision+1};});}
+ async paymentKind(org:string,payment:string){const {rows:[row]}=await this.db.execute(sql`SELECT c.kind FROM platform.payments p JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id WHERE p.organization_id=${org} AND p.id=${payment}`);return row?.kind??null;}
  async reverse(org:string,payment:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[p]}=await tx.execute(sql`SELECT charge_id AS charge FROM platform.payments WHERE organization_id=${org} AND id=${payment}`);if(!p)throw new ConflictException('Pagamento não encontrado.');const {rows:[c]}=await tx.execute(sql`SELECT revision FROM platform.charges WHERE organization_id=${org} AND id=${p.charge} FOR UPDATE`);if(Number(c?.revision)!==v.revision)throw new ConflictException('Cobrança alterada.');const {rows:[updated]}=await tx.execute(sql`UPDATE platform.payments SET reversed_at=now(),reversed_by=${actor},reversal_reason=${v.reason} WHERE organization_id=${org} AND id=${payment} AND reversed_at IS NULL RETURNING id`);if(!updated)throw new ConflictException('Pagamento já estornado.');await tx.execute(sql`UPDATE platform.charges SET revision=revision+1 WHERE organization_id=${org} AND id=${p.charge}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'payment',${payment},'reversed')`);return {revision:v.revision+1};});}
- async plans(org:string,page:number){const {rows}=await this.db.execute(sql`SELECT id,name,description,price_cents AS "priceCents",interval_months AS "intervalMonths",active,revision FROM platform.financial_plans WHERE organization_id=${org} ORDER BY name,id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async plans(org:string,page:number){
+  const {rows}=await this.db.execute(sql`
+   SELECT p.id,p.name,p.description,p.price_cents AS "priceCents",p.interval_months AS "intervalMonths",
+     p.active,p.revision,p.archived_at AS "archivedAt",
+     ARRAY(SELECT d.discipline_id FROM platform.financial_plan_disciplines d
+       WHERE d.organization_id=p.organization_id AND d.plan_id=p.id ORDER BY d.discipline_id) AS "disciplineIds",
+     (SELECT count(DISTINCT sp.student_id)::int FROM platform.student_plans sp
+       WHERE sp.organization_id=p.organization_id AND sp.plan_id=p.id) AS "studentCount"
+   FROM platform.financial_plans p WHERE p.organization_id=${org}
+   ORDER BY p.archived_at NULLS FIRST,p.name,p.id LIMIT 21 OFFSET ${(page-1)*20}
+  `);
+  return {items:rows.slice(0,20),hasNext:rows.length>20,page};
+ }
+ async changePlanLifecycle(org:string,id:string,actor:string,input:z.infer<typeof planLifecycleInput>){
+  return this.db.transaction(async tx=>{
+   const {rows:[plan]}=await tx.execute(sql`
+    SELECT revision,archived_at AS "archivedAt" FROM platform.financial_plans
+    WHERE organization_id=${org} AND id=${id} FOR UPDATE
+   `);
+   if(!plan || plan.revision!==input.revision) throw new ConflictException('Plano ausente ou alterado.');
+   const {action}=input;
+   if(action==='delete'){
+    const {rows:[reference]}=await tx.execute(sql`
+     SELECT 1 FROM platform.student_plans WHERE organization_id=${org} AND plan_id=${id} LIMIT 1
+    `);
+    if(reference) throw new ConflictException('Este plano já foi atribuído e deve permanecer no histórico.');
+    await tx.execute(sql`DELETE FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${id}`);
+    await tx.execute(sql`DELETE FROM platform.financial_plans WHERE organization_id=${org} AND id=${id}`);
+   } else {
+    if(plan.archivedAt) throw new ConflictException('Este plano já foi arquivado.');
+    await tx.execute(sql`
+     UPDATE platform.financial_plans SET active=${action==='activate'},
+       archived_at=CASE WHEN ${action==='archive'} THEN now() ELSE NULL END,
+       revision=revision+1,updated_at=now()
+     WHERE organization_id=${org} AND id=${id}
+    `);
+   }
+   await tx.execute(sql`
+    INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type)
+    VALUES (${org},${actor},'plan',${id},${action})
+   `);
+   return {id,revision:input.revision+1};
+  });
+ }
  async assignments(org:string,page:number,studentId:string|null){const {rows}=await this.db.execute(sql`SELECT sp.id,sp.student_id AS "studentId",s.full_name AS "studentName",sp.plan_id AS "planId",p.name AS "planName",sp.agreed_cents AS "agreedCents",sp.interval_months AS "intervalMonths",sp.starts_on AS "startsOn",sp.ends_on AS "endsOn",sp.due_day AS "dueDay",sp.active,sp.revision FROM platform.student_plans sp JOIN platform.students s ON s.organization_id=sp.organization_id AND s.id=sp.student_id JOIN platform.financial_plans p ON p.organization_id=sp.organization_id AND p.id=sp.plan_id WHERE sp.organization_id=${org} AND (${studentId}::uuid IS NULL OR sp.student_id=${studentId}::uuid) ORDER BY s.full_name,sp.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
- async charges(org:string,page:number,studentId:string|null){const {rows}=await this.db.execute(sql`SELECT c.id,c.student_id AS "studentId",c.kind,c.description,c.original_cents AS "originalCents",c.discount_cents AS "discountCents",c.due_date AS "dueDate",c.cancelled_at AS "cancelledAt",c.revision,COALESCE(sum(p.amount_cents) FILTER (WHERE p.reversed_at IS NULL),0)::text AS "paidCents",(c.original_cents-c.discount_cents-COALESCE(sum(p.amount_cents) FILTER (WHERE p.reversed_at IS NULL),0))::text AS "balanceCents" FROM platform.charges c LEFT JOIN platform.payments p ON p.organization_id=c.organization_id AND p.charge_id=c.id WHERE c.organization_id=${org} AND (${studentId}::uuid IS NULL OR c.student_id=${studentId}::uuid) GROUP BY c.organization_id,c.id ORDER BY c.due_date DESC,c.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async charges(
+   org: string, page: number, studentId: string | null, search = '',
+   status: 'all' | 'open' | 'paid' | 'cancelled' = 'all',
+   filters: { kind?: string; period?: string; dueDate?: string; overdue?: 'yes' | 'no' } = {},
+ ) {
+   const term = '%' + search.replace(/[\\%_]/g, '\\$&') + '%';
+   const { rows } = await this.db.execute(sql`
+     SELECT c.id, c.student_id AS "studentId", s.full_name AS "studentName",
+       (SELECT guardian.name FROM platform.store_sales sale
+        JOIN platform.guardians guardian ON guardian.organization_id=sale.organization_id AND guardian.id=sale.guardian_id
+        WHERE sale.organization_id=c.organization_id AND sale.charge_id=c.id
+        ORDER BY sale.id LIMIT 1) AS "payerName",
+       c.kind, c.description, c.period_start AS "periodStart", c.created_at AS "createdAt",
+       c.original_cents AS "originalCents", c.discount_cents AS "discountCents",
+       (c.original_cents-c.discount_cents)::text AS "finalCents",
+       c.due_date AS "dueDate", c.cancelled_at AS "cancelledAt", c.revision,
+       amounts.paid::text AS "paidCents",
+       CASE WHEN c.cancelled_at IS NOT NULL THEN '0' ELSE balance.remaining::text END AS "balanceCents",
+       flags.overdue
+     FROM platform.charges c
+     JOIN platform.students s ON s.organization_id=c.organization_id AND s.id=c.student_id
+     CROSS JOIN LATERAL (
+       SELECT coalesce(sum(p.amount_cents),0) AS paid FROM platform.payments p
+       WHERE p.organization_id=c.organization_id AND p.charge_id=c.id AND p.reversed_at IS NULL
+     ) amounts
+     CROSS JOIN LATERAL (SELECT c.original_cents-c.discount_cents-amounts.paid AS remaining) balance
+     CROSS JOIN LATERAL (
+       SELECT c.cancelled_at IS NULL AND balance.remaining>0
+         AND c.due_date < (now() AT TIME ZONE 'America/Sao_Paulo')::date AS overdue
+     ) flags
+     WHERE c.organization_id=${org}
+       AND (${studentId}::uuid IS NULL OR c.student_id=${studentId}::uuid)
+       AND (${!search} OR s.full_name ILIKE ${term} OR c.description ILIKE ${term})
+       AND (${filters.kind ?? null}::text IS NULL OR c.kind=${filters.kind ?? null})
+       AND (${filters.period ?? null}::date IS NULL OR c.period_start=${filters.period ?? null}::date)
+       AND (${filters.dueDate ?? null}::date IS NULL OR c.due_date=${filters.dueDate ?? null}::date)
+       AND (${filters.overdue ?? null}::text IS NULL OR flags.overdue=(${filters.overdue ?? null}::text='yes'))
+       AND (${status}='all'
+         OR (${status}='cancelled' AND c.cancelled_at IS NOT NULL)
+         OR (${status}='paid' AND c.cancelled_at IS NULL AND balance.remaining=0)
+         OR (${status}='open' AND c.cancelled_at IS NULL AND balance.remaining>0))
+     ORDER BY c.due_date DESC,c.id LIMIT 21 OFFSET ${(page-1)*20}
+   `);
+   return { items: rows.slice(0,20), hasNext: rows.length>20, page };
+ }
  async chargeDetail(org:string,id:string){const {rows:[charge]}=await this.db.execute(sql`SELECT id,student_id AS "studentId",student_plan_id AS "studentPlanId",kind,description,period_start AS "periodStart",original_cents AS "originalCents",discount_cents AS "discountCents",discount_reason AS "discountReason",discount_source AS "discountSource",discount_snapshot AS "discountSnapshot",due_date AS "dueDate",cancelled_at AS "cancelledAt",cancellation_reason AS "cancellationReason",revision FROM platform.charges WHERE organization_id=${org} AND id=${id}`);if(!charge)throw new ConflictException('Cobrança não encontrada.');const {rows:payments}=await this.db.execute(sql`SELECT id,amount_cents AS "amountCents",payment_date AS date,method,reference,notes,reversed_at AS "reversedAt",reversal_reason AS "reversalReason" FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} ORDER BY created_at,id LIMIT 200`);return {charge,payments};}
- async cancel(org:string,id:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[charge]}=await tx.execute(sql`SELECT revision,cancelled_at FROM platform.charges WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(!charge||charge.cancelled_at||Number(charge.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');const {rows:[paid]}=await tx.execute(sql`SELECT 1 FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} AND reversed_at IS NULL LIMIT 1`);if(paid)throw new ConflictException('Estorne os pagamentos antes de cancelar a cobrança.');await tx.execute(sql`UPDATE platform.charges SET cancelled_at=now(),cancellation_reason=${v.reason},revision=revision+1 WHERE organization_id=${org} AND id=${id}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${id},'cancelled')`);return {revision:v.revision+1};});}
+ async correctCharge(org:string,id:string,actor:string,input:z.infer<typeof chargeCorrectionInput>){
+  return this.db.transaction(async tx=>{
+   // Generation locks the same assignment before inspecting historical billing periods.
+   const {rows:[assignment]}=input.periodStart ? await tx.execute(sql`
+    SELECT p.id FROM platform.student_plans p
+    JOIN platform.charges c ON c.organization_id=p.organization_id AND c.student_plan_id=p.id
+    WHERE c.organization_id=${org} AND c.id=${id} FOR UPDATE OF p
+   `) : {rows:[]};
+   const {rows:[before]}=await tx.execute(sql`
+    SELECT kind, description, original_cents AS "originalCents", discount_cents AS "discountCents",
+      discount_reason AS "discountReason", discount_source AS "discountSource", due_date AS "dueDate",
+      cancelled_at AS "cancelledAt", period_start::text AS "periodStart", revision
+    FROM platform.charges WHERE organization_id=${org} AND id=${id} FOR UPDATE
+   `);
+   if(!before || before.cancelledAt || before.revision!==input.revision)
+    throw new ConflictException('Cobrança ausente, cancelada ou alterada.');
+   if(before.kind==='store') throw new ConflictException('Corrija a compra pelo fluxo de vendas da loja.');
+   const {rows:[payment]}=await tx.execute(sql`
+    SELECT 1 FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} LIMIT 1
+   `);
+   if(payment) throw new ConflictException('A cobrança tem histórico de pagamentos e não pode ser reescrita.');
+   const family=before.discountSource==='family';
+   if(!family && input.discountCents>0 && !input.discountReason)
+    throw new ConflictException('Informe o motivo do desconto.');
+   if(family && (String(input.originalCents)!==String(before.originalCents) ||
+     String(input.discountCents)!==String(before.discountCents)))
+    throw new ConflictException('Preserve os valores registrados no desconto familiar.');
+   const period=input.periodStart ?? before.periodStart;
+   if(period!==before.periodStart){
+    if(!assignment || before.kind!=='recurring' || family)
+     throw new ConflictException('O período desta cobrança não pode ser alterado.');
+    const {rows:[valid]}=await tx.execute(sql`
+     SELECT 1 FROM platform.student_plans p WHERE p.organization_id=${org} AND p.id=${assignment.id}
+       AND ${period}::date>=date_trunc('month',p.starts_on)::date
+       AND (p.ends_on IS NULL OR ${period}::date<=p.ends_on)
+       AND ((extract(year FROM age(${period}::date,date_trunc('month',p.starts_on)))::int*12
+         +extract(month FROM age(${period}::date,date_trunc('month',p.starts_on)))::int)%p.interval_months)=0
+    `);
+    if(!valid) throw new ConflictException('Período fora da vigência ou do intervalo do plano atribuído.');
+    const {rows:[conflict]}=await tx.execute(sql`
+     SELECT id FROM platform.charges WHERE organization_id=${org} AND student_plan_id=${assignment.id}
+       AND period_start=${period} AND id<>${id}
+     UNION ALL
+     SELECT charge_id FROM platform.charge_period_history WHERE organization_id=${org} AND student_plan_id=${assignment.id}
+       AND period_start=${period} AND charge_id<>${id}
+     LIMIT 1
+    `);
+    if(conflict) throw new ConflictException('Já existe uma cobrança vinculada ao período escolhido.');
+    await tx.execute(sql`
+     INSERT INTO platform.charge_period_history (organization_id,student_plan_id,period_start,charge_id)
+     VALUES (${org},${assignment.id},${before.periodStart},${id}) ON CONFLICT DO NOTHING
+    `);
+   }
+   await tx.execute(sql`
+    UPDATE platform.charges SET description=${input.description}, due_date=${input.dueDate}, period_start=${period}::date,
+      original_cents=${input.originalCents}, discount_cents=${input.discountCents},
+      discount_reason=${family ? before.discountReason : input.discountReason},
+      discount_source=${family ? 'family' : input.discountCents ? 'manual' : 'none'},
+      revision=revision+1
+    WHERE organization_id=${org} AND id=${id}
+   `);
+   const details=JSON.stringify({ before, correction:input });
+   await tx.execute(sql`
+    INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type,details)
+    VALUES (${org},${actor},'charge',${id},'corrected',${details}::jsonb)
+   `);
+   return {revision:input.revision+1};
+  });
+ }
+ async cancel(org:string,id:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[charge]}=await tx.execute(sql`SELECT revision,cancelled_at,kind FROM platform.charges WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(!charge||charge.cancelled_at||Number(charge.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');if(charge.kind==='store')throw new ConflictException('Cancele a compra pelo fluxo de vendas da loja.');const {rows:[paid]}=await tx.execute(sql`SELECT 1 FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} AND reversed_at IS NULL LIMIT 1`);if(paid)throw new ConflictException('Estorne os pagamentos antes de cancelar a cobrança.');await tx.execute(sql`UPDATE platform.charges SET cancelled_at=now(),cancellation_reason=${v.reason},revision=revision+1 WHERE organization_id=${org} AND id=${id}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${id},'cancelled')`);return {revision:v.revision+1};});}
  async report(org:string,from:string,to:string,asOf:string){
   const {rows:[totals]}=await this.db.execute(sql`WITH paid AS (SELECT charge_id,sum(amount_cents) FILTER (WHERE reversed_at IS NULL) AS amount FROM platform.payments WHERE organization_id=${org} GROUP BY charge_id),balances AS (SELECT c.original_cents-c.discount_cents-COALESCE(p.amount,0) AS balance,c.due_date,c.cancelled_at,c.created_at FROM platform.charges c LEFT JOIN paid p ON p.charge_id=c.id WHERE c.organization_id=${org}) SELECT COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL),0)::text AS outstanding,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date<${asOf}::date),0)::text AS overdue,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date>=${asOf}::date),0)::text AS "expectedReceivables",count(*) FILTER (WHERE cancelled_at IS NOT NULL)::int AS "cancelledCharges" FROM balances`);
-  const {rows:[received]}=await this.db.execute(sql`SELECT COALESCE(sum(amount_cents),0)::text AS total FROM platform.payments WHERE organization_id=${org} AND reversed_at IS NULL AND payment_date BETWEEN ${from}::date AND ${to}::date`);
+  const {rows:[received]}=await this.db.execute(sql`
+    SELECT coalesce(sum(p.amount_cents),0)::text AS total,
+      coalesce(sum(p.amount_cents) FILTER (WHERE c.kind='recurring'),0)::text AS tuition,
+      coalesce(sum(p.amount_cents) FILTER (WHERE c.kind='store'),0)::text AS store
+    FROM platform.payments p
+    JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id
+    WHERE p.organization_id=${org} AND p.reversed_at IS NULL AND p.payment_date BETWEEN ${from}::date AND ${to}::date
+  `);
   const {rows:trend}=await this.db.execute(sql`SELECT to_char(date_trunc('month',payment_date),'YYYY-MM') AS month,sum(amount_cents)::text AS "receivedCents" FROM platform.payments WHERE organization_id=${org} AND reversed_at IS NULL AND payment_date BETWEEN ${from}::date AND ${to}::date GROUP BY date_trunc('month',payment_date) ORDER BY month`);
-  return {receivedCents:received.total,...totals,trend};
+  return {receivedCents:received.total,receivedTuitionCents:received.tuition,receivedStoreCents:received.store,...totals,trend};
  }
 
 }

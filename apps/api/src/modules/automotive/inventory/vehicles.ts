@@ -149,7 +149,7 @@ export class Vehicles {
         SELECT id,name FROM platform.users WHERE id IN (${sql.join(ids.map((actorId) => sql`${actorId}`), sql`, `)})
       `)).rows : [];
       const names = new Map(accounts.map(({ id, name }) => [id, name]));
-      return pageResult(rows.map((row) => ({ ...row, actorName: names.get(row.actorId) ?? null })), page, pageSize);
+      return pageResult(rows.map(({ actorId, ...row }) => ({ ...row, actorName: names.get(actorId) ?? null })), page, pageSize);
     } catch (error) { databaseError(error); }
   }
 
@@ -347,6 +347,17 @@ export class Vehicles {
       ), jsonb_build_array(jsonb_build_object('src', c.src, 'alt', c.alt, 'width', c.width, 'height', c.height)))` : sql`jsonb_build_array(jsonb_build_object('id', c.id, 'src', c.src, 'alt', c.alt, 'width', c.width, 'height', c.height))`} AS images,
       ${includeGallery ? sql`coalesce((SELECT jsonb_agg(jsonb_build_object('type', CASE content_type WHEN 'post' THEN 'instagram-post' ELSE 'instagram-reel' END, 'url', url, 'title', title) ORDER BY display_order)
         FROM platform.vehicle_social_links WHERE organization_id=v.organization_id AND vehicle_id=v.id), '[]'::jsonb) AS "socialLinks",` : sql``}
+      ${includeGallery ? sql`coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'id', vm.id, 'sourceType', vm.source_type, 'externalUrl', vm.external_url,
+          'title', vm.title, 'description', vm.description, 'transcript', vm.transcript, 'posterAlt', vm.poster_alt,
+          'posterUrl', CASE WHEN vm.poster_key IS NOT NULL THEN '/public/automotive/'||v.organization_id||'/videos/'||vm.id||'/poster' ELSE NULL END,
+          'playbackUrl', CASE WHEN vm.source_type='upload' THEN '/public/automotive/'||v.organization_id||'/videos/'||vm.id||'/playback' ELSE NULL END
+        ) ORDER BY vv.display_order)
+        FROM platform.vehicle_videos vv JOIN platform.video_media vm
+          ON vm.organization_id=vv.organization_id AND vm.id=vv.video_id
+        WHERE vv.organization_id=v.organization_id AND vv.vehicle_id=v.id
+          AND vm.state='ready' AND vm.published AND vm.publication_authorized
+      ), '[]'::jsonb) AS videos,` : sql``}
       coalesce((SELECT jsonb_agg(f.name ORDER BY f.normalized_name) FROM platform.vehicle_feature_links l
         JOIN platform.vehicle_features f ON f.organization_id=l.organization_id AND f.id=l.feature_id
         WHERE l.organization_id=v.organization_id AND l.vehicle_id=v.id), '[]'::jsonb) AS features`;

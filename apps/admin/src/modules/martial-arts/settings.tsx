@@ -1,3 +1,4 @@
+import { AssessmentSettings } from "./assessment-ui";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,12 +11,13 @@ const schema = z.object({
   name: z.string(), introduction: z.string(), history: z.string(), philosophy: z.string(),
   valuesText: z.string(), homepageText: z.string(), telephone: optional, whatsapp: optional,
   whatsappMessage: optional.default(null), email: optional, address: optional, socialUrl: optional,
+  socialLinks: z.array(z.object({name:z.string(),url:z.string()})).default([]),
   businessHours: z.string(), timezone: z.string(), experimentalEnabled: z.boolean(), published: z.boolean(), revision: z.number(),
 });
 type Settings = z.infer<typeof schema>;
 const blank: Settings = {
   name: "", introduction: "", history: "", philosophy: "", valuesText: "", homepageText: "",
-  telephone: null, whatsapp: null, whatsappMessage: null, email: null, address: null, socialUrl: null,
+  telephone: null, whatsapp: null, whatsappMessage: null, email: null, address: null, socialUrl: null, socialLinks: [],
   businessHours: "", timezone: "America/Sao_Paulo", experimentalEnabled: false, published: false, revision: 0,
 };
 const days = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
@@ -54,6 +56,7 @@ function SettingsForm({ initial, save, manage }: { initial: Settings; save: (val
   const [periods, setPeriods] = useState(() => readHours(initial.businessHours));
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [socialLinks, setSocialLinks] = useState(initial.socialLinks);
   function update(id: string, field: "day" | "start" | "end", value: string) {
     setPeriods((current) => current?.map((row) => row.id === id ? { ...row, [field]: value } : row) ?? []);
   }
@@ -63,9 +66,11 @@ function SettingsForm({ initial, save, manage }: { initial: Settings; save: (val
     try {
       if (!value.name.trim()) throw new Error("Informe o nome da escola.");
       const optionalText = (text: string | null) => text?.trim() || null;
-      const savedRevision = await save({ ...value, revision, name: value.name.trim(), businessHours: periods === null ? value.businessHours : serializeHours(periods),
+      const links = socialLinks.map(({name,url})=>({name:name.trim(),url:url.trim()})).filter(item=>item.name||item.url);
+      if(links.some(item=>!item.name||!/^https:\/\//.test(item.url))) throw new Error("Cada rede social precisa de um nome e uma URL HTTPS válida.");
+      const savedRevision = await save({ ...value, socialLinks:links, revision, name: value.name.trim(), businessHours: periods === null ? value.businessHours : serializeHours(periods),
         telephone: optionalText(value.telephone), whatsapp: optionalText(value.whatsapp), whatsappMessage: optionalText(value.whatsappMessage),
-        email: optionalText(value.email), address: optionalText(value.address), socialUrl: optionalText(value.socialUrl) });
+        email: optionalText(value.email), address: optionalText(value.address), socialUrl: links[0]?.url??null });
       setRevision(savedRevision);
       setMessage("Configurações salvas.");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Não foi possível salvar."); }
@@ -89,7 +94,15 @@ function SettingsForm({ initial, save, manage }: { initial: Settings; save: (val
         <label className="field">WhatsApp<input type="tel" maxLength={32} placeholder="(11) 99999-9999" {...register("whatsapp")} /></label>
         <label className="field">E-mail<input type="email" maxLength={254} placeholder="contato@exemplo.com" {...register("email")} /></label>
         <label className="field">Endereço<input maxLength={300} placeholder="Rua, número, bairro e cidade" {...register("address")} /></label>
-        <label className="field">Rede social<input type="url" maxLength={2048} pattern="https://.+" placeholder="https://…" {...register("socialUrl")} /></label>
+        <fieldset className="school-settings-group stock-wide"><legend>Redes sociais</legend>
+          <small>Adicione os perfis públicos da escola. Use links HTTPS completos.</small>
+          {socialLinks.map((item,index)=><div className="school-hours-row" key={index}>
+            <label className="field">Nome do perfil<input maxLength={80} placeholder="Instagram" value={item.name} onChange={event=>setSocialLinks(current=>current.map((row,position)=>position===index?{...row,name:event.target.value}:row))}/></label>
+            <label className="field">Link HTTPS<input type="url" maxLength={2048} placeholder="https://instagram.com/..." value={item.url} onChange={event=>setSocialLinks(current=>current.map((row,position)=>position===index?{...row,url:event.target.value}:row))}/></label>
+            <Button onClick={()=>setSocialLinks(current=>current.filter((_,position)=>position!==index))}>Remover</Button>
+          </div>)}
+          {socialLinks.length<12&&<Button onClick={()=>setSocialLinks(current=>[...current,{name:"",url:""}])}>Adicionar rede social</Button>}
+        </fieldset>
         <label className="field">Fuso horário *<select required {...register("timezone")}>
           {!timezones.some(([value]) => value === initial.timezone) && <option value={initial.timezone}>{initial.timezone}</option>}
           {timezones.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -146,5 +159,6 @@ export function SettingsPage({ org, user }: { org: Organization; user: Identity 
       await cache.invalidateQueries({ queryKey: key });
       return saved.revision;
     }} />
+    {org.permissions.includes("martial_arts.assessments.configure") && <AssessmentSettings org={org} user={user}/>}
   </div>;
 }

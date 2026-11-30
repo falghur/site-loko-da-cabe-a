@@ -1,14 +1,220 @@
+import { StoreMoneyInput, parseStoreMoney } from "./store-money";
+import { StudentCombobox } from "./student-combobox";
 import { FormDialog, SchoolTable, SchoolBack } from "./school-ui";
+import { Modal } from "../../components/modal";
 import {useState} from 'react';import {useForm} from 'react-hook-form';import {useQuery,useQueryClient} from '@tanstack/react-query';import {Link,useParams} from 'react-router-dom';import {z} from 'zod';import {Feedback,Loading} from '../../components/ui';import {adminRequest,type Identity,type Organization} from '../../lib/auth-api';
-const amount=z.union([z.string(),z.number()]);const charge=z.object({id:z.uuid(),studentId:z.uuid(),kind:z.string(),description:z.string(),originalCents:amount,discountCents:amount,dueDate:z.string(),cancelledAt:z.string().nullable(),revision:z.number()});const page=z.object({items:z.array(charge.extend({paidCents:z.string(),balanceCents:z.string()})),page:z.number(),hasNext:z.boolean()});const payment=z.object({id:z.uuid(),amountCents:amount,date:z.string(),method:z.string(),reference:z.string().nullable(),notes:z.string().nullable(),reversedAt:z.string().nullable(),reversalReason:z.string().nullable()});const detail=z.object({charge:charge.extend({discountSource:z.enum(['none','manual','family']),discountSnapshot:z.record(z.string(),z.unknown()).nullable(),discountReason:z.string().nullable()}),payments:z.array(payment)});const money=(v:string|number)=>{const n=BigInt(v);return `R$ ${(n/100n).toLocaleString('pt-BR')},${(n%100n).toString().padStart(2,'0')}`;};
+const amount=z.union([z.string(),z.number()]);const charge=z.object({id:z.uuid(),studentId:z.uuid(),kind:z.string(),description:z.string(),originalCents:amount,discountCents:amount,dueDate:z.string(),cancelledAt:z.string().nullable(),revision:z.number()});const page=z.object({items:z.array(charge.extend({studentName:z.string(),payerName:z.string().nullable(),periodStart:z.string().nullable(),createdAt:z.string(),finalCents:z.string(),paidCents:z.string(),balanceCents:z.string(),overdue:z.boolean()})),page:z.number(),hasNext:z.boolean()});const payment=z.object({id:z.uuid(),amountCents:amount,date:z.string(),method:z.string(),reference:z.string().nullable(),notes:z.string().nullable(),reversedAt:z.string().nullable(),reversalReason:z.string().nullable()});const detail=z.object({charge:charge.extend({cancellationReason:z.string().nullable(),periodStart:z.string().nullable(),discountSource:z.enum(['none','manual','family']),discountSnapshot:z.record(z.string(),z.unknown()).nullable(),discountReason:z.string().nullable()}),payments:z.array(payment)});const money=(v:string|number)=>{const n=BigInt(v);return `R$ ${(n/100n).toLocaleString('pt-BR')},${(n%100n).toString().padStart(2,'0')}`;};
 function service(org:string,csrf:string){const root=`/admin/martial-arts/${org}`;return {read:async<T,>(path:string,schema:z.ZodType<T>,signal:AbortSignal)=>schema.parse(await(await adminRequest(root+path,{signal})).json()),write:async(path:string,method:string,body:unknown)=>{await adminRequest(root+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)});}};}
-export function FinanceList({org,user}:{org:Organization;user:Identity}){const [index,setIndex]=useState(1),api=service(org.id,user.csrf),client=useQueryClient();const q=useQuery({queryKey:['school',user.id,org.id,'charges',index],queryFn:({signal})=>api.read(`/charges?page=${index}`,page,signal)});if(q.isPending)return <Loading>Carregando…</Loading>;if(q.isError)return <Feedback title="Cobranças indisponíveis" error/>;return <div className="stock-page"><h1>Financeiro</h1>{org.permissions.includes('martial_arts.charges.read')&&org.permissions.includes('martial_arts.students.read')&&<FamilyGroups org={org} user={user}/ >}{org.permissions.includes('martial_arts.charges.manage')&&<ManualCharge org={org} user={user} saved={()=>client.invalidateQueries({queryKey:['school',user.id,org.id,'charges']})}/>} {q.data.items.length?<SchoolTable label="Cobranças" columns={["Descrição","Vencimento","Saldo","Situação","Ações"]}>{q.data.items.map(c=><tr key={c.id}><td>{c.description}</td><td>{c.dueDate.split("-").reverse().join("/")}</td><td>{money(c.balanceCents)}</td><td>{c.cancelledAt?'Cancelada':c.balanceCents==="0"?'Quitada':'Em aberto'}</td><td><Link className="button" to={`/martial-arts/finance/${c.id}`}>Abrir cobrança</Link></td></tr>)}</SchoolTable>:<p>Nenhuma cobrança cadastrada.</p>}<div className="stock-actions"><button disabled={index===1} onClick={()=>setIndex(index-1)}>Anterior</button><span>Página {index}</span><button disabled={!q.data.hasNext} onClick={()=>setIndex(index+1)}>Próxima</button></div></div>}
+const chargeKinds = {
+  recurring: 'Mensalidade', enrollment: 'Matrícula', exam: 'Exame', store: 'Compra na loja', other: 'Outra',
+};
+const dateLabel = (value: string) => value.slice(0, 10).split('-').reverse().join('/');
+const localDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
+
+export function FinanceList({ org, user }: { org: Organization; user: Identity }) {
+  const [index, setIndex] = useState(1);
+  const [filters, setFilters] = useState({ search: '', status: 'all', kind: '', period: '', dueDate: '', overdue: '', studentId: '' });
+  const changeFilter = (field: keyof typeof filters, value: string) => {
+    setFilters(current => ({ ...current, [field]: value }));
+    setIndex(1);
+  };
+  const api = service(org.id, user.csrf);
+  const client = useQueryClient();
+  const key = ['school', user.id, org.id, 'charges'];
+  const params = new URLSearchParams({ page: String(index) });
+  for (const [field, value] of Object.entries(filters)) {
+    if (value) params.set(field, field === 'period' ? value + '-01' : value);
+  }
+  const charges = useQuery({
+    queryKey: [...key, index, filters],
+    queryFn: ({ signal }) => api.read('/charges?' + params, page, signal),
+  });
+  const canReadStudents = org.permissions.includes('martial_arts.students.read');
+
+  return <div className="stock-page">
+    <h1>Financeiro</h1>
+    {canReadStudents && <FamilyGroups org={org} user={user}/>}
+    {org.permissions.includes('martial_arts.charges.manage') && canReadStudents &&
+      <ManualCharge org={org} user={user} saved={() => client.invalidateQueries({ queryKey: key })}/>}
+    <h2>Cobranças</h2>
+    {org.permissions.includes('martial_arts.plans.read') && org.permissions.includes('martial_arts.charges.manage') &&
+      <Link to="/martial-arts/plans">Gerar mensalidade pelo plano atribuído</Link>}
+    <div className="stock-section stock-form school-management-filters">
+      <label>Buscar aluno ou cobrança<input type="search" maxLength={100} value={filters.search}
+        placeholder="Nome do aluno ou descrição" onChange={event => changeFilter('search', event.target.value)}/></label>
+      {canReadStudents && <StudentCombobox organizationId={org.id} userId={user.id} value={filters.studentId}
+        onChange={value => changeFilter('studentId', value)}/>}
+      <label>Tipo<select value={filters.kind} onChange={event => changeFilter('kind', event.target.value)}>
+        <option value="">Todos</option>
+        {Object.entries(chargeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <label>Período de cobrança<input type="month" value={filters.period} onChange={event => changeFilter('period', event.target.value)}/></label>
+      <label>Vencimento<input type="date" value={filters.dueDate} onChange={event => changeFilter('dueDate', event.target.value)}/></label>
+      <label>Situação<select value={filters.status} onChange={event => changeFilter('status', event.target.value)}>
+        <option value="all">Todas</option><option value="open">Em aberto</option>
+        <option value="paid">Quitadas</option><option value="cancelled">Canceladas</option>
+      </select></label>
+      <label>Atraso<select value={filters.overdue} onChange={event => changeFilter('overdue', event.target.value)}>
+        <option value="">Todas</option><option value="yes">Vencidas</option><option value="no">Sem atraso</option>
+      </select></label>
+    </div>
+    {charges.isPending ? <Loading>Carregando cobranças…</Loading> : charges.isError
+      ? <Feedback title="Cobranças indisponíveis" error/>
+      : <>
+        {charges.data.items.length ? <SchoolTable label="Cobranças" columns={[
+          'Aluno', 'Responsável pagador', 'Descrição', 'Tipo', 'Período', 'Original', 'Desconto', 'Total',
+          'Pago', 'Saldo', 'Vencimento', 'Situação', 'Criação',
+        ]}>
+          {charges.data.items.map(item => <tr key={item.id}>
+            <td><div className="school-charge-student">
+              <span>{item.studentName}</span>
+              <Link to={`/martial-arts/finance/${item.id}`}>Abrir cobrança</Link>
+            </div></td><td>{item.payerName ?? '—'}</td><td>{item.description}</td>
+            <td>{chargeKinds[item.kind as keyof typeof chargeKinds] ?? item.kind}</td>
+            <td>{item.periodStart ? item.periodStart.slice(0, 7).split('-').reverse().join('/') : '—'}</td>
+            <td>{money(item.originalCents)}</td><td>{money(item.discountCents)}</td><td>{money(item.finalCents)}</td>
+            <td>{money(item.paidCents)}</td><td>{money(item.balanceCents)}</td><td>{dateLabel(item.dueDate)}</td>
+            <td>{item.cancelledAt ? 'Cancelada' : item.balanceCents === '0' ? 'Quitada' : item.overdue ? 'Vencida' : 'Em aberto'}</td>
+            <td>{localDate.format(new Date(item.createdAt))}</td>
+          </tr>)}
+        </SchoolTable> : <p>Nenhuma cobrança corresponde aos filtros.</p>}
+        <div className="stock-actions">
+          <button disabled={index === 1} onClick={() => setIndex(index - 1)}>Anterior</button>
+          <span>Página {index}</span>
+          <button disabled={!charges.data.hasNext} onClick={() => setIndex(index + 1)}>Próxima</button>
+        </div>
+      </>}
+  </div>;
+}
 const familyMember=z.object({id:z.uuid(),fullName:z.string(),status:z.string(),primary:z.boolean()}),family=z.object({id:z.uuid(),name:z.string(),discountEnabled:z.boolean(),discountPercent:z.number(),discountScope:z.enum(['all_members','additional_members']),primaryStudentId:z.uuid().nullable(),minimumEligibleStudents:z.number(),revision:z.number(),members:z.array(familyMember)}),families=z.object({items:z.array(family),hasNext:z.boolean(),page:z.number()}),studentPage=z.object({items:z.array(z.object({id:z.uuid(),fullName:z.string(),status:z.string()})),hasNext:z.boolean()}),familyPreview=z.object({group:z.object({discountEnabled:z.boolean(),discountPercent:z.number(),discountScope:z.string(),minimumEligibleStudents:z.number()}),eligibleStudents:z.number(),minimumMet:z.boolean(),primaryEligible:z.boolean(),discountActive:z.boolean(),plans:z.array(z.object({studentName:z.string(),priceCents:z.string(),discountCents:z.string(),payableCents:z.string(),discountApplies:z.boolean(),isPrimary:z.boolean()}))});
 type FamilyForm={revision:number;name:string;discountEnabled:boolean;discountPercent:number;discountScope:'all_members'|'additional_members';primaryStudentId:string;minimumEligibleStudents:number;members:string[]};
 function FamilyGroups({org,user}:{org:Organization;user:Identity}){const api=service(org.id,user.csrf),cache=useQueryClient(),key=['school',user.id,org.id,'family-groups'],canManage=org.permissions.includes('martial_arts.charges.manage')&&org.permissions.includes('martial_arts.students.manage'),[groupPage,setGroupPage]=useState(1),[studentPageNo,setStudentPageNo]=useState(1),[selected,setSelected]=useState<string[]>([]),[editing,setEditing]=useState<z.infer<typeof family>|null>(null),[formOpen,setFormOpen]=useState(false),[previewId,setPreviewId]=useState(''),[period,setPeriod]=useState(new Date().toISOString().slice(0,7)+'-01'),[message,setMessage]=useState('');const groups=useQuery({queryKey:[...key,groupPage],queryFn:({signal})=>api.read(`/family-groups?page=${groupPage}`,families,signal)}),students=useQuery({queryKey:['school',user.id,org.id,'family-students',studentPageNo],queryFn:({signal})=>api.read(`/students?page=${studentPageNo}`,studentPage,signal),enabled:canManage}),preview=useQuery({queryKey:[...key,'preview',previewId,period],queryFn:({signal})=>api.read(`/family-groups/${previewId}/preview?${new URLSearchParams({periodStart:period})}`,familyPreview,signal),enabled:!!previewId});const form=useForm<FamilyForm>({defaultValues:{revision:0,name:'',discountEnabled:false,discountPercent:0,discountScope:'all_members',primaryStudentId:'',minimumEligibleStudents:2,members:[]}});if(groups.isPending)return <Loading>Carregando grupos familiares…</Loading>;if(groups.isError)return <Feedback title="Grupos familiares indisponíveis" error/>;async function save(v:FamilyForm){try{const body={...v,members:selected,primaryStudentId:v.primaryStudentId||null};await api.write(editing?`/family-groups/${editing.id}`:'/family-groups',editing?'PUT':'POST',body);setMessage('Grupo familiar salvo. Regras valem para cobranças futuras.');setFormOpen(false);setEditing(null);setSelected([]);form.reset();await cache.invalidateQueries({queryKey:key});}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível salvar o grupo.');}}function edit(g:z.infer<typeof family>){setFormOpen(true);setEditing(g);setSelected(g.members.map(m=>m.id));form.reset({...g,primaryStudentId:g.primaryStudentId??'',members:g.members.map(m=>m.id)});setMessage('');}return <section className="stock-page" aria-labelledby="family-title"><h2 id="family-title">Grupos familiares</h2><p>Descontos familiares são opcionais e afetam somente novas cobranças recorrentes. A associação financeira não define parentesco nem guarda legal.</p>{groups.data.items.length?<SchoolTable label="Grupos familiares" columns={["Grupo","Integrantes","Desconto","Mínimo de alunos ativos","Ações"]}>{groups.data.items.map(g=><tr key={g.id}><td>{g.name}</td><td>{g.members.length}</td><td>{g.discountEnabled?`${g.discountPercent}% (${g.discountScope==='all_members'?'todos os elegíveis':'integrantes adicionais'})`:'Desativado'}</td><td>{g.minimumEligibleStudents}</td><td><div className="stock-actions">{canManage&&<button className="button" type="button" onClick={()=>edit(g)}>Editar</button>}<button className="button" type="button" onClick={()=>setPreviewId(g.id)}>Prévia</button></div></td></tr>)}</SchoolTable>:<p>Nenhum grupo familiar cadastrado.</p>}<div className="stock-actions"><button type="button" disabled={groupPage===1} onClick={()=>setGroupPage(n=>n-1)}>Grupos anteriores</button><span>Página {groupPage}</span><button type="button" disabled={!groups.data.hasNext} onClick={()=>setGroupPage(n=>n+1)}>Mais grupos</button></div>{canManage&&<FormDialog title={editing?'Editar grupo familiar':'Criar grupo familiar'} control={{open:formOpen,onChange:next=>{setFormOpen(next);setMessage('');if(!next){setEditing(null);setSelected([]);form.reset();}}}}><form className="stock-form" onSubmit={form.handleSubmit(v=>save({...v,members:selected}))}><label>Nome<input required maxLength={120} {...form.register('name')}/></label><label><input type="checkbox" {...form.register('discountEnabled')}/> Ativar desconto familiar</label><label>Percentual (0–100)<input type="number" min="0" max="100" {...form.register('discountPercent',{valueAsNumber:true})}/></label><label>Aplicação<select {...form.register('discountScope')}><option value="all_members">Todos os integrantes elegíveis</option><option value="additional_members">Somente integrantes adicionais</option></select></label><label>Mínimo de alunos ativos elegíveis<input type="number" min="1" max="20" {...form.register('minimumEligibleStudents',{valueAsNumber:true})}/></label><fieldset><legend>Integrantes financeiros</legend>{students.isPending?<p>Carregando alunos…</p>:students.isError?<p role="alert">Alunos indisponíveis.</p>:students.data.items.map(s=><label key={s.id}><input type="checkbox" checked={selected.includes(s.id)} onChange={e=>{const next=e.target.checked?[...selected,s.id]:selected.filter(x=>x!==s.id);setSelected(next);if(!next.includes(form.getValues('primaryStudentId')))form.setValue('primaryStudentId','');}}/> {s.fullName} · {s.status}</label>)}<div className="stock-actions"><button type="button" disabled={studentPageNo===1} onClick={()=>setStudentPageNo(n=>n-1)}>Alunos anteriores</button><span>Página {studentPageNo}</span><button type="button" disabled={!students.data?.hasNext} onClick={()=>setStudentPageNo(n=>n+1)}>Mais alunos</button></div></fieldset>{form.watch('discountScope')==='additional_members'&&<label>Aluno que pagará integral<select required {...form.register('primaryStudentId')}><option value="">Selecione integrante</option>{selected.map(id=>{const m=groups.data.items.flatMap(g=>g.members).find(x=>x.id===id),s=students.data?.items.find(x=>x.id===id);return <option key={id} value={id}>{m?.fullName??s?.fullName??'Aluno selecionado'}</option>})}</select></label>}<input type="hidden" {...form.register('revision',{valueAsNumber:true})}/><div className="stock-actions"><button className="button" disabled={form.formState.isSubmitting||selected.length===0}>Salvar grupo</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setSelected([]);form.reset();setFormOpen(false);}}>Cancelar edição</button>}</div><p>Elegibilidade é calculada para o período com alunos ativos e plano recorrente ativo cuja vigência e intervalo incluam o mês escolhido.</p>{formOpen&&message&&<p role="alert">{message}</p>}</form></FormDialog>}{message&&!formOpen&&<p role="status">{message}</p>}{previewId&&<div><h3>Prévia do desconto</h3><label>Período<input type="date" value={period} onChange={e=>setPeriod(e.target.value.slice(0,7)+'-01')}/></label>{preview.isPending?<p>Calculando…</p>:preview.isError?<p role="alert">Prévia indisponível.</p>:<><p>{preview.data.eligibleStudents} aluno(s) elegível(is); mínimo {preview.data.minimumMet?'atingido':'não atingido'}. Regra {preview.data.discountActive?'ativa':'inativa'}.</p><ul>{preview.data.plans.map(p=><li key={p.studentName+p.priceCents}>{p.studentName}: {money(p.priceCents)} − {money(p.discountCents)} = {money(p.payableCents)}{p.isPrimary?' · valor integral':''}</li>)}</ul></>}<button type="button" onClick={()=>setPreviewId('')}>Fechar prévia</button></div>}</section>}
-function ManualCharge({org,user,saved}:{org:Organization;user:Identity;saved:()=>Promise<unknown>}){const [page,setPage]=useState(1),[message,setMessage]=useState(''),root=`/admin/martial-arts/${org.id}`,api=service(org.id,user.csrf),students=useQuery({queryKey:['school',user.id,org.id,'students',page],queryFn:async({signal})=>z.object({items:z.array(z.object({id:z.uuid(),fullName:z.string(),status:z.string()})),hasNext:z.boolean()}).parse(await(await adminRequest(`${root}/students?page=${page}`,{signal})).json())}),f=useForm<{studentId:string;kind:'enrollment'|'exam'|'other';description:string;originalCents:number;discountCents:number;discountReason:string;dueDate:string}>({defaultValues:{studentId:'',kind:'other',description:'',originalCents:0,discountCents:0,discountReason:'',dueDate:new Date().toISOString().slice(0,10)}});if(students.isPending)return <Loading>Carregando alunos…</Loading>;if(students.isError)return <Feedback title="Alunos indisponíveis" error/>;return <FormDialog title="Emitir cobrança avulsa"><form className="stock-form" onSubmit={f.handleSubmit(async value=>{try{await api.write('/charges','POST',{...value,discountReason:value.discountCents?value.discountReason:null});f.reset();setMessage('Cobrança emitida.');await saved();}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível emitir.');}})}><label>Aluno<select required {...f.register('studentId')}><option value="">Selecione</option>{students.data.items.map(s=><option key={s.id} value={s.id}>{s.fullName} · {s.status}</option>)}</select></label><div className="stock-actions"><button type="button" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Alunos anteriores</button><span>Página {page}</span><button type="button" disabled={!students.data.hasNext} onClick={()=>setPage(p=>p+1)}>Mais alunos</button></div><label>Tipo<select {...f.register('kind')}><option value="enrollment">Matrícula</option><option value="exam">Exame</option><option value="other">Outro</option></select></label><label>Descrição<input required maxLength={300} {...f.register('description')}/></label><label>Valor original em centavos<input required type="number" min="0" max="1000000000" {...f.register('originalCents',{valueAsNumber:true})}/></label><label>Desconto em centavos<input type="number" min="0" max="1000000000" {...f.register('discountCents',{valueAsNumber:true})}/></label><label>Motivo do desconto<input maxLength={500} {...f.register('discountReason')}/></label><label>Vencimento<input required type="date" {...f.register('dueDate')}/></label><p role="status">{message}</p><button className="button" disabled={f.formState.isSubmitting}>Emitir cobrança</button></form></FormDialog>}
-function ChargeForm({org,user,data,refresh}:{org:Organization;user:Identity;data:z.infer<typeof detail>;refresh:()=>Promise<unknown>}){const api=service(org.id,user.csrf),[message,setMessage]=useState('');const {register,handleSubmit,formState:{isSubmitting},reset}=useForm<{amountCents:number;date:string;method:string;reference:string;notes:string}>({defaultValues:{amountCents:0,date:new Date().toISOString().slice(0,10),method:'pix',reference:'',notes:''}});const mayPay=org.permissions.includes('martial_arts.payments.manage');async function cancel(){const reason=window.prompt('Motivo do cancelamento da cobrança:');if(!reason?.trim())return;try{await api.write(`/charges/${data.charge.id}/cancel`,'PUT',{revision:data.charge.revision,reason:reason.trim()});await refresh();setMessage('Cobrança cancelada.');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível cancelar.');}}async function reverse(id:string){const reason=window.prompt('Motivo do estorno:');if(!reason?.trim())return;try{await api.write(`/payments/${id}/reverse`,'PUT',{revision:data.charge.revision,reason:reason.trim()});await refresh();setMessage('Pagamento estornado.');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível estornar.');}}return <><p>Valor original: {money(data.charge.originalCents)} · Desconto: {money(data.charge.discountCents)} · Vencimento: {data.charge.dueDate}</p>{data.charge.discountSource==='family'&&<p>Desconto familiar de {String(data.charge.discountSnapshot?.discountPercent)}% · regra {String(data.charge.discountSnapshot?.familyGroupName)} registrada no momento da emissão.</p>}{data.charge.discountSource==='manual'&&data.charge.discountReason&&<p>Exceção individual: {data.charge.discountReason}</p>}{data.charge.cancelledAt&&<p>Cobrança cancelada.</p>}{org.permissions.includes('martial_arts.charges.manage')&&!data.charge.cancelledAt&&<button type="button" onClick={()=>void cancel()}>Cancelar cobrança</button>}<h2>Pagamentos</h2>{data.payments.length?<ul>{data.payments.map(p=><li key={p.id}>{p.date} · {money(p.amountCents)} · {p.method}{p.reversedAt?' · Estornado':mayPay&&<button type="button" onClick={()=>void reverse(p.id)}>Estornar</button>}</li>)}</ul>:<p>Nenhum pagamento registrado.</p>}{mayPay&&!data.charge.cancelledAt&&<form className="stock-form" onSubmit={handleSubmit(async v=>{try{await api.write(`/charges/${data.charge.id}/payments`,'POST',{...v,revision:data.charge.revision,reference:v.reference||null,notes:v.notes||null});reset();await refresh();setMessage('Pagamento registrado.');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível registrar.');}})}><h2>Registrar pagamento</h2><label>Valor em centavos<input required type="number" min="1" max="1000000000" {...register('amountCents',{valueAsNumber:true})}/></label><label>Data<input required type="date" {...register('date')}/></label><label>Forma<select {...register('method')}><option value="pix">PIX</option><option value="cash">Dinheiro</option><option value="debit_card">Cartão de débito</option><option value="credit_card">Cartão de crédito</option><option value="bank_transfer">Transferência</option><option value="other">Outro</option></select></label><label>Referência<input maxLength={300} {...register('reference')}/></label><label>Observações<textarea maxLength={1000} {...register('notes')}/></label><button className="button" disabled={isSubmitting}>Registrar</button></form>}<p role="status">{message}</p></>}
-export function FinanceDetail({org,user}:{org:Organization;user:Identity}){const {id}=useParams(),api=service(org.id,user.csrf),cache=useQueryClient(),key=['school',user.id,org.id,'charge',id];const q=useQuery({queryKey:key,queryFn:({signal})=>api.read(`/charges/${id}`,detail,signal),enabled:!!id});if(q.isPending)return <Loading>Carregando…</Loading>;if(q.isError)return <div className="stock-page"><SchoolBack to="/martial-arts/finance">Voltar às cobranças</SchoolBack><Feedback title="Cobrança indisponível" error/></div>;return <div className="stock-page"><h1>{q.data.charge.description}</h1><SchoolBack to="/martial-arts/finance">Voltar às cobranças</SchoolBack><ChargeForm org={org} user={user} data={q.data} refresh={()=>cache.invalidateQueries({queryKey:key})}/></div>}
+const manualKind = z.enum(['enrollment', 'exam', 'other']);
 
-const report=z.object({receivedCents:z.string(),outstanding:z.string(),overdue:z.string(),expectedReceivables:z.string(),cancelledCharges:z.number(),trend:z.array(z.object({month:z.string(),receivedCents:z.string()}))});
-export function FinanceReport({org,user}:{org:Organization;user:Identity}){const now=new Date(),to=now.toISOString().slice(0,10),from=to.slice(0,8)+'01',[start,setStart]=useState(from),[end,setEnd]=useState(to),api=service(org.id,user.csrf);const q=useQuery({queryKey:['school',user.id,org.id,'financial-report',start,end],queryFn:({signal})=>api.read(`/financial-report?${new URLSearchParams({from:start,to:end,asOf:end})}`,report,signal)});if(q.isPending)return <Loading>Carregando relatório…</Loading>;if(q.isError)return <Feedback title="Relatório financeiro indisponível" error/>;return <div className="stock-page"><h1>Relatório financeiro</h1><div className="stock-actions"><label>De<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Até<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label></div><section className="stock-grid"><article className="stock-card"><h2>Recebido no período</h2><p>{money(q.data.receivedCents)}</p></article><article className="stock-card"><h2>Saldo pendente atual</h2><p>{money(q.data.outstanding)}</p></article><article className="stock-card"><h2>Saldo vencido até {end}</h2><p>{money(q.data.overdue)}</p></article><article className="stock-card"><h2>Recebíveis futuros</h2><p>{money(q.data.expectedReceivables)}</p></article><article className="stock-card"><h2>Cobranças canceladas</h2><p>{q.data.cancelledCharges}</p></article></section><h2>Recebimentos por mês</h2>{q.data.trend.length?<ul>{q.data.trend.map(row=><li key={row.month}>{row.month}: {money(row.receivedCents)}</li>)}</ul>:<p>Nenhum pagamento recebido no período.</p>}<p>Recebimentos são pagamentos efetivos registrados, descontados estornos. Saldos pendentes representam a posição atual; o parâmetro de data limita o cálculo de vencidos.</p></div>}
+function ManualCharge({ org, user, saved, template }: {
+  org: Organization; user: Identity; saved: () => Promise<unknown>;
+  template?: z.infer<typeof detail>['charge'];
+}) {
+  const [studentId, setStudentId] = useState(template?.studentId ?? '');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <FormDialog title={template ? 'Duplicar cobrança avulsa' : 'Emitir cobrança avulsa'}>
+    <form className="stock-form" onSubmit={async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const field = (name: string) => String(data.get(name) ?? '').trim();
+      setBusy(true);
+      setMessage('');
+      try {
+        if (!studentId) throw new Error('Selecione um aluno nos resultados.');
+        const discountCents = parseStoreMoney(field('discount') || '0');
+        await service(org.id, user.csrf).write('/charges', 'POST', {
+          studentId, kind: manualKind.parse(field('kind')), description: field('description'),
+          originalCents: parseStoreMoney(field('original')), discountCents,
+          discountReason: discountCents ? field('discountReason') : null, dueDate: field('dueDate'),
+        });
+        form.reset();
+        if (!template) setStudentId('');
+        setMessage('Cobrança emitida.');
+        await saved();
+      } catch (failure) {
+        setMessage(failure instanceof Error ? failure.message : 'Não foi possível emitir.');
+      } finally { setBusy(false); }
+    }}>
+      {template ? <p>Revise os dados. A nova cobrança será emitida para o mesmo aluno.</p> :
+        <StudentCombobox organizationId={org.id} userId={user.id} value={studentId} onChange={setStudentId}/>}
+      <label>Tipo<select name="kind" defaultValue={template?.kind ?? 'other'}>
+        <option value="enrollment">Matrícula</option><option value="exam">Exame</option><option value="other">Outra</option>
+      </select></label>
+      <label>Descrição<input name="description" required maxLength={300} defaultValue={template?.description}/></label>
+      <label>Valor original (R$)<StoreMoneyInput name="original" cents={template?.originalCents} required/></label>
+      <label>Desconto (R$)<StoreMoneyInput name="discount" cents={template?.discountCents}/></label>
+      <label>Motivo do desconto<input name="discountReason" maxLength={500} defaultValue={template?.discountReason ?? ''}/></label>
+      <label>Vencimento<input name="dueDate" type="date" required defaultValue={template?.dueDate}/></label>
+      {template && <label><input type="checkbox" required/> Confirmo a emissão de uma cobrança adicional.</label>}
+      <p role="status">{message}</p>
+      <button className="button" disabled={busy}>{template ? 'Confirmar nova cobrança' : 'Emitir cobrança'}</button>
+    </form>
+  </FormDialog>;
+}
+
+function CorrectCharge({ org, user, charge, refresh }: {
+  org: Organization; user: Identity; charge: z.infer<typeof detail>['charge']; refresh: () => Promise<unknown>;
+}) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const family = charge.discountSource === 'family';
+  return <FormDialog title="Corrigir cobrança">
+    <form className="stock-form" onSubmit={async event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const field = (name: string) => String(fields.get(name) ?? '').trim();
+      setBusy(true);
+      setError('');
+      try {
+        await service(org.id, user.csrf).write(`/charges/${charge.id}`, 'PUT', {
+          revision: charge.revision, description: field('description'), dueDate: field('dueDate'),
+          periodStart: field('period') ? field('period') + '-01' : undefined,
+          originalCents: family ? Number(charge.originalCents) : parseStoreMoney(field('original')),
+          discountCents: family ? Number(charge.discountCents) : parseStoreMoney(field('discount') || '0'),
+          discountReason: field('discountReason') || null, reason: field('reason'),
+        });
+        await refresh();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Não foi possível corrigir a cobrança.');
+      } finally { setBusy(false); }
+    }}>
+      <label>Descrição<input name="description" defaultValue={charge.description} required maxLength={300}/></label>
+      <label>Vencimento<input name="dueDate" type="date" defaultValue={charge.dueDate} required/></label>
+      {charge.periodStart && (family
+        ? <p>Período de emissão: {charge.periodStart.slice(0, 7).split('-').reverse().join('/')}.</p>
+        : <label>Período<input name="period" type="month" defaultValue={charge.periodStart.slice(0, 7)} required/></label>)}
+      {family ? <p>Os valores do desconto familiar ficam preservados.</p> : <>
+        <label>Valor original (R$)<StoreMoneyInput name="original" cents={charge.originalCents} required/></label>
+        <label>Desconto (R$)<StoreMoneyInput name="discount" cents={charge.discountCents}/></label>
+        <label>Motivo do desconto<input name="discountReason" defaultValue={charge.discountReason ?? ''} maxLength={500}/></label>
+      </>}
+      <label>Justificativa da correção<textarea name="reason" required maxLength={500}/></label>
+      {error && <p role="alert">{error}</p>}
+      <button className="button" disabled={busy}>Confirmar correção</button>
+    </form>
+  </FormDialog>;
+}
+
+function CancelCharge({ org, user, charge, refresh }: {
+  org: Organization; user: Identity; charge: z.infer<typeof detail>['charge']; refresh: () => Promise<unknown>;
+}) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <FormDialog title="Cancelar cobrança">
+    <form className="stock-form" onSubmit={async event => {
+      event.preventDefault();
+      setBusy(true);
+      setError('');
+      const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim();
+      try {
+        await service(org.id, user.csrf).write(`/charges/${charge.id}/cancel`, 'PUT', { revision: charge.revision, reason });
+        await refresh();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Não foi possível cancelar a cobrança.');
+      } finally { setBusy(false); }
+    }}>
+      <p>A cobrança cancelada ficará no histórico. Pagamentos ativos precisam ser estornados antes.</p>
+      <label>Motivo do cancelamento<textarea name="reason" required maxLength={500}/></label>
+      {error && <p role="alert">{error}</p>}
+      <button className="button" disabled={busy}>Confirmar cancelamento</button>
+    </form>
+  </FormDialog>;
+}
+
+function ChargeForm({org,user,data,refresh}:{org:Organization;user:Identity;data:z.infer<typeof detail>;refresh:()=>Promise<unknown>}){const api=service(org.id,user.csrf),[message,setMessage]=useState(''),[reverseId,setReverseId]=useState<string|null>(null),[reverseReason,setReverseReason]=useState(''),[reversing,setReversing]=useState(false);const {register,handleSubmit,formState:{isSubmitting},reset}=useForm<{amount:string;date:string;method:string;reference:string;notes:string}>({defaultValues:{amount:'',date:new Date().toISOString().slice(0,10),method:'pix',reference:'',notes:''}});const mayPay=org.permissions.includes('martial_arts.payments.manage');const mayReverse=data.charge.kind==='store'?org.permissions.includes('martial_arts.store.financial.correct'):mayPay;async function reverse(){if(!reverseId||!reverseReason.trim())return;setReversing(true);try{await api.write(`/payments/${reverseId}/reverse`,'PUT',{revision:data.charge.revision,reason:reverseReason.trim()});await refresh();setMessage('Pagamento marcado como estornado no controle interno.');setReverseId(null);setReverseReason('');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível estornar.');}finally{setReversing(false);}}return <><p>Valor original: {money(data.charge.originalCents)} · Desconto: {money(data.charge.discountCents)} · Vencimento: {data.charge.dueDate}</p>{data.charge.discountSource==='family'&&<p>Desconto familiar de {String(data.charge.discountSnapshot?.discountPercent)}% · regra {String(data.charge.discountSnapshot?.familyGroupName)} registrada no momento da emissão.</p>}{data.charge.discountSource==='manual'&&data.charge.discountReason&&<p>Exceção individual: {data.charge.discountReason}</p>}{data.charge.cancelledAt&&<><p>Cobrança cancelada.</p>{data.charge.cancellationReason&&<p>Motivo: {data.charge.cancellationReason}</p>}</>}{org.permissions.includes('martial_arts.charges.manage') && !data.charge.cancelledAt && data.charge.kind !== 'store' &&
+  <CancelCharge org={org} user={user} charge={data.charge} refresh={refresh}/>}<h2>Pagamentos</h2>{data.payments.length?<ul>{data.payments.map(p=><li key={p.id}>{p.date} · {money(p.amountCents)} · {p.method}{p.reference&&` · Referência: ${p.reference}`}{p.reversedAt?` · Estornado em ${localDate.format(new Date(p.reversedAt))}${p.reversalReason?' · '+p.reversalReason:''}`:mayReverse&&<button type="button" onClick={()=>{setReverseId(p.id);setReverseReason('');}}>Estornar</button>}</li>)}</ul>:<p>Nenhum pagamento registrado.</p>}{mayPay&&!data.charge.cancelledAt&&<form className="stock-form" onSubmit={handleSubmit(async ({amount,...v})=>{try{await api.write(`/charges/${data.charge.id}/payments`,'POST',{...v,amountCents:parseStoreMoney(amount),revision:data.charge.revision,reference:v.reference||null,notes:v.notes||null});reset();await refresh();setMessage('Pagamento registrado.');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível registrar.');}})}><h2>Registrar pagamento</h2><label>Valor recebido (R$)<StoreMoneyInput required {...register('amount')}/></label><label>Data<input required type="date" {...register('date')}/></label><label>Forma<select {...register('method')}><option value="pix">PIX</option><option value="cash">Dinheiro</option><option value="debit_card">Cartão de débito</option><option value="credit_card">Cartão de crédito</option><option value="bank_transfer">Transferência</option><option value="other">Outro</option></select></label><label>Referência<input maxLength={300} {...register('reference')}/></label><label>Observações<textarea maxLength={1000} {...register('notes')}/></label><button className="button" disabled={isSubmitting}>Registrar</button></form>}<p role="status">{message}</p>{reverseId&&<Modal title="Estornar pagamento" close={()=>{if(!reversing)setReverseId(null);}} busy={reversing}><form className="stock-form" onSubmit={event=>{event.preventDefault();void reverse();}}><p>O estorno é apenas um registro interno. Nenhum valor será devolvido por uma integração de pagamento.</p><label>Motivo do estorno *<textarea required maxLength={500} value={reverseReason} onChange={event=>setReverseReason(event.target.value)} placeholder="Descreva o motivo para o histórico"/></label><div className="stock-actions"><button className="button" disabled={reversing||!reverseReason.trim()}>{reversing?"Salvando…":"Confirmar estorno"}</button><button type="button" disabled={reversing} onClick={()=>setReverseId(null)}>Cancelar</button></div></form></Modal>}</>}
+export function FinanceDetail({org,user}:{org:Organization;user:Identity}){const {id}=useParams(),api=service(org.id,user.csrf),cache=useQueryClient(),key=['school',user.id,org.id,'charge',id];const q=useQuery({queryKey:key,queryFn:({signal})=>api.read(`/charges/${id}`,detail,signal),enabled:!!id});if(q.isPending)return <Loading>Carregando…</Loading>;if(q.isError)return <div className="stock-page"><SchoolBack to="/martial-arts/finance">Voltar às cobranças</SchoolBack><Feedback title="Cobrança indisponível" error/></div>;return <div className="stock-page"><h1>{q.data.charge.description}</h1><SchoolBack to="/martial-arts/finance">Voltar às cobranças</SchoolBack>{org.permissions.includes('martial_arts.charges.manage') && !q.data.charge.cancelledAt && q.data.charge.kind !== 'store' && q.data.payments.length === 0 &&
+  <CorrectCharge key={q.data.charge.revision} org={org} user={user} charge={q.data.charge} refresh={()=>cache.invalidateQueries({queryKey:['school',user.id,org.id]})}/>}
+{org.permissions.includes('martial_arts.charges.manage') && manualKind.safeParse(q.data.charge.kind).success &&
+  <ManualCharge org={org} user={user} template={q.data.charge} saved={()=>cache.invalidateQueries({queryKey:['school',user.id,org.id]})}/>}
+<ChargeForm org={org} user={user} data={q.data} refresh={()=>cache.invalidateQueries({queryKey:['school',user.id,org.id]})}/></div>}
+
+const report=z.object({receivedCents:z.string(),receivedTuitionCents:z.string(),receivedStoreCents:z.string(),outstanding:z.string(),overdue:z.string(),expectedReceivables:z.string(),cancelledCharges:z.number(),trend:z.array(z.object({month:z.string(),receivedCents:z.string()}))});
+export function FinanceReport({org,user}:{org:Organization;user:Identity}){const now=new Date(),to=now.toISOString().slice(0,10),from=to.slice(0,8)+'01',[start,setStart]=useState(from),[end,setEnd]=useState(to),api=service(org.id,user.csrf);const q=useQuery({queryKey:['school',user.id,org.id,'financial-report',start,end],queryFn:({signal})=>api.read(`/financial-report?${new URLSearchParams({from:start,to:end,asOf:end})}`,report,signal)});if(q.isPending)return <Loading>Carregando relatório…</Loading>;if(q.isError)return <Feedback title="Relatório financeiro indisponível" error/>;return <div className="stock-page"><h1>Relatório financeiro</h1><div className="stock-actions"><label>De<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Até<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label></div><section className="stock-grid"><article className="stock-card"><h2>Recebido no período</h2><p>{money(q.data.receivedCents)}</p><p>Mensalidades: {money(q.data.receivedTuitionCents)}</p><p>Compras na loja vinculadas a alunos: {money(q.data.receivedStoreCents)}</p></article><article className="stock-card"><h2>Saldo pendente atual</h2><p>{money(q.data.outstanding)}</p></article><article className="stock-card"><h2>Saldo vencido até {end}</h2><p>{money(q.data.overdue)}</p></article><article className="stock-card"><h2>Recebíveis futuros</h2><p>{money(q.data.expectedReceivables)}</p></article><article className="stock-card"><h2>Cobranças canceladas</h2><p>{q.data.cancelledCharges}</p></article></section><h2>Recebimentos por mês</h2>{q.data.trend.length?<ul>{q.data.trend.map(row=><li key={row.month}>{row.month}: {money(row.receivedCents)}</li>)}</ul>:<p>Nenhum pagamento recebido no período.</p>}<p>Recebimentos são pagamentos efetivos registrados, descontados estornos. Saldos pendentes representam a posição atual; o parâmetro de data limita o cálculo de vencidos.</p></div>}

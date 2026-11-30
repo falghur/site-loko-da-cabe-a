@@ -2,16 +2,17 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
-import { liveContactSettings } from "../features/catalog/contacts";
+import { brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
 
 export const prerender = false;
 Astro.response.headers.set("Cache-Control", "no-store");
 const result = await liveContactSettings();
 const settings = result.state === "ready" ? result.data : null;
+const logoUrl = result.state === "ready" ? brandingImageUrl(result.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
 ---
 
-<BaseLayout title="Aviso de privacidade" description="Informações sobre os dados enviados em solicitações de contato." noIndex>
-  <div class="detail-navigation"><SiteHeader settings={settings} /></div>
+<BaseLayout title="Aviso de privacidade" description="Informações sobre os dados enviados em solicitações de contato." noIndex faviconPath={logoUrl}>
+  <div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logoUrl} /></div>
   <main class="container privacy-page">
     <h1>Aviso de privacidade</h1>
     <p>Os dados enviados no formulário são usados para responder à solicitação e ficam armazenados no banco Automotive desta organização.</p>
@@ -19,7 +20,7 @@ const settings = result.state === "ready" ? result.data : null;
     <p>A organização deve definir e informar antes da publicação seu canal para pedidos de acesso e exclusão, prazo de retenção e responsável pelo tratamento. Enquanto essas informações específicas não forem configuradas, entre em contato pelos canais comerciais indicados no rodapé.</p>
     <p>A implementação técnica não substitui a avaliação das obrigações de privacidade aplicáveis ao negócio.</p>
   </main>
-  <SiteFooter settings={settings} />
+  <SiteFooter settings={settings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>.privacy-page { min-height: 55vh; max-width: 52rem; padding-block: var(--space-section); } .privacy-page h1 { font: var(--font-display-weight) clamp(2.4rem, 6vw, 4.2rem)/1.1 var(--font-display); } .privacy-page p { max-width: 70ch; line-height: 1.7; }</style>

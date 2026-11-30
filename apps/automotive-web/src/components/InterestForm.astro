@@ -1,23 +1,25 @@
 ---
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
 interface Props {
-  settings: PublicCommercialSettings;
+  settings?: PublicCommercialSettings;
   vehicle?: { slug: string; name: string; status: "available" | "reserved" | "sold" };
+  upcomingArrival?: { id: string; title: string };
 }
-const { vehicle } = Astro.props;
+const { vehicle, upcomingArrival } = Astro.props;
 const submissionKey = crypto.randomUUID();
 ---
 
 <section class="interest-section" aria-labelledby="interest-title">
-  <h2 id="interest-title">{vehicle ? "Tenho interesse neste veículo" : "Fale com a equipe"}</h2>
+  <h2 id="interest-title">{upcomingArrival ? `Tenho interesse: ${upcomingArrival.title}` : vehicle ? "Tenho interesse neste veículo" : "Fale com a equipe"}</h2>
   {vehicle?.status === "sold" && <p>Este veículo foi vendido. Sua mensagem será sobre opções semelhantes.</p>}
   {vehicle?.status === "reserved" && <p>Este veículo está reservado. A equipe poderá confirmar a situação atual, sem garantia de disponibilidade.</p>}
   <form class="interest-form" data-interest-form method="post" action="/api/public/automotive/interests">
     <input type="hidden" name="submissionKey" value={submissionKey} />
     <input type="hidden" name="vehicleSlug" value={vehicle?.slug ?? ""} />
+    <input type="hidden" name="upcomingArrivalId" value={upcomingArrival?.id ?? ""} />
     <label class="field">Nome<input class="input" name="name" autocomplete="name" maxlength="120" required /></label>
-    <label class="field">WhatsApp ou telefone <span>Use formato internacional, por exemplo +55 11 99999-9999.</span>
-      <input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="+55 11 99999-9999" required /></label>
+    <label class="field">WhatsApp ou telefone <span>Informe DDD e número.</span>
+      <input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="(42) 99999-9999" required /></label>
     <label class="field">E-mail (opcional)<input class="input" name="email" type="email" autocomplete="email" maxlength="254" /></label>
     <label class="field">Mensagem (opcional)<textarea class="input" name="message" maxlength="2000" rows="4"></textarea></label>
     <label class="interest-honeypot" aria-hidden="true">Não preencher<input name="honeypot" tabindex="-1" autocomplete="off" /></label>

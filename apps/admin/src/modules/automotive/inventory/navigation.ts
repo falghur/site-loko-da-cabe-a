@@ -13,6 +13,11 @@ export function inventoryLinks(org: Organization | null) {
       : can(org, "vehicles.create") ? [{ path: "/automotive" + "/vehicles/new", name: "Novo veículo" }] : []),
     ...(can(org, "settings.read") || can(org, "settings.manage") ? [{ path: "/automotive/settings", name: "Dados comerciais" }] : []),
     ...(can(org, "leads.read") ? [{ path: "/automotive/leads", name: "Interessados" }] : []),
+    ...(can(org, "videos.read") || can(org, "videos.manage") ? [{ path: "/automotive/videos", name: "Vídeos" }] : []),
+    ...(can(org, "settings.read") || can(org, "settings.manage") ? [{ path: "/automotive/cross-promotion", name: "Divulgação da escola" }] : []),
+    ...(can(org, "testimonials.read") || can(org, "testimonials.manage") ? [{ path: "/automotive/testimonials", name: "Depoimentos" }] : []),
+    ...(can(org, "arrivals.read") || can(org, "arrivals.manage") ? [{ path: "/automotive/arrivals", name: "Próximas chegadas" }] : []),
+    ...(can(org, "visits.read") || can(org, "visits.manage") ? [{ path: "/automotive/visits", name: "Agendamentos" }] : []),
     ...(can(org, "catalog.read") ? kinds.map((kind) => ({ path: "/automotive" + "/catalog/" + kind, name: catalogLabels[kind] })) : []),
   ];
 }

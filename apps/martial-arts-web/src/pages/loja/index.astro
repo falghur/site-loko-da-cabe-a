@@ -1,0 +1,54 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { loadContent } from '../../lib/live';
+import { brl, loadCategories, loadDisciplines, loadProducts } from '../../lib/store';
+
+const search = (Astro.url.searchParams.get('busca') ?? '').trim().slice(0, 160);
+const rawPage = Number(Astro.url.searchParams.get('pagina') ?? 1);
+const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 10000 ? rawPage : 1;
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const discipline = Astro.url.searchParams.get('modalidade') ?? '';
+const [content, products, categoryResult, disciplineResult] = await Promise.allSettled([
+  loadContent(), loadProducts(search, page, category, discipline), loadCategories(), loadDisciplines(),
+]);
+const categories = categoryResult.status === 'fulfilled' ? categoryResult.value : null;
+const disciplines = disciplineResult.status === 'fulfilled' ? disciplineResult.value : null;
+const school = content.status === 'fulfilled' && content.value.state === 'ready' ? content.value.data.school : null;
+const listing = products.status === 'fulfilled' ? products.value : null;
+if (products.status === 'rejected') Astro.response.status = 503;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const pageLink = (number: number) => '/loja/?' + new URLSearchParams({ busca: search, categoria: category, modalidade: discipline, pagina: String(number) });
+---
+<Base title="Loja" description="Catálogo da escola de artes marciais." schoolName={school?.name} configured={!!school}>
+  <PageIntro label="Loja" title="Produtos da escola." description="Consulte os itens disponíveis para retirada na escola.">
+    <p><a href="/loja/carrinho/">Abrir carrinho</a></p>
+    <form action="/loja/" class="store-search" role="search">
+      <label for="store-search">Buscar produto</label>
+      <input id="store-search" name="busca" value={search} maxlength="160" placeholder="Nome do produto"/>
+      {!!disciplines?.length && <>
+        <label for="store-discipline">Modalidade</label>
+        <select id="store-discipline" name="modalidade">
+          <option value="">Todas as modalidades</option>
+          {disciplines.map(item => <option value={item.id} selected={item.id === discipline}>{item.name}</option>)}
+        </select>
+      </>}
+      {!!categories?.length && <>
+        <label for="store-category">Categoria</label>
+        <select id="store-category" name="categoria">
+          <option value="">Todas as categorias</option>
+          {categories.map(item => <option value={item.id} selected={item.id === category}>{item.name}</option>)}
+        </select>
+      </>}
+      <button class="button">Buscar</button>
+    </form>
+    {listing?.items.length ? <div class="cards">
+      {listing.items.map(item => <article>{item.photos[0] ? <img src={`/loja/fotos/${item.photos[0].id}/medium`}
+        alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}<p>{item.category}{item.disciplines.length ? ` · ${item.disciplines.map(value => value.name).join(', ')}` : ''}</p><h2><a href={`/loja/${item.slug}/`}>{item.name}</a></h2><p>{item.summary}</p><strong>{brl(item.priceCents)}</strong><p>{item.variations.every(variation => variation.status === 'out') ? 'Indisponível no momento' : 'Disponível para consulta'}</p></article>)}
+    </div> : <p class="empty" role="status">{products.status === 'rejected' ? 'Loja temporariamente indisponível.' : 'Nenhum produto encontrado.'}</p>}
+    {(page > 1 || listing?.hasNext) && <nav class="store-pages" aria-label="Páginas do catálogo">
+      {page > 1 && <a href={pageLink(page - 1)}>Anterior</a>}
+      {listing?.hasNext && page < 10000 && <a href={pageLink(page + 1)}>Próxima</a>}
+    </nav>}
+  </PageIntro>
+</Base>

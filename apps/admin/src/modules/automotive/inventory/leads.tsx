@@ -42,10 +42,10 @@ export function LeadsPage() {
       <div className="stock-table-wrap"><table className="stock-table"><caption className="sr-only">Interessados recebidos</caption>
         <thead><tr><th scope="col">Pessoa</th><th scope="col">Veículo</th><th scope="col">Situação</th><th scope="col">Recebido</th><th scope="col">Ações</th></tr></thead>
         <tbody>{records.map((lead) => <tr key={lead.id}><td><Link className="stock-record" to={`/automotive/leads/${lead.id}`}>{lead.name}</Link><small>{lead.phone}{lead.email ? ` · ${lead.email}` : ""}</small></td>
-          <td>{vehicleName(lead.vehicleSnapshot)}</td><td>{statuses[lead.status]}</td><td>{date(lead.createdAt)}</td><td><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></td></tr>)}</tbody>
+          <td>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</td><td>{statuses[lead.status]}</td><td>{date(lead.createdAt)}</td><td><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></td></tr>)}</tbody>
       </table></div>
       <ul className="stock-cards">{records.map((lead) => <li key={lead.id}><div><Link className="stock-record" to={`/automotive/leads/${lead.id}`}>{lead.name}</Link><small>{lead.phone}{lead.email ? ` · ${lead.email}` : ""}</small></div>
-        <span>{statuses[lead.status]}</span><span>{vehicleName(lead.vehicleSnapshot)}</span><small>{date(lead.createdAt)}</small><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></li>)}</ul>
+        <span>{statuses[lead.status]}</span><span>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</span><small>{date(lead.createdAt)}</small><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></li>)}</ul>
       <p role="status">{result.data.total} solicitações</p>
       <PageButtons page={filters.page} hasMore={result.data.hasMore} setPage={(page) => setFilters({ ...filters, page })} />
     </>}
@@ -65,7 +65,7 @@ export function LeadDetailPage() {
   if (query.isPending) return <div className="stock-page"><Loading>Carregando solicitação…</Loading></div>;
   if (query.isError) return <div className="stock-page"><Problem error={query.error} retry={() => void query.refetch()} /></div>;
   if (!query.data) return null;
-  const lead = query.data; const vehicle = vehicleName(lead.vehicleSnapshot);
+  const lead = query.data; const vehicle = lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot);
   return <div className="stock-page">
     <header className="stock-header"><div><h1>{lead.name}</h1><p>Solicitação recebida em {date(lead.createdAt)} · revisão {lead.revision}</p></div><Link className="button" to="/automotive/leads">Voltar aos interessados</Link></header>
     <section className="stock-section"><h2>Contato</h2><dl className="stock-facts"><div><dt>WhatsApp / telefone</dt><dd>{lead.phone}</dd></div>

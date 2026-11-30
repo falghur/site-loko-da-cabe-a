@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { DatabaseService } from '../src/core/database/database.service.ts';
+import { ImageProcessing } from '../src/core/media/image-processing.ts';
+import { VideoLibrary } from '../src/core/video/video.service.ts';
+
+if (process.env.NODE_ENV !== 'test' || process.env.PLATFORM_DB_CLUSTER !== 'test') throw Error('Somente bancos _test.');
+const temp = await mkdtemp(join(tmpdir(), 'video-fixture-'));
+process.env.MEDIA_STORAGE_ROOT = join(temp, 'media');
+await mkdir(process.env.MEDIA_STORAGE_ROOT);
+const db = new DatabaseService(), videos = new VideoLibrary(db, new ImageProcessing());
+const org = randomUUID(), other = randomUUID(), actor = randomUUID(), execute = promisify(execFile);
+try {
+  const file = join(temp, 'input.mp4');
+  await execute('ffmpeg', ['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x240:r=10:d=2','-c:v','libx264','-pix_fmt','yuv420p','-y',file]);
+  const input = await readFile(file);
+  await videos.onModuleInit();
+  const queued = await videos.upload('automotive', org, actor, Readable.from(input), { title: 'Fixture', description: null, transcript: null }, true);
+  assert.equal(queued.state, 'queued');
+  await assert.rejects(() => videos.playback('automotive', org, queued.id, undefined, true));
+  const job = await videos.processClaim('automotive');
+  assert.equal(job.mediaId, queued.id);
+  await videos.processJob('automotive', job);
+  const ready = await videos.get('automotive', org, queued.id);
+  assert.equal(ready.state, 'ready');
+  assert.ok(ready.posterKey && ready.videoKey && Number(ready.outputBytes) > 0);
+  await assert.rejects(() => videos.get('automotive', other, queued.id));
+  await videos.publish('automotive', org, queued.id, actor, ready.revision, true, true);
+  const playback = await videos.playback('automotive', org, queued.id, 'bytes=0-9', true);
+  assert.equal(playback.status, 206);
+  let count = 0; for await (const chunk of playback.stream) count += chunk.length;
+  assert.equal(count, 10);
+  console.log(`MP4 sintético: processamento, capa, publicação, isolamento e range verificados; entrada ${input.length} bytes, saída ${ready.outputBytes} bytes.`);
+} finally { await db.onApplicationShutdown(); await rm(temp, { recursive: true, force: true }); }

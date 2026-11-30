@@ -1,6 +1,8 @@
+import { schoolManagementOpenApi } from "../../modules/martial-arts/management-openapi.js";
 import { authOpenApi } from "../auth/openapi.js";
 import { inventoryOpenApi } from "../../modules/automotive/inventory/openapi.js";
 import { familyDiscountOpenApi } from "../../modules/martial-arts/finance/openapi.js";
+import { storeOpenApi } from "../../modules/martial-arts/store/openapi.js";
 
 const databaseStatus = { type: "string", enum: ["up", "down"] };
 const databases = {
@@ -32,6 +34,8 @@ export const healthOpenApi = {
     ...authOpenApi.paths,
     ...inventoryOpenApi,
     ...familyDiscountOpenApi,
+    ...storeOpenApi,
+    ...schoolManagementOpenApi,
     "/health": {
       get: {
         responses: {

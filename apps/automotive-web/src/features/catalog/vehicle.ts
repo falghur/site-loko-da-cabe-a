@@ -20,6 +20,18 @@ export interface VehicleSocialLink {
   title?: string | null;
 }
 
+export interface VehicleVideo {
+  id: string;
+  sourceType: "upload" | "youtube" | "instagram";
+  externalUrl: string | null;
+  title: string;
+  description: string | null;
+  transcript: string | null;
+  posterAlt: string | null;
+  posterUrl: string | null;
+  playbackUrl: string | null;
+}
+
 /** Published presentation fields. Internal inventory, account and cost data stay server-side. */
 export interface PublicVehicle {
   demonstration: boolean;
@@ -39,6 +51,7 @@ export interface PublicVehicle {
   description?: string;
   images: readonly VehicleImage[];
   socialLinks?: readonly VehicleSocialLink[];
+  videos?: readonly VehicleVideo[];
   status: VehicleStatus;
   featured: boolean;
 }

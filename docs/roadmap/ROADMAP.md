@@ -105,3 +105,19 @@ Concluído localmente. Grupos financeiros por organização e descontos opcionai
 ### GOAL 12 — Adiado
 
 Escopo não iniciado. Requer GOAL próprio aprovado; não iniciar automaticamente após o GOAL 10.
+
+### GOAL 14A — Guara Motors
+
+Concluído localmente: site Automotive personalizado e painel com gestão de marca escopada por organização, apresentação e mídia WebP; validações em `automotive_test` e Chromium. Direção 2, inventário e contatos existentes preservados. Perfil oficial e canal da bio registrados em [`ASSET_SOURCES.md`](../ASSET_SOURCES.md). Logo original, fotografias comerciais e dados de contato ainda precisam ser fornecidos/confirmados; capturas locais revelaram imagens existentes sem autorização confirmada, que precisam de revisão antes de uso comercial. Sem deploy ou alteração de dados do inventário.
+
+### GOAL 14B — Expansão comercial e integração institucional
+
+Implementação local cobre biblioteca de vídeo, depoimentos, vídeos em veículos, próximas chegadas, conversão para rascunhos, agenda e promoções opcionais. Migrations `automotive/009–013`, `core/011` e `martial-arts/032–034` aplicadas; checks/builds do workspace, 20 testes unitários da API, `inventory:test`, `auth:test`, integrações de vídeo/agenda/chegadas e readiness passaram. Chromium autenticado verificou agenda e suas transições, biblioteca externa, edição/publicação/remoção de vídeos, depoimentos e cross-promotion, além do envio público de interesse em fixture `_test`. MP4, retry e substituição continuam cobertos por integração, sem ciclo completo de upload no navegador. Vídeos institucionais, logos e fotos autorizadas permanecem pendentes; promoções ficam desativadas até fornecimento e autorização de ativos.
+
+## GOAL 13C — Loja Martial Arts
+
+Implementado e validado localmente. Catálogo, categorias, associação opcional por modalidade, variações, mídia, estoque, pedidos de retirada, caixa e integração financeira estão descritos no [guia da loja](../requirements/MARTIAL_ARTS_STORE.md). Fotografias autorizadas e operação SMTP permanecem fora deste GOAL.
+
+## GOAL 13D — Operação Martial Arts
+
+Melhorias em Financeiro, planos, graduações, avaliações iniciais e solicitações da loja. A validação de aceitação local e as condições para habilitar coleta sensível estão registradas no status do projeto e nos guias de Martial Arts.

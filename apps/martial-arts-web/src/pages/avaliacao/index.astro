@@ -1,0 +1,162 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { loadContent } from '../../lib/live';
+const content = await loadContent();
+const school = content.state === 'ready' ? content.data.school : null;
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+<Base title="Avaliação inicial" description="Formulário individual da escola." schoolName={school?.name} configured={!!school}>
+  <PageIntro label="Aula experimental" title="Avaliação inicial" description="Responda apenas o necessário para a escola orientar a atividade.">
+    <noscript>Ative o JavaScript para abrir o formulário individual.</noscript>
+    <p id="assessment-status" role="status"></p>
+    <form id="assessment-form" class="store-order-form" hidden autocomplete="off">
+      <fieldset>
+        <legend>Dados da avaliação</legend>
+        <div id="assessment-questions"></div>
+        <label>Quem está respondendo?
+          <select name="respondent" required>
+            <option value="">Selecione</option><option value="student">Aluno</option><option value="guardian">Responsável</option>
+          </select>
+        </label>
+        <p id="assessment-privacy"></p>
+        <label><input type="checkbox" name="privacy" required/> Li o aviso de privacidade.</label>
+        <p><button class="button" type="submit">Enviar avaliação</button></p>
+      </fieldset>
+    </form>
+  </PageIntro>
+</Base>
+
+<script>
+  import { z } from 'zod';
+
+  const template = z.object({
+    privacyNotice: z.string(),
+    questions: z.array(z.object({
+      id: z.uuid(), label: z.string(), required: z.boolean(),
+      kind: z.enum(['short', 'long', 'boolean', 'single', 'multiple', 'date', 'number']),
+      options: z.array(z.string()), condition: z.object({ questionId: z.uuid(), equals: z.union([z.string(), z.boolean()]) }).optional(),
+    })),
+  });
+  type Question = z.infer<typeof template>['questions'][number];
+  type Answer = string | boolean | number | string[];
+  const status = document.querySelector<HTMLElement>('#assessment-status');
+  const form = document.querySelector<HTMLFormElement>('#assessment-form');
+  const fieldset = form?.querySelector('fieldset');
+  const questionsRoot = document.querySelector('#assessment-questions');
+  const notice = document.querySelector('#assessment-privacy');
+  const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
+  const controls = new Map<string, { root: HTMLFieldSetElement; read: () => Answer | undefined }>();
+  let questions: Question[] = [];
+
+  async function call(action: 'form' | 'submit', body: object) {
+    const response = await fetch('/api/public/assessment/' + action, {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(9000), body: JSON.stringify({ ...body, token }),
+    });
+    const result: unknown = await response.json();
+    if (!response.ok) {
+      const message = z.object({ erro: z.string() }).safeParse(result);
+      throw new Error(message.success ? message.data.erro : 'Não foi possível abrir a avaliação.');
+    }
+    return result;
+  }
+
+  function render(question: Question) {
+    const root = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    legend.textContent = question.label + (question.required ? ' (obrigatória)' : '');
+    root.append(legend);
+    if (question.kind === 'multiple') {
+      const entries = question.options.map(option => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = option;
+        label.append(input, ' ' + option);
+        root.append(label);
+        return input;
+      });
+      return { root, read: () => entries.filter(input => input.checked).map(input => input.value) };
+    }
+    if (question.kind === 'boolean' || question.kind === 'single') {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', question.label);
+      select.required = question.required;
+      select.add(new Option('Selecione', ''));
+      const binary = question.kind === 'boolean';
+      for (const option of binary ? ['Sim', 'Não'] : question.options) select.add(new Option(option, option));
+      root.append(select);
+      return { root, read: () => select.value ? binary ? select.value === 'Sim' : select.value : undefined };
+    }
+    const input = question.kind === 'long' ? document.createElement('textarea') : document.createElement('input');
+    input.setAttribute('aria-label', question.label);
+    input.required = question.required;
+    if (input instanceof HTMLInputElement) {
+      if (question.kind === 'date' || question.kind === 'number') input.type = question.kind;
+      if (question.kind === 'number') input.step = 'any';
+    }
+    input.maxLength = question.kind === 'long' ? 4000 : 250;
+    root.append(input);
+    return { root, read: () => input.value === '' ? undefined :
+      input instanceof HTMLInputElement && question.kind === 'number' ? input.valueAsNumber : input.value };
+  }
+
+  function collect() {
+    const answers: Record<string, Answer> = {};
+    for (const question of questions) {
+      const entry = controls.get(question.id);
+      if (!entry) continue;
+      const visible = !question.condition || answers[question.condition.questionId] === question.condition.equals;
+      entry.root.disabled = entry.root.hidden = !visible;
+      const value = entry.read();
+      if (visible && value !== undefined) answers[question.id] = value;
+    }
+    return answers;
+  }
+
+  async function start() {
+    if (!status || !form || !questionsRoot || !notice) return;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) { status.textContent = 'Abra o link individual enviado pela escola.'; return; }
+    status.textContent = 'Carregando avaliação…';
+    try {
+      const data = template.parse(await call('form', {}));
+      questions = data.questions;
+      for (const question of questions) {
+        const control = render(question);
+        controls.set(question.id, control);
+        questionsRoot.append(control.root);
+      }
+      notice.textContent = data.privacyNotice;
+      collect();
+      form.hidden = false;
+      status.textContent = '';
+    } catch (failure) {
+      status.textContent = failure instanceof Error ? failure.message : 'Link indisponível.';
+    }
+  }
+
+  form?.addEventListener('change', collect);
+  form?.addEventListener('input', collect);
+  form?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!status || !fieldset || fieldset.disabled) return;
+    const contact = new FormData(form);
+    const answers = collect();
+    fieldset.disabled = true;
+    status.textContent = 'Enviando avaliação…';
+    try {
+      await call('submit', { answers, privacyAccepted: contact.has('privacy'), respondent: contact.get('respondent') });
+      form.reset();
+      form.hidden = true;
+      questionsRoot?.replaceChildren();
+      controls.clear();
+      history.replaceState(null, '', location.pathname);
+      status.textContent = 'Avaliação recebida pela escola.';
+    } catch (failure) {
+      status.textContent = failure instanceof Error ? failure.message : 'Não foi possível enviar a avaliação.';
+    } finally { fieldset.disabled = false; }
+  });
+  void start();
+</script>

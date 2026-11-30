@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 export async function inventoryBrowser({ origin, bridge, org, secondOrg, userEmail, readerEmail, password, revoke, expire }) {
   const { chromium } = createRequire("/opt/browser/package.json")("playwright-core");
+  const sharp = createRequire(new URL("../../../apps/api/package.json", import.meta.url))("sharp");
+  const brandingImage = await sharp({ create: { width: 960, height: 540, channels: 3, background: "#3d352f" } }).png().toBuffer();
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js"], {
     cwd: new URL("../../../apps/admin/", import.meta.url),
@@ -100,6 +102,26 @@ export async function inventoryBrowser({ origin, bridge, org, secondOrg, userEma
     await label(page, "Habilitar formulário público de interesse").check();
     await activate(page, "Salvar configurações");
     await text(page, "Dados comerciais salvos.");
+    await heading(page, "Imagens da marca");
+    for (const [slot, title, alt] of [
+      ["logo", "Logo", "Imagem sintética da marca"],
+      ["hero", "Imagem principal", "Foto sintética de capa"],
+      ["institutional", "Imagem institucional", "Foto sintética institucional"],
+    ]) {
+      const group = page.getByRole("group", { name: title, exact: true });
+      await group.getByLabel("Texto alternativo").fill(alt);
+      await group.locator('input[type="file"]').setInputFiles({ name: `${slot}.png`, mimeType: "image/png", buffer: brandingImage });
+      await group.getByLabel("Confirmo que esta imagem pode ser publicada neste site.").check();
+      const responsePromise = page.waitForResponse((response) => response.request().method() === "POST" &&
+        new URL(response.url()).pathname.endsWith(`/settings/branding/${slot}`));
+      await group.getByRole("button", { name: "Publicar imagem" }).click();
+      assert.equal((await responsePromise).status(), 201);
+      await text(page, "Imagem publicada. A versão otimizada já está disponível no site.");
+      const preview = group.locator(".branding-media-preview img");
+      await preview.waitFor();
+      await preview.evaluate((image) => image.decode());
+      assert.ok(await preview.evaluate((image) => image.naturalWidth > 0));
+    }
     await screenshot(page, "configuracoes-comerciais");
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -112,6 +134,17 @@ export async function inventoryBrowser({ origin, bridge, org, secondOrg, userEma
       const homeResponse = await publicHome.goto("http://127.0.0.1:4321/");
       assert.equal(homeResponse?.status(), 200);
       await publicHome.getByRole("link", { name: /Concessionária de teste UI/ }).first().waitFor();
+      assert.equal(await publicHome.locator(".hero-image").getAttribute("alt"), "Foto sintética de capa");
+      assert.equal(await publicHome.locator(".about-section > img").getAttribute("alt"), "Foto sintética institucional");
+      for (const image of await publicHome.locator(".brand-logo").all()) {
+        await image.evaluate((node) => node.decode());
+        assert.ok(await image.evaluate((node) => node.naturalWidth > 0));
+      }
+      const logoPath = await publicHome.locator('link[rel="icon"]').getAttribute("href");
+      assert.match(logoPath ?? "", /^\/api\/public\/branding\/[0-9a-f-]+\/medium$/);
+      assert.equal((await publicHome.request.get("http://127.0.0.1:4321" + logoPath)).status(), 200);
+      assert.ok(await publicHome.locator(".hero-image").evaluate((node) => node.naturalWidth > 0));
+      assert.ok(await publicHome.locator(".about-section > img").evaluate((node) => node.naturalWidth > 0));
       const genericLink = await publicHome.locator('a[href^="https://wa.me/"]').first().getAttribute("href");
       assert.match(genericLink ?? "", /^https:\/\/wa\.me\/5511999990000\?text=/);
       assert.match(new URL(genericLink).searchParams.get("text") ?? "", /atendimento/);

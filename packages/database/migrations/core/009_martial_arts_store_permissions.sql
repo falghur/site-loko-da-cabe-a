@@ -1,0 +1,15 @@
+INSERT INTO platform.permissions (key) VALUES
+ ('martial_arts.store.products.read'),
+ ('martial_arts.store.products.manage'),
+ ('martial_arts.store.categories.manage'),
+ ('martial_arts.store.inventory.read'),
+ ('martial_arts.store.inventory.manage'),
+ ('martial_arts.store.sales.read'),
+ ('martial_arts.store.sales.manage'),
+ ('martial_arts.store.orders.read'),
+ ('martial_arts.store.orders.manage'),
+ ('martial_arts.store.discounts.apply'),
+ ('martial_arts.store.payments.record'),
+ ('martial_arts.store.financial.correct'),
+ ('martial_arts.store.reports.cost'),
+ ('martial_arts.store.settings.manage');

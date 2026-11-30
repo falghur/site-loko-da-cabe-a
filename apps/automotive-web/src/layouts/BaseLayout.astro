@@ -4,15 +4,18 @@ import { configuredPublicOrigin, isIndexablePublicPath } from "../lib/public-seo
 
 interface Props {
   title: string;
+  siteName?: string;
   description: string;
   preloadHero?: boolean;
   noIndex?: boolean;
   imagePath?: string;
+  faviconPath?: string;
+  heroImagePath?: string;
   publicPath?: string;
   breadcrumbs?: readonly { name: string; path: string }[];
 }
 
-const { title, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath } = Astro.props;
+const { title, siteName, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath, faviconPath, heroImagePath } = Astro.props;
 const origin = publicPath ? configuredPublicOrigin() : undefined;
 const canonical = origin && publicPath ? new URL(publicPath, origin).href : undefined;
 const preventIndexing = noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
@@ -37,6 +40,7 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
     {publicPath && (
       <>
         <meta property="og:type" content="website" />
+        {siteName && <meta property="og:site_name" content={siteName} />}
         <meta property="og:locale" content="pt_BR" />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
@@ -46,8 +50,8 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
     )}
     {structuredData && <script is:inline type="application/ld+json" set:html={structuredData} />}
     <title>{title}</title>
-    <link rel="icon" type="image/svg+xml" href="/images/hero-vehicle.svg" />
-    {preloadHero && <link rel="preload" as="image" href="/images/hero-city-atmosphere.webp" fetchpriority="high" />}
+    <link rel="icon" type={faviconPath ? "image/webp" : "image/svg+xml"} href={faviconPath ?? "/images/hero-vehicle.svg"} />
+    {preloadHero && <link rel="preload" as="image" href={heroImagePath ?? "/images/hero-city-atmosphere.webp"} fetchpriority="high" />}
   </head>
   <body>
     <slot />

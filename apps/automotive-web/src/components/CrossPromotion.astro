@@ -1,0 +1,24 @@
+---
+type Promotion = { eyebrow: string; heading: string; description: string | null; destinationUrl: string; ctaLabel: string;
+  videoTitle: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null; posterUrl: string | null; playbackUrl: string | null };
+const { promotion } = Astro.props as { promotion: Promotion | null };
+---
+{promotion && <section class="cross-promotion" aria-labelledby="promotion-title">
+  <div class="promotion-copy"><p class="eyebrow">{promotion.eyebrow}</p><h2 id="promotion-title">{promotion.heading}</h2>
+    {promotion.description && <p>{promotion.description}</p>}<a class="button button--light" href={promotion.destinationUrl} target="_blank" rel="noopener noreferrer">{promotion.ctaLabel} ↗</a></div>
+  <div class="promotion-media">
+    {promotion.playbackUrl ? <video controls preload="none" poster={promotion.posterUrl || undefined} aria-label={promotion.videoTitle}>
+      <source src={promotion.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
+      : <a href={promotion.externalUrl ?? promotion.destinationUrl} target="_blank" rel="noopener noreferrer" aria-label={`Assistir ${promotion.videoTitle} em ${promotion.sourceType}`}>
+        {promotion.posterUrl && <img src={promotion.posterUrl} alt="" loading="lazy" />}{!promotion.posterUrl && <span>Assistir vídeo institucional ↗</span>}
+      </a>}
+  </div>
+</section>}
+<style>
+  .cross-promotion { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,.85fr); gap:clamp(2rem,6vw,6rem); align-items:center; padding:clamp(3rem,8vw,7rem) max(6%,calc((100% - 84rem)/2)); background:var(--color-night); color:var(--color-paper); }
+  .cross-promotion h2 { max-width:14ch; color:inherit; }
+  .promotion-copy>p:not(.eyebrow) { max-width:48ch; color:var(--color-paper-muted); }
+  .promotion-media video,.promotion-media img { width:100%; aspect-ratio:16/9; max-height:28rem; object-fit:cover; background:#111; }
+  .promotion-media a span { color:inherit; text-decoration:underline; }
+  @media(max-width:700px){.cross-promotion{grid-template-columns:1fr;padding:3.5rem 6%;}}
+</style>

@@ -1,28 +1,48 @@
 ---
+import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import BenefitCard from "../components/BenefitCard.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import VehicleCard from "../components/VehicleCard.astro";
 import { benefits } from "../data/benefits";
-import { liveInventory } from "../features/catalog/live";
-import { liveContactSettings } from "../features/catalog/contacts";
+import { liveArrivals, liveInventory, liveTestimonials } from "../features/catalog/live";
+import { brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
+import CrossPromotion from "../components/CrossPromotion.astro";
+import { livePromotion } from "../features/catalog/live";
+import { formatBrlFromCents } from "../features/catalog/presentation";
+import { priceInCents } from "../features/catalog/vehicle";
 
 export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
-const inventory = await liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" });
-const contactResult = await liveContactSettings();
+const [inventory, contactResult, testimonials, promotion, arrivals] = await Promise.all([
+  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(),
+]);
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+const brandingImages = contactResult.state === "ready" ? contactResult.images : [];
+const logoImage = brandingImages.find(({ slot }) => slot === "logo");
+const heroImage = brandingImages.find(({ slot }) => slot === "hero");
+const institutionalImage = brandingImages.find(({ slot }) => slot === "institutional");
+const heroImageUrl = brandingImageUrl(heroImage) ?? "/images/hero-city-atmosphere.webp";
+const institutionalImageUrl = brandingImageUrl(institutionalImage) ?? "/images/about-highway-sunset.webp";
+const logoImageUrl = brandingImageUrl(logoImage, "medium");
+const branding = commercialSettings?.branding;
+const name = commercialSettings?.commercialName ?? siteIdentity.name;
+const instagram = commercialSettings?.instagramProfile ?? siteIdentity.instagram;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
 if (inventory.state === "unavailable") Astro.response.status = 503;
 ---
 
 <BaseLayout
-  title={`${commercialSettings?.commercialName ?? "Automotive"} | Veículos`}
-  description="Consulte veículos publicados e entre em contato com a equipe."
+  title={`${name} | Veículos`}
+  siteName={name}
+  description={`Confira os veículos publicados pela ${name} e conheça os canais de atendimento.`}
   publicPath="/"
   preloadHero={true}
+  heroImagePath={heroImageUrl}
+  imagePath={heroImageUrl}
+  faviconPath={logoImageUrl}
 >
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
@@ -30,25 +50,25 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
     <section class="hero" id="inicio" aria-labelledby="hero-title">
       <img
         class="hero-image"
-        src="/images/hero-city-atmosphere.webp"
+        src={heroImageUrl}
         width="1440"
         height="1920"
-        alt="Carro em movimento em uma rua urbana ao entardecer. Foto ilustrativa, sem relação com o estoque."
+        alt={heroImage?.alt ?? "Carro em movimento em uma rua urbana ao entardecer. Foto ilustrativa, sem relação com o estoque."}
         fetchpriority="high"
       />
       <div class="hero-shade" aria-hidden="true"></div>
-      <SiteHeader settings={commercialSettings} />
+      <SiteHeader settings={commercialSettings} logoUrl={logoImageUrl} />
 
       <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Uma experiência automotiva</p>
-        <h1 id="hero-title">Escolhas que<br /><em>movem você.</em></h1>
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {name}</p>
+        <h1 id="hero-title">{branding?.headline ?? <>Escolhas que<br /><em>movem você.</em></>}</h1>
         <p class="hero-description">
-          Uma nova forma de descobrir veículos, com uma seleção de estoque e uma experiência pensada para cada caminho.
+          {branding?.supportingText ?? "Confira o estoque publicado e fale com a equipe para saber mais sobre a compra ou venda do seu carro."}
         </p>
         <a class="button button--light" href="/veiculos">
           Explorar veículos <span aria-hidden="true">↗</span>
         </a>
-        <p class="photo-credit">Foto ilustrativa · iam hogir / Pexels</p>
+        {!heroImage && <p class="photo-credit">Foto ilustrativa · iam hogir / Pexels</p>}
       </div>
 
       <nav class="chapter-rail" aria-label="Atalhos de seção">
@@ -99,28 +119,67 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
       </div>
     </section>
 
+    {arrivals.length > 0 && <section class="section arrivals-section" aria-labelledby="arrivals-title">
+      <div class="container"><div class="section-heading section-heading--split"><div><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Próximas chegadas</p>
+        <h2 id="arrivals-title">O que vem<br /><em>por aí.</em></h2></div><a class="vehicle-catalog-link" href="/o-que-vem-por-ai/">Ver todas as novidades ↗</a></div>
+        <div class="vehicle-grid">{arrivals.filter(({ featured }) => featured).slice(0, 3).map(item => <article class="arrival-card">
+          {item.photos[0] && <img src={item.photos[0].src} alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/>}
+          <p class="arrival-status">Em breve</p><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
+          {item.expectedOn && <p>Previsão de chegada: {new Date(`${item.expectedOn}T12:00:00`).toLocaleDateString("pt-BR")}</p>}
+          {item.priceCents !== null && <p>Preço estimado: {formatBrlFromCents(priceInCents(item.priceCents))}</p>}
+          <a class="quiet-link" href={`/o-que-vem-por-ai/#${item.id}`}>Tenho interesse ↗</a>
+        </article>)}</div>
+      </div>
+    </section>}
+
     <section class="about-section" id="sobre" aria-labelledby="about-title">
       <img
-        src="/images/about-highway-sunset.webp"
+        src={institutionalImageUrl}
         width="1800"
         height="1012"
         decoding="async"
-        alt="Rodovia urbana ao entardecer. Foto ilustrativa, sem relação com a concessionária."
+        alt={institutionalImage?.alt ?? "Rodovia urbana ao entardecer. Foto ilustrativa, sem relação com a concessionária."}
         loading="lazy"
       />
       <div class="about-shade" aria-hidden="true"></div>
       <div class="container about-copy">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 03 / Sobre a concessionária</p>
         <h2 id="about-title">Uma jornada com<br /><em>mais intenção.</em></h2>
-        <p class="about-lead">{commercialSettings?.commercialName ?? "Concessionária"}</p>
+        <p class="about-lead">{name}</p>
         <p>
-          Consulte os veículos disponíveis e fale com a equipe pelos canais de contato configurados.
+          {branding?.institutionalDescription ?? "Conheça os veículos publicados no catálogo e acompanhe o perfil oficial da loja."}
         </p>
         <a class="quiet-link" href="#contato">Fale com a equipe <span aria-hidden="true">↗</span></a>
-        <small>Foto ilustrativa · German Korb / Pexels</small>
+        <a class="quiet-link" href={instagram} target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
+        {!institutionalImage && <small>Foto ilustrativa · German Korb / Pexels</small>}
       </div>
     </section>
+
+    {testimonials.length > 0 && <section class="section testimonials-section" aria-labelledby="testimonials-title">
+      <div class="container"><div class="section-heading"><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Relatos autorizados</p>
+        <h2 id="testimonials-title">Quem compra,<br /><em>recomenda.</em></h2></div>
+        <div class="testimonial-grid">{testimonials.map((item) => <article class="testimonial-card">
+          {item.playbackUrl && <video controls preload="none" poster={item.posterUrl || undefined} aria-label={item.title}>
+            <source src={item.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>}
+          {!item.playbackUrl && item.externalUrl && <a href={item.externalUrl} target="_blank" rel="noopener noreferrer" aria-label={`Assistir ${item.title} em ${item.sourceType}`}>
+            {item.posterUrl && <img src={item.posterUrl} alt={item.posterAlt || "Capa de vídeo"} loading="lazy" />}{item.posterUrl ? <span>Assistir vídeo ↗</span> : <span>Assistir “{item.title}” em {item.sourceType} ↗</span>}
+          </a>}
+          <h3>{item.title}</h3>{item.displayName && <p class="testimonial-name">{item.displayName}</p>}{item.description && <p>{item.description}</p>}
+          {item.transcript && <details><summary>Ler transcrição</summary><p>{item.transcript}</p></details>}
+        </article>)}</div>
+      </div>
+    </section>}
+    <CrossPromotion promotion={promotion} />
   </main>
 
-  <SiteFooter settings={commercialSettings} />
+  <SiteFooter settings={commercialSettings} logoUrl={logoImageUrl} />
 </BaseLayout>
+
+<style>
+  .testimonial-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; }
+  .testimonial-card { border-top: 1px solid var(--color-line); padding-top: 1rem; }
+  .testimonial-card video, .testimonial-card img { width: 100%; aspect-ratio: 9 / 16; max-height: 34rem; object-fit: cover; background: #111; }
+  .testimonial-card h3 { font-family: var(--font-display); margin-block: 1rem .25rem; }
+  .testimonial-name { color: var(--color-muted); }
+  .testimonial-card a span { display: block; margin-top: .5rem; text-decoration: underline; text-underline-offset: .15em; }
+</style>

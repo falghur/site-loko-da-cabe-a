@@ -1,0 +1,131 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { loadContent } from '../../lib/live';
+const direct = Astro.url.searchParams.get('reserva') === '1';
+const inquiry = Astro.url.searchParams.get('consulta') === '1';
+const title = inquiry ? 'Consultar disponibilidade' : direct ? 'Solicitar reserva' : 'Carrinho';
+const content = await loadContent();
+const school = content.state === 'ready' ? content.data.school : null;
+---
+<Base title={title} description="Solicite itens para retirada na escola." schoolName={school?.name} configured={!!school}>
+  <PageIntro label="Loja" title={title} description="A escola vai confirmar a disponibilidade e combinar a retirada com você.">
+    <p><a href="/loja/">Voltar para a loja</a>{(direct || inquiry) && <> · <a href="/loja/carrinho/">Abrir carrinho</a></>}</p>
+    {inquiry ? <p>A escola receberá seu interesse e poderá avisar quando a opção estiver disponível. A consulta não reserva estoque nem gera cobrança.</p> : <p>Revise os itens e quantidades. Não há pagamento online. A escola confirma a disponibilidade e combina a retirada. Enviar o pedido ainda não reserva o estoque.</p>}
+    <noscript>Ative o JavaScript para usar o carrinho.</noscript>
+    <ul id="cart-items"></ul>
+    <p id="cart-total"></p>
+    <button id="clear-cart" type="button" hidden>Esvaziar carrinho</button>
+    <form id="order-form" class="store-order-form" hidden>
+      <fieldset>
+        <legend>Contato para retirada</legend>
+        <p><label>Nome <input name="name" required maxlength="160" autocomplete="name"/></label></p>
+        <p><label>WhatsApp ou telefone <input name="phone" type="tel" required maxlength="32" autocomplete="tel"/></label></p>
+        <p><label>E-mail (opcional) <input name="email" type="email" maxlength="254" autocomplete="email"/></label></p>
+        <p><label>Mensagem (opcional) <textarea name="message" maxlength="1000"></textarea></label></p>
+        <div hidden><label>Deixe este campo vazio <input name="honeypot" tabindex="-1" autocomplete="off"/></label></div>
+        <p><label><input name="privacy" type="checkbox" required/> Concordo com o uso dos meus dados pela escola para atender este pedido.</label></p>
+        <button class="button" type="submit">{inquiry ? 'Enviar consulta' : 'Enviar pedido'}</button>
+      </fieldset>
+    </form>
+    <p id="order-status" role="status" aria-live="polite"></p>
+  </PageIntro>
+</Base>
+
+<script>
+  import { readCart, saveCart, type CartLine } from '../../lib/cart';
+
+  const list = document.querySelector<HTMLUListElement>('#cart-items')!;
+  const total = document.querySelector<HTMLElement>('#cart-total')!;
+  const clear = document.querySelector<HTMLButtonElement>('#clear-cart')!;
+  const form = document.querySelector<HTMLFormElement>('#order-form')!;
+  const status = document.querySelector<HTMLElement>('#order-status')!;
+  const fields = form.querySelector('fieldset')!;
+  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('consulta') === '1' ? 'inquiry' : params.get('reserva') === '1' ? 'reservation' : 'cart';
+  let cart = readCart(mode);
+  let sending = false;
+
+  function update(items: CartLine[]) {
+    try {
+      cart = saveCart(items, mode);
+      render();
+    } catch {
+      status.textContent = 'Não foi possível salvar a alteração no navegador.';
+    }
+  }
+
+  function render() {
+    list.replaceChildren();
+    clear.hidden = form.hidden = cart.items.length === 0;
+    const amount = cart.items.reduce((sum, item) => sum + item.cents * item.quantity, 0);
+    total.textContent = cart.items.length ? 'Total estimado: ' + currency.format(amount / 100) : 'Seu carrinho está vazio.';
+    for (const item of cart.items) {
+      const row = document.createElement('li');
+      const quantity = document.createElement('input');
+      quantity.type = 'number';
+      quantity.min = '1';
+      quantity.max = '10000';
+      quantity.value = String(item.quantity);
+      quantity.setAttribute('aria-label', 'Quantidade de ' + item.label);
+      quantity.addEventListener('change', () => {
+        if (sending || !quantity.checkValidity() || !Number.isInteger(quantity.valueAsNumber)) {
+          quantity.value = String(item.quantity);
+          return;
+        }
+        update(cart.items.map(line => line.id === item.id ? { ...line, quantity: quantity.valueAsNumber } : line));
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remover';
+      remove.setAttribute('aria-label', 'Remover ' + item.label);
+      remove.addEventListener('click', () => {
+        if (!sending) update(cart.items.filter(line => line.id !== item.id));
+      });
+      row.append(item.label + ' · ' + currency.format(item.cents / 100) + ' ', quantity, ' ', remove);
+      list.append(row);
+    }
+  }
+
+  clear.addEventListener('click', () => { if (!sending) update([]); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (sending || !cart.items.length) return;
+    const data = new FormData(form);
+    const field = (name: string) => String(data.get(name) ?? '').trim();
+    sending = fields.disabled = true;
+    status.textContent = 'Enviando pedido…';
+    try {
+      const response = await fetch('/api/public/store-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submissionKey: cart.key,
+          availabilityInquiry: mode === 'inquiry' || undefined,
+          name: field('name'),
+          phone: field('phone'),
+          email: field('email') || undefined,
+          message: field('message') || undefined,
+          honeypot: field('honeypot'),
+          privacyAccepted: data.has('privacy'),
+          items: cart.items.map(({ id, quantity }) => ({ id, quantity })),
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.reference !== 'string') {
+        status.textContent = typeof result.erro === 'string' ? result.erro : 'Não foi possível enviar o pedido.';
+        return;
+      }
+      update([]);
+      form.reset();
+      status.textContent = (mode === 'inquiry' ? 'Consulta recebida. Referência: ' : 'Pedido recebido. Referência: ') + result.reference;
+    } catch {
+      status.textContent = 'Não foi possível confirmar o envio. Tente novamente.';
+    } finally {
+      sending = fields.disabled = false;
+    }
+  });
+  render();
+</script>

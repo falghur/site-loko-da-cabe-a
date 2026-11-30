@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import { chargeCorrectionInput, planInput, planLifecycleInput } from './finance/contracts.js';
+import { batchPromotionInput } from './progression/contracts.js';
+import { submissionInput, templateInput } from './assessments/contracts.js';
+
+const root = '/admin/martial-arts/{organizationId}';
+const uuid = { type: 'string', format: 'uuid' };
+const path = (name: string) => ({ name, in: 'path', required: true, schema: uuid });
+const query = (name: string, schema: object = { type: 'string' }) => ({ name, in: 'query', schema });
+const csrf = { name: 'x-csrf-token', in: 'header', required: true, schema: { type: 'string' } };
+const json = (schema: object) => ({ 'application/json': { schema } });
+const response = { description: 'Operação concluída' };
+
+function operation(summary: string, permissions: string[], options: {
+  ids?: string[]; query?: object[]; mutation?: boolean; body?: object; created?: boolean;
+} = {}) {
+  return {
+    summary, 'x-permissions': permissions.map(permission => 'martial_arts.' + permission),
+    security: [{ authBridge: [], sharedAdminSession: [] }],
+    parameters: [path('organizationId'), ...(options.ids ?? []).map(path), ...(options.query ?? []), ...(options.mutation ? [csrf] : [])],
+    ...(options.body ? { requestBody: { required: true, content: json(options.body) } } : {}),
+    responses: {
+      [options.created ? 201 : 200]: response,
+      400: { description: 'Dados inválidos' }, 401: { description: 'Sessão inválida' },
+      403: { description: 'Permissão ou organização rejeitada' }, 404: { description: 'Registro indisponível' },
+      409: { description: 'Conflito de revisão ou estado' },
+    },
+  };
+}
+const input = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' });
+const publicBody = {
+  organizationId: uuid, token: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+};
+function publicRequest(summary: string, schema: object, status: number) {
+  return {
+    summary, security: [{ authBridge: [] }],
+    requestBody: { required: true, content: json(schema) },
+    responses: { [status]: response, 400: { description: 'Dados inválidos' },
+      403: { description: 'Origem rejeitada' }, 404: { description: 'Link indisponível' } },
+  };
+}
+const assessmentRoute = root + '/inquiries/{inquiry}/assessments';
+const assessmentIds = ['inquiry', 'id'];
+
+export const schoolManagementOpenApi = {
+  [root + '/charges']: {
+    get: operation('Listar cobranças', ['charges.read'], { query: [
+      query('page', { type: 'integer', minimum: 1, maximum: 10000 }), query('studentId', uuid), query('search'),
+      query('status', { type: 'string', enum: ['all', 'open', 'paid', 'cancelled'] }),
+      query('kind', { type: 'string', enum: ['recurring', 'enrollment', 'exam', 'other', 'store'] }),
+      query('period', { type: 'string', format: 'date' }), query('dueDate', { type: 'string', format: 'date' }),
+      query('overdue', { type: 'string', enum: ['yes', 'no'] }),
+    ] }),
+  },
+  [root + '/charges/{id}']: {
+    put: operation('Corrigir cobrança elegível', ['charges.manage'], { ids: ['id'], mutation: true, body: input(chargeCorrectionInput) }),
+  },
+  [root + '/plans/{id}']: {
+    put: operation('Editar ou alterar situação de plano', ['plans.manage'], {
+      ids: ['id'], mutation: true, body: input(z.union([planInput, planLifecycleInput])),
+    }),
+  },
+  [root + '/progressions']: {
+    get: operation('Consultar alunos matriculados e graduações', ['graduation.read'], { query: [
+      query('page', { type: 'integer', minimum: 1, maximum: 10000 }), query('search'), query('discipline', uuid),
+      query('className'), query('level', uuid), query('graduation'), query('studentStatus'),
+    ] }),
+  },
+  [root + '/exams/{id}/promotions']: {
+    post: operation('Registrar graduações aprovadas em lote', ['graduation.manage', 'exams.read'],
+      { ids: ['id'], mutation: true, created: true, body: input(batchPromotionInput) }),
+  },
+  [root + '/assessment-template']: {
+    get: operation('Consultar modelo de avaliação', ['assessments.configure', 'assessments.manage']),
+    put: operation('Salvar nova versão da avaliação', ['assessments.configure'], { mutation: true, body: input(templateInput) }),
+  },
+  [root + '/assessment-collection']: {
+    put: operation('Configurar coleta de avaliação', ['assessments.configure'], { mutation: true, body: {
+      type: 'object', required: ['revision', 'enabled', 'policyApproved'],
+      properties: { revision: { type: 'integer' }, enabled: { type: 'boolean' }, policyApproved: { type: 'boolean' } },
+    } }),
+  },
+  [assessmentRoute]: {
+    get: operation('Listar estados das avaliações da aula', ['assessments.manage', 'assessments.review'], { ids: ['inquiry'] }),
+    post: operation('Gerar link individual', ['assessments.manage'], { ids: ['inquiry'], mutation: true, created: true }),
+  },
+  [assessmentRoute + '/manual']: {
+    post: operation('Registrar avaliação presencial', ['assessments.manage'],
+      { ids: ['inquiry'], mutation: true, created: true, body: input(submissionInput) }),
+  },
+  [assessmentRoute + '/{id}']: {
+    get: operation('Consultar respostas para revisão', ['assessments.review'], { ids: assessmentIds }),
+    put: operation('Registrar revisão e precauções', ['assessments.review'], { ids: assessmentIds, mutation: true, body: {
+      type: 'object', required: ['precautions', 'needsInstructorReview'],
+      properties: { precautions: { type: 'string', maxLength: 4000 }, needsInstructorReview: { type: 'boolean' } },
+    } }),
+  },
+  [assessmentRoute + '/{id}/revoke']: {
+    put: operation('Revogar link da avaliação', ['assessments.manage'], { ids: assessmentIds, mutation: true }),
+  },
+  [root + '/students/{id}/assessment-precautions']: {
+    get: operation('Ler precauções de aluno atribuído', ['assessments.assigned.read'], { ids: ['id'] }),
+  },
+  [root + '/inquiries/{id}/assessment-precautions']: {
+    get: operation('Ler precauções de aula atribuída', ['assessments.assigned.read'], { ids: ['id'] }),
+  },
+  [root + '/assessments/erase-expired']: {
+    post: operation('Eliminar respostas e precauções expiradas', ['assessments.erase'], { mutation: true, created: true }),
+  },
+  '/public/martial-arts/assessment/form': {
+    post: publicRequest('Abrir formulário vinculado ao token', {
+      type: 'object', required: ['organizationId', 'token'], properties: publicBody,
+    }, 200),
+  },
+  '/public/martial-arts/assessment/submit': {
+    post: publicRequest('Enviar avaliação individual', input(z.strictObject({
+      organizationId: z.uuid(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), ...submissionInput.shape,
+    })), 201),
+  },
+};

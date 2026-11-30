@@ -5,6 +5,7 @@ import { publicOrganization } from "../../../../features/catalog/live";
 export const prerender = false;
 const submission = z.strictObject({
   submissionKey: z.uuid(), vehicleSlug: z.string().max(120).nullable(), name: z.string().max(120),
+  upcomingArrivalId: z.uuid().nullable().optional(),
   phone: z.string().max(32), email: z.string().max(254).nullable(), message: z.string().max(2000).nullable(),
   privacyAccepted: z.boolean(), honeypot: z.string().max(200).optional().default(""),
 });

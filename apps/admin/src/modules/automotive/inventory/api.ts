@@ -32,12 +32,15 @@ const event = z.object({
   id: str, actorId: str, actorName: nullable, event: str, createdAt: str, reason: nullable, previous: snapshot.nullable(), current: snapshot,
 });
 const settings = z.object({
-  organizationId: str.optional(), commercialName: str, whatsappNumber: str, telephone: nullable, email: nullable, address: nullable,
+  organizationId: str.optional(), commercialName: str, whatsappNumber: nullable,
+  branding: z.object({ headline: nullable.optional(), supportingText: nullable.optional(), institutionalDescription: nullable.optional() }).default({}), telephone: nullable, email: nullable, address: nullable,
   businessHours: str, instagramProfile: nullable, whatsappTemplate: nullable, interestEnabled: z.boolean(), revision: integer,
   updatedAt: str.optional(), updatedBy: str.optional(),
 });
+const brandingMedia = z.object({ id: str, slot: z.enum(["logo", "hero", "institutional"]), alt: str, width: integer, height: integer, revision: integer });
 const leadStatus = z.enum(["new", "in_progress", "completed", "archived"]);
 const lead = z.object({
+  source: z.enum(["vehicle", "upcoming_arrival", "general"]).optional(), upcomingArrivalId: nullable.optional(), arrivalTitle: nullable.optional(),
   id: str, vehicleId: nullable, vehicleSnapshot: z.object({ slug: str, brand: nullable, model: nullable, version: nullable,
     manufactureYear: numberOrNull, modelYear: numberOrNull, status: status.optional() }).nullable(),
   name: str, phone: str, email: nullable, message: nullable, status: leadStatus, internalObservations: nullable,
@@ -127,6 +130,24 @@ export function inventoryApi(org: string, csrf: string) {
     seed: () => write("/catalog/starter", z.object({ modelsCreated: integer }), "POST", {}),
     settings: (signal: AbortSignal) => read("/settings", settings.nullable(), {}, signal),
     saveSettings: (body: object) => write("/settings", settings, "PUT", body),
+    brandingMedia: (signal: AbortSignal) => read("/settings/branding", z.array(brandingMedia), {}, signal),
+    brandingMediaUrl: (slot: string, variant: string) => root + `/settings/branding/${slot}/${variant}`,
+    uploadBrandingMedia: async (slot: string, revision: number, id: string | undefined, alt: string, file: File) => {
+      const query = new URLSearchParams({ revision: String(revision), alt, authorized: "true" });
+      if (id) query.set("id", id);
+      const form = new FormData(); form.append("photo", file);
+      const response = await adminRequest(`${root}/settings/branding/${slot}?${query}`, {
+        method: "POST", headers: { "X-CSRF-Token": csrf }, body: form,
+      });
+      return z.array(brandingMedia).parse(await response.json());
+    },
+    removeBrandingMedia: async (slot: string, id: string, revision: number) => {
+      const query = new URLSearchParams({ id, revision: String(revision) });
+      const response = await adminRequest(`${root}/settings/branding/${slot}?${query}`, {
+        method: "DELETE", headers: { "X-CSRF-Token": csrf },
+      });
+      return z.array(brandingMedia).parse(await response.json());
+    },
     leads: (params: Parameters, signal: AbortSignal) => read("/leads", leadPage, params, signal),
     leadVehicles: (signal: AbortSignal) => read("/leads/vehicles", leadVehicles, {}, signal),
     lead: (id: string, signal: AbortSignal) => read(`/leads/${id}`, leadDetail, {}, signal),

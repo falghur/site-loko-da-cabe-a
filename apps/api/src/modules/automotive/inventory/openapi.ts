@@ -97,7 +97,12 @@ function operation(summary: string, response: object, parameters: object[], opti
   return {
     summary, tags: ["Estoque Automotive"],
     parameters: [...(options.admin ? [path("organizationId")] : []), ...parameters, ...(options.mutation ? [csrf] : [])],
-    ...(options.admin ? { security, "x-permission": "automotive." + options.permission } : {}),
+    ...(options.admin ? {
+      security,
+      ...(options.permission?.includes(" ou ")
+        ? { "x-permissions": options.permission.split(" ou ").map((permission) => "automotive." + permission) }
+        : { "x-permission": "automotive." + options.permission }),
+    } : {}),
     ...(options.body ? { requestBody: { required: true, content: json(options.body) } } : {}),
     responses: { [options.created ? "201" : "200"]: { description: summary, content: json(response) }, ...errors },
   };
@@ -191,7 +196,7 @@ export const inventoryOpenApi = {
   [admin + "/vehicles/{id}/history"]: {
     get: operation("Consultar histórico do veículo", page({
       type: "object", additionalProperties: false, properties: {
-        id, actorId: id, actorName: nullableText, event: { type: "string" }, createdAt: { type: "string", format: "date-time" },
+        id, actorName: nullableText, event: { type: "string" }, createdAt: { type: "string", format: "date-time" },
         reason: nullableText, previous: { anyOf: [historyState, { type: "null" }] }, current: historyState,
       },
     }), [vehicleId, ...query(z.strictObject(pagination))], read("vehicles.read")),

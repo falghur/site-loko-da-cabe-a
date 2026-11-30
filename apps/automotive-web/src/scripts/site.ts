@@ -57,6 +57,7 @@ document.querySelectorAll<HTMLFormElement>("[data-interest-form]").forEach((form
       const payload = {
         submissionKey: String(data.get("submissionKey") ?? ""),
         vehicleSlug: String(data.get("vehicleSlug") ?? "") || null,
+        upcomingArrivalId: String(data.get("upcomingArrivalId") ?? "") || null,
         name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""),
         email: String(data.get("email") ?? "") || null, message: String(data.get("message") ?? "") || null,
         privacyAccepted: data.get("privacyAccepted") === "on", honeypot: String(data.get("honeypot") ?? ""),
@@ -78,5 +79,30 @@ document.querySelectorAll<HTMLFormElement>("[data-interest-form]").forEach((form
     } finally {
       submit.disabled = false;
     }
+  });
+});
+
+document.querySelectorAll<HTMLFormElement>("[data-visit-form]").forEach((form) => {
+  const feedback = form.querySelector<HTMLElement>("[data-visit-feedback]");
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!form.reportValidity() || !feedback || !submit) return;
+    const data = new FormData(form), localTime = String(data.get("desiredAt") ?? ""), instant = new Date(localTime);
+    if (!localTime || Number.isNaN(instant.getTime())) { feedback.textContent = "Informe uma data e um horário válidos."; feedback.dataset.kind = "error"; return; }
+    feedback.textContent = "Enviando sua solicitação…"; feedback.dataset.kind = ""; submit.disabled = true;
+    try {
+      const payload = { submissionKey: String(data.get("submissionKey") ?? ""), name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""),
+        email: String(data.get("email") ?? "") || null, purpose: String(data.get("purpose") ?? "other"), vehicleId: null,
+        vehicleSlug: String(data.get("vehicleSlug") ?? "") || null, upcomingArrivalId: String(data.get("upcomingArrivalId") ?? "") || null,
+        desiredAt: instant.toISOString(), observations: String(data.get("observations") ?? "") || null,
+        privacyAccepted: data.get("privacyAccepted") === "on", honeypot: String(data.get("honeypot") ?? "") };
+      const response = await fetch(form.action, { method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const result = await response.json() as { erro?: string };
+      if (!response.ok) throw Error(result.erro || "Não foi possível solicitar a visita.");
+      form.reset(); const key = form.querySelector<HTMLInputElement>('input[name="submissionKey"]'); if (key && crypto.randomUUID) key.value = crypto.randomUUID();
+      feedback.textContent = "Solicitação recebida. A equipe entrará em contato para confirmar a disponibilidade."; feedback.dataset.kind = "success";
+    } catch (error) { feedback.textContent = error instanceof Error ? error.message : "Não foi possível enviar agora."; feedback.dataset.kind = "error"; }
+    finally { submit.disabled = false; }
   });
 });

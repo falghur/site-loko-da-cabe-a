@@ -1,4 +1,4 @@
-# Design system — Prime Motors
+# Design system — Guara Motors
 
 ## Regra oficial
 
@@ -6,7 +6,9 @@
 
 Toda nova interface deve consultar e seguir este sistema. Huashu Design pode apoiar a execução, mas deve trabalhar dentro destes tokens e padrões. Evite resultados genéricos; preserve personalidade editorial, consistência, confiança comercial, clareza e usabilidade. O futuro painel administrativo deve manter a mesma identidade e adaptar a densidade à sua função.
 
-O nome Prime Motors, os veículos, preços, estados, contatos e textos comerciais atuais são demonstrativos. Fotos atmosféricas não representam os veículos do catálogo. Não invente fatos comerciais nem sugira relação com marcas ou estoque reais.
+Prime Motors foi o nome demonstrativo das propostas. A identidade pública usa Guara Motors, com a Direção 2 aprovada. Fotos atmosféricas não representam os veículos do catálogo. Não invente fatos comerciais nem sugira relação com marcas ou estoque reais.
+
+O perfil oficial observado é [@guaramotors](https://www.instagram.com/guaramotors/). Sem arquivo oficial de logo autorizado, cabeçalho e rodapé apresentam o nome tipograficamente; o favicon genérico preexistente não deve ser confundido com a marca. A interface administrativa permite configurar nome e textos e publicar logo, imagem principal e imagem institucional, com confirmação explícita de autorização. Usar os tokens aprovados; não alterar cores da Direção 2 com base apenas no feed social.
 
 ## Princípios da Direção 2
 
@@ -50,6 +52,10 @@ Gradientes de seção e ilustrações também ficam centralizados em `--gradient
 Títulos de campanha podem usar as escalas fluidas `clamp()` existentes para manter o ritmo editorial. Não substituir os títulos serifados por uma escala genérica uniforme.
 
 ## Padrões de componentes
+
+### GOAL 14B — mídia e promoção institucional
+
+Vídeos respeitam a moldura e a hierarquia editorial já usadas no produto, com proporção de origem (vertical ou horizontal), poster otimizado, controles nativos e sem autoplay. Depoimentos só entram na homepage com publicação e autorização confirmadas; blocos institucionais usam menor destaque que o catálogo e ficam ocultos/desativados sem conteúdo válido. Formulários e estados de processamento seguem componentes administrativos existentes; não introduzir nova paleta ou identidade.
 
 ### Botões e links de ação
 

@@ -18,7 +18,8 @@
     "auth:import": "node scripts/import-legacy-auth.mjs",
     "auth:provision": "node scripts/provision-identity.mjs",
     "auth:test": "node scripts/test-auth.mjs",
-    "inventory:test": "node scripts/test-inventory.mjs"
+    "inventory:test": "node scripts/test-inventory.mjs",
+    "automotive:branding:browser:test": "node scripts/test-automotive-branding-browser.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

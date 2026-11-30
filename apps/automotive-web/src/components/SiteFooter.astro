@@ -1,13 +1,14 @@
 ---
+import { siteIdentity } from "../features/catalog/identity";
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
 import { genericWhatsAppUrl } from "../features/catalog/contacts";
-interface Props { settings?: PublicCommercialSettings | null }
-const { settings = null } = Astro.props;
-const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
-const homeHref = isCatalogPage ? "/#inicio" : "#inicio";
-const aboutHref = isCatalogPage ? "/#sobre" : "#sobre";
-const vehiclesHref = Astro.url.pathname.startsWith("/veiculos/") && Astro.url.pathname !== "/veiculos/"
-  ? "/veiculos/#veiculos" : "#veiculos";
+interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string }
+const { settings = null, logoUrl } = Astro.props;
+const isHome = Astro.url.pathname === "/";
+const instagram = settings?.instagramProfile ?? siteIdentity.instagram;
+const homeHref = isHome ? "#inicio" : "/#inicio";
+const aboutHref = isHome ? "#sobre" : "/#sobre";
+const vehiclesHref = isHome ? "#veiculos" : "/veiculos/";
 const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
 ---
 
@@ -15,10 +16,10 @@ const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
   <div class="container">
     <div class="footer-top">
       <div class="footer-brand-column">
-        <a class="brand brand--footer" href={homeHref} aria-label={`${settings?.commercialName ?? "Automotive"}, início`}>
-          <span class="brand-mark" aria-hidden="true">{settings?.commercialName.slice(0, 1) ?? "A"}</span>
+        <a class="brand brand--footer" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
+          {logoUrl && <img class="brand-logo" src={logoUrl} alt="" width="120" height="48" />}
           <span class="brand-copy">
-            <span class="brand-name">{settings?.commercialName ?? "Automotive"}</span>
+            <span class="brand-name">{settings?.commercialName ?? siteIdentity.name}</span>
             <span class="brand-note">Veículos</span>
           </span>
         </a>
@@ -39,16 +40,16 @@ const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
         <h2>Contato</h2>
         {settings?.email && <p><span>E-mail</span><a href={`mailto:${settings.email}`}>{settings.email}</a></p>}
         {settings?.telephone && <p><span>Telefone</span><a href={`tel:${settings.telephone}`}>{settings.telephone}</a></p>}
-        {settings && <p><span>WhatsApp</span><a href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Fale com a equipe</a></p>}
+        {settings?.whatsappNumber && <p><span>WhatsApp</span><a href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Fale com a equipe</a></p>}
         {settings?.address && <p><span>Endereço</span><strong>{settings.address}</strong></p>}
-        {settings?.instagramProfile && <p><span>Instagram</span><a href={settings.instagramProfile} target="_blank" rel="noopener noreferrer">Perfil oficial</a></p>}
-        {!settings && <p>Os canais de contato ainda não foram configurados.</p>}
+        <p><span>Instagram</span><a href={instagram} target="_blank" rel="noopener noreferrer">Perfil oficial</a></p>
+        {!settings && <p>Os dados de atendimento direto ainda não foram configurados.</p>}
       </div>
     </div>
 
     <div class="footer-bottom">
       <p>
-        © <span id="current-year">2026</span> {settings?.commercialName ?? "Automotive"}. Todos os direitos reservados.
+        © <span id="current-year">2026</span> {settings?.commercialName ?? siteIdentity.name}. Todos os direitos reservados.
       </p>
       <a href={homeHref}>Voltar ao topo <span aria-hidden="true">↑</span></a>
     </div>

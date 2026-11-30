@@ -17,5 +17,5 @@ export function useInventory() {
     queryKey: [...key, "categories"], queryFn: ({ signal }) => api.categories(signal),
     enabled: allowed("catalog.read"), staleTime: 60_000,
   });
-  return { api, key, allowed, categories, setDirty: context.setDirty, invalidate: () => cache.invalidateQueries({ queryKey: key }) };
+  return { api, key, user, organization, allowed, categories, setDirty: context.setDirty, invalidate: () => cache.invalidateQueries({ queryKey: key }) };
 }

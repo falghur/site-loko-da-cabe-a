@@ -50,6 +50,7 @@ export function SchoolSearch({ value, onChange, label = "Buscar aluno" }: {
 export function SchoolBack({ children, to, onClick }: { children: ReactNode; to: string; onClick?: never } |
   { children: ReactNode; to?: never; onClick: () => void }) {
   const content = <><ArrowLeft size={18} aria-hidden="true" />{children}</>;
-  return to !== undefined ? <Link className="button school-back" to={to}>{content}</Link>
-    : <Button className="school-back" onClick={onClick}>{content}</Button>;
+  const style = { backgroundColor: "var(--surface)", color: "var(--foreground)" };
+  return to !== undefined ? <Link className="button school-back" style={style} to={to}>{content}</Link>
+    : <Button className="school-back" style={style} onClick={onClick}>{content}</Button>;
 }

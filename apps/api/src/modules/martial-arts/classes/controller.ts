@@ -19,8 +19,8 @@ export class ClassesController {
  async students(@Req() req: AuthRequest, @Param('organizationId') raw: string, @Param('id') id: string, @Query() query: unknown) {
   const org = parse(uuid, raw);
   for (const permission of ['classes.read','students.read','enrollments.read']) await this.access.authorize(req, org, 'martial_arts.' + permission);
-  const { page, search, mode } = parse(listing.omit({ status: true }).extend({ mode: z.enum(['members','search']).default('members') }), query);
-  return this.enrollments.classStudents(org, parse(uuid,id), page, search ?? '', mode === 'members');
+  const { page, search, mode } = parse(listing.omit({ status: true }).extend({ mode: z.enum(['members','eligible','search']).default('members') }), query);
+  return this.enrollments.classStudents(org, parse(uuid,id), page, search ?? '', mode);
  }
 
  @Put(':id/students/:studentId') @Header('Cache-Control','no-store, private')

@@ -1,0 +1,111 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PhotoGallery from '../../components/PhotoGallery.astro';
+import { loadContent } from '../../lib/live';
+import { brl, loadProduct } from '../../lib/store';
+
+const slug = Astro.params.slug ?? '';
+const [content, result] = await Promise.allSettled([
+  loadContent(),
+  /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 180 ? loadProduct(slug) : Promise.resolve(null),
+]);
+const school = content.status === 'fulfilled' && content.value.state === 'ready' ? content.value.data.school : null;
+const item = result.status === 'fulfilled' ? result.value : null;
+const available = item?.variations.filter(variation => variation.status !== 'out') ?? [];
+const unavailable = item?.variations.filter(variation => variation.status === 'out') ?? [];
+if (!item) Astro.response.status = result.status === 'rejected' ? 503 : 404;
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<Base title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? 'Catálogo da escola.'} schoolName={school?.name} configured={!!school}>
+  <PageIntro label={item?.category ?? 'Loja'} title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? ''}>
+    <p><a href="/loja/">Voltar para a loja</a> · <a href="/loja/carrinho/">Abrir carrinho</a></p>
+    {item && <>
+      {item.photos.length ? <PhotoGallery mediaRoot="/loja/fotos" label={`Fotos de ${item.name}`} photos={item.photos.map(photo=>({id:photo.id,alt:photo.alt,width:photo.width,height:photo.height,caption:photo.sellableId?Object.values(item.variations.find(v=>v.id===photo.sellableId)?.attributes??{}).join(' · '):undefined}))}/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}
+      {!!item.disciplines.length && <p>Modalidades: {item.disciplines.map((discipline, index) => <>
+        {index > 0 && ', '}<a href={`/loja/?modalidade=${discipline.id}`}>{discipline.name}</a>
+      </>)}</p>}
+      <p>{item.description}</p>
+      {item.variations.length ? <ul>
+        {item.variations.map(variation => <li>
+          {Object.entries(variation.attributes).map(([name, value]) => `${name}: ${value}`).join(' · ') || item.name}
+          {' · '}{brl(variation.priceCents)}{' · '}
+          {variation.status === 'out' ? 'Indisponível' : variation.status === 'low' ? 'Poucas unidades' : 'Disponível'}
+        </li>)}
+      </ul> : <p>{brl(item.priceCents)} · Indisponível</p>}
+      {item.publicOrderable && available.length > 0 && <form id="add-to-cart" class="store-product-form">
+        <label for="variation">Escolha uma opção</label>
+        <select id="variation" required>
+          {available.length > 1 && <option value="">Selecione uma opção</option>}
+          {available.map(v => {
+            const attributes = Object.values(v.attributes).join(' · ');
+            const label = attributes ? `${item.name} — ${attributes}` : item.name;
+            return <option value={v.id} data-label={label} data-cents={v.priceCents}>{label} · {brl(v.priceCents)}</option>;
+          })}
+        </select>
+        <label for="quantity">Quantidade</label>
+        <input id="quantity" type="number" min="1" max="10000" step="1" value="1" required/>
+        <p>A escola confirma a disponibilidade e combina a retirada após receber a solicitação.</p>
+        <button class="button" type="submit" value="reservation">Solicitar reserva</button>
+        <button class="button" type="submit" value="cart">Adicionar ao carrinho</button>
+        <p id="cart-feedback" role="status"></p>
+      </form>}
+      {available.length === 0 && <p><strong>Indisponível no momento</strong></p>}
+      {item.publicOrderable && unavailable.length > 0 && <form class="store-product-form" data-inquiry>
+        <label for="unavailable-variation">Opção indisponível</label>
+        <select id="unavailable-variation" required>
+          {unavailable.length > 1 && <option value="">Selecione uma opção</option>}
+          {unavailable.map(variation => {
+            const attributes = Object.values(variation.attributes).join(' · ');
+            const label = attributes ? item.name + ' · ' + attributes : item.name;
+            return <option value={variation.id} data-label={label} data-cents={variation.priceCents}>{label}</option>;
+          })}
+        </select>
+        <button class="button">Consultar disponibilidade</button>
+        <p role="status"></p>
+      </form>}
+      {!item.publicOrderable && <p>Atendimento presencial na escola.</p>}
+    </>}
+  </PageIntro>
+</Base>
+
+<script>
+  import { readCart, saveCart } from '../../lib/cart';
+
+  const form = document.querySelector<HTMLFormElement>('#add-to-cart');
+  form?.addEventListener('submit', event => {
+    event.preventDefault();
+    const option = form.querySelector('select')?.selectedOptions[0];
+    const feedback = form.querySelector('#cart-feedback');
+    const quantity = form.querySelector<HTMLInputElement>('#quantity')?.valueAsNumber ?? 0;
+    if (!option?.value || !feedback || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return;
+    const mode = event.submitter instanceof HTMLButtonElement && event.submitter.value === 'reservation' ? 'reservation' : 'cart';
+    const items = mode === 'cart' ? readCart().items : [];
+    const existing = items.find(item => item.id === option.value);
+    if ((existing?.quantity ?? 0) + quantity > 10000 || (!existing && items.length >= 50)) {
+      feedback.textContent = 'Limite do carrinho atingido.';
+      return;
+    }
+    const updated = { id: option.value, label: option.dataset.label ?? option.text, cents: Number(option.dataset.cents), quantity: (existing?.quantity ?? 0) + quantity };
+    try {
+      saveCart(existing ? items.map(item => item.id === updated.id ? updated : item) : [...items, updated], mode);
+      window.location.assign(mode === 'reservation' ? '/loja/carrinho/?reserva=1' : '/loja/carrinho/');
+    } catch {
+      feedback.textContent = 'Não foi possível salvar o carrinho neste navegador.';
+    }
+  });
+  const inquiry = document.querySelector<HTMLFormElement>('[data-inquiry]');
+  inquiry?.addEventListener('submit', event => {
+    event.preventDefault();
+    const option = inquiry.querySelector('select')?.selectedOptions[0];
+    if (!option?.value) return;
+    try {
+      saveCart([{ id: option.value, label: option.dataset.label ?? option.text,
+        cents: Number(option.dataset.cents), quantity: 1 }], 'inquiry');
+      window.location.assign('/loja/carrinho/?consulta=1');
+    } catch {
+      const feedback = inquiry.querySelector('[role="status"]');
+      if (feedback) feedback.textContent = 'Não foi possível salvar a consulta neste navegador.';
+    }
+  });
+</script>

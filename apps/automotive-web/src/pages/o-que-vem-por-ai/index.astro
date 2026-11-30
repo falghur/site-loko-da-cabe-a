@@ -1,0 +1,49 @@
+---
+import { siteIdentity } from "../../features/catalog/identity";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import InterestForm from "../../components/InterestForm.astro";
+import { liveArrivals } from "../../features/catalog/live";
+import { liveContactSettings, brandingImageUrl } from "../../features/catalog/contacts";
+import { formatBrlFromCents } from "../../features/catalog/presentation";
+import { priceInCents } from "../../features/catalog/vehicle";
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "no-store");
+const [arrivals, contact] = await Promise.all([liveArrivals(), liveContactSettings()]);
+const settings = contact.state === "ready" ? contact.data : null;
+const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(item => item.slot === "logo"), "medium") : undefined;
+---
+<BaseLayout title="O que vem por aí" siteName={settings?.commercialName ?? siteIdentity.name} description="Acompanhe as próximas chegadas anunciadas pela loja." publicPath="/o-que-vem-por-ai/" noIndex={false} imagePath="/images/hero-city-atmosphere.webp" faviconPath={logo}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logo}/></div>
+  <main id="conteudo" class="container arrivals-page"><p class="eyebrow">Novidades anunciadas</p><h1>O que vem<br/><em>por aí.</em></h1>
+    {arrivals.length === 0 ? <section class="catalog-empty-state"><h2>Nenhuma chegada anunciada</h2><p>Quando houver novidades confirmadas, elas aparecerão nesta página.</p><a href="/veiculos/">Ver estoque publicado</a></section>
+      : <div class="arrival-list">{arrivals.map(item => <article class="arrival-item" id={item.id}>
+        <div class="arrival-content"><span class="arrival-status">Em breve</span><h2>{item.title}</h2>
+          {(item.brand || item.model) && <p>{[item.brand,item.model,item.modelYear].filter(Boolean).join(" · ")}</p>}
+          {item.mileage !== null && <p>{new Intl.NumberFormat("pt-BR").format(item.mileage)} km</p>}
+          {item.description && <p>{item.description}</p>}
+          {item.expectedOn && <p>Previsão de chegada: {new Date(`${item.expectedOn}T12:00:00`).toLocaleDateString("pt-BR")}</p>}
+          {item.priceCents !== null && <p>Preço estimado: {formatBrlFromCents(priceInCents(item.priceCents))}</p>}
+          <p>A previsão e as informações podem mudar. Este anúncio não representa reserva ou garantia de disponibilidade.</p>
+          <InterestForm settings={settings ?? undefined} upcomingArrival={{ id: item.id, title: item.title }} />
+          <a href={`/agendar-visita/?chegada=${encodeURIComponent(item.id)}`}>Agendar conversa sobre esta chegada ↗</a>
+        </div>
+        {item.photos.length > 0 && <div class="arrival-photos" aria-label={`Fotos de ${item.title}`}>{item.photos.map(photo=><a href={photo.src.replace("/medium","/main")} target="_blank" rel="noopener noreferrer">
+          <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy"/></a>)}</div>}
+        {item.videos.length > 0 && <div class="arrival-media">{item.videos.map(video => <figure>
+          {video.playbackUrl && <video controls preload="none" poster={video.posterUrl || undefined} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" /></video>}
+          {!video.playbackUrl && video.externalUrl && <a href={video.externalUrl} target="_blank" rel="noopener noreferrer">
+            {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || "Capa do vídeo"} loading="lazy"/>}<span>Assistir vídeo ↗</span></a>}
+          <figcaption>{video.title}</figcaption></figure>)}</div>}
+      </article>)}</div>}
+  </main><SiteFooter settings={settings} logoUrl={logo}/>
+</BaseLayout>
+<style>
+  .detail-navigation{background:var(--color-night)}.arrivals-page{padding-block:clamp(3rem,8vw,7rem)}.arrivals-page>h1{font-size:clamp(2.7rem,6vw,5rem)}
+  .arrival-list{display:grid;gap:3rem}.arrival-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:2rem;padding-block:2rem;border-top:1px solid var(--color-line)}
+  .arrival-status{display:inline-block;padding:.25rem .6rem;border:1px solid currentColor;text-transform:uppercase;letter-spacing:.1em;font-size:.72rem}
+  .arrival-content h2{font-family:var(--font-display);font-size:2rem}.arrival-media{display:grid;gap:1rem;align-content:start}.arrival-media figure{margin:0}.arrival-media video,.arrival-media img{display:block;width:100%;aspect-ratio:16/9;max-height:25rem;object-fit:cover;background:#111}.arrival-media figcaption{margin-top:.4rem}
+  .arrival-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.75rem}.arrival-photos img{display:block;width:100%;height:100%;max-height:20rem;object-fit:cover}
+  @media(max-width:700px){.arrival-item{grid-template-columns:1fr}}
+</style>

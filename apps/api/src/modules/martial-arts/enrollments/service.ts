@@ -10,7 +10,7 @@ export class Enrollments {
  private get db(){return this.database.connections.martialArts.db;}
  async list(org:string,page:number){const {rows}=await this.db.execute(sql`SELECT e.id,e.student_id AS "studentId",s.full_name AS "studentName",e.discipline_id AS "disciplineId",d.name AS discipline,e.start_date AS "startDate",e.end_date AS "endDate",e.status,e.revision FROM platform.enrollments e JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id WHERE e.organization_id=${org} ORDER BY e.created_at DESC,e.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
  async detail(org:string,id:string){const {rows:[row]}=await this.db.execute(sql`SELECT id,student_id AS "studentId",discipline_id AS "disciplineId",start_date AS "startDate",end_date AS "endDate",status,observations,revision FROM platform.enrollments WHERE organization_id=${org} AND id=${id}`);if(!row)throw new ConflictException('Matrícula não encontrada.');const {rows:history}=await this.db.execute(sql`SELECT ec.class_id AS "classId",c.name AS "className",ec.started_at AS "startedAt",ec.ended_at AS "endedAt" FROM platform.enrollment_classes ec JOIN platform.classes c ON c.organization_id=ec.organization_id AND c.id=ec.class_id WHERE ec.organization_id=${org} AND ec.enrollment_id=${id} ORDER BY ec.started_at,ec.id`);return {...row,history};}
- async classStudents(org: string, classId: string, page: number, search: string, membersOnly: boolean) {
+ async classStudents(org: string, classId: string, page: number, search: string, mode: 'members'|'eligible'|'search') {
   const { rows: [klass] } = await this.db.execute<{ discipline_id: string }>(sql`
     SELECT discipline_id FROM platform.classes WHERE organization_id=${org} AND id=${classId}
   `);
@@ -24,7 +24,9 @@ export class Enrollments {
       AND e.discipline_id=${klass.discipline_id} AND e.status IN ('active','suspended')
     LEFT JOIN platform.enrollment_classes ec ON ec.organization_id=e.organization_id AND ec.enrollment_id=e.id
       AND ec.class_id=${classId} AND ec.ended_at IS NULL
-    WHERE s.organization_id=${org} AND (${!membersOnly} OR ec.enrollment_id IS NOT NULL)
+    WHERE s.organization_id=${org}
+      AND (${mode !== 'members'} OR ec.enrollment_id IS NOT NULL)
+      AND (${mode !== 'eligible'} OR (e.status='active' AND s.status='active' AND ec.enrollment_id IS NULL))
       AND (${!search} OR s.full_name ILIKE ${term} OR s.preferred_name ILIKE ${term})
     ORDER BY s.full_name,s.id LIMIT 21 OFFSET ${(page-1)*20}
   `);

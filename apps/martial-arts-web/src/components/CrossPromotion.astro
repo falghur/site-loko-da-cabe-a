@@ -1,0 +1,18 @@
+---
+type Promotion = { eyebrow: string; heading: string; description: string | null; destinationUrl: string; ctaLabel: string;
+  videoTitle: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null; posterUrl: string | null; playbackUrl: string | null };
+const { promotion } = Astro.props as { promotion: Promotion | null };
+---
+{promotion && <section class="section cross-promotion" aria-labelledby="cross-title"><div class="promo-copy">
+  <span class="eyebrow">{promotion.eyebrow}</span><h2 id="cross-title">{promotion.heading}</h2>{promotion.description && <p>{promotion.description}</p>}
+  <a class="button" href={promotion.destinationUrl} target="_blank" rel="noopener noreferrer">{promotion.ctaLabel} ↗</a></div>
+  <div class="promo-media">{promotion.playbackUrl ? <video controls preload="none" poster={promotion.posterUrl || undefined} aria-label={promotion.videoTitle}>
+    <source src={promotion.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
+    : <a href={promotion.externalUrl ?? promotion.destinationUrl} target="_blank" rel="noopener noreferrer" aria-label={`Assistir ${promotion.videoTitle} em ${promotion.sourceType}`}>
+      {promotion.posterUrl && <img src={promotion.posterUrl} alt="" loading="lazy" />}{!promotion.posterUrl && <span>Assistir vídeo institucional ↗</span>}
+    </a>}</div></section>}
+<style>
+  .cross-promotion{background:#e5d9cb;display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,.85fr);align-items:center;gap:8%;}
+  .promo-copy h2{max-width:14ch}.promo-media video,.promo-media img{display:block;width:100%;aspect-ratio:16/9;max-height:28rem;object-fit:cover;background:#252523}
+  .promo-media a span{text-decoration:underline}@media(max-width:700px){.cross-promotion{grid-template-columns:1fr}}
+</style>

@@ -8,7 +8,9 @@ export const settingsInput = z.strictObject({
   revision, name: z.string().trim().min(1).max(120), introduction: optionalText(4000), history: optionalText(8000),
   philosophy: optionalText(4000), valuesText: optionalText(4000), homepageText: optionalText(4000),
   telephone: phone, whatsapp: phone, whatsappMessage: z.string().trim().min(1).max(500).nullable().optional(), email: z.email().max(254).nullable(), address: optionalText(300).nullable(),
-  socialUrl: z.url({protocol:/^https$/}).max(2048).nullable(), businessHours: optionalText(1000),
+  socialUrl: z.url({protocol:/^https$/}).max(2048).nullable().optional(),
+  socialLinks: z.array(z.strictObject({name:z.string().trim().min(1).max(80),url:z.url({protocol:/^https$/}).max(2048)})).max(12).default([]),
+  businessHours: optionalText(1000),
   timezone: z.string().max(100).refine(value=>{ try { new Intl.DateTimeFormat('pt-BR',{timeZone:value}); return true; } catch { return false; } }),
   experimentalEnabled: z.boolean(), published: z.boolean(),
 });

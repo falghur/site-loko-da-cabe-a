@@ -1,11 +1,12 @@
 ---
+import { siteIdentity } from "../../features/catalog/identity";
 import SiteFooter from "../../components/SiteFooter.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import VehicleCard from "../../components/VehicleCard.astro";
 import { liveInventory } from "../../features/catalog/live";
 import { bodyTypeOptions, catalogFilters, sortOptions, statusOptions } from "../../features/catalog/filters";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { liveContactSettings } from "../../features/catalog/contacts";
+import { brandingImageUrl, liveContactSettings } from "../../features/catalog/contacts";
 
 export const prerender = false;
 
@@ -17,6 +18,7 @@ const [inventory, brandResult, contactResult] = await Promise.all([
 ]);
 const brands = brandResult.state === "ready" ? brandResult.data : [];
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
+const logoUrl = contactResult.state === "ready" ? brandingImageUrl(contactResult.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
 if (filters.invalid) Astro.response.status = 400;
 if (inventory?.state === "unavailable") Astro.response.status = 503;
 const result = inventory?.state === "ready" ? inventory.data : undefined;
@@ -32,10 +34,12 @@ const pageLink = (number: number) => {
 ---
 
 <BaseLayout
-  title={`Veículos | ${commercialSettings?.commercialName ?? "Automotive"}`}
+  title={`Veículos | ${commercialSettings?.commercialName ?? siteIdentity.name}`}
+  siteName={commercialSettings?.commercialName ?? siteIdentity.name}
   description="Consulte veículos publicados, fotografias, especificações e valores."
   publicPath="/veiculos/"
   preloadHero={true}
+  faviconPath={logoUrl}
 >
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
@@ -50,7 +54,7 @@ const pageLink = (number: number) => {
         fetchpriority="high"
       />
       <div class="catalog-hero-shade" aria-hidden="true"></div>
-      <SiteHeader settings={commercialSettings} />
+      <SiteHeader settings={commercialSettings} logoUrl={logoUrl} />
 
       <div class="container catalog-hero-copy">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Catálogo de veículos</p>
@@ -131,7 +135,7 @@ const pageLink = (number: number) => {
     </section>
   </main>
 
-  <SiteFooter settings={commercialSettings} />
+  <SiteFooter settings={commercialSettings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>

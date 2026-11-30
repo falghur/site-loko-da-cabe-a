@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, mkdir, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import { LocalStorage } from "../src/core/storage/storage.ts";
 
@@ -34,6 +35,25 @@ test("rejeita caminhos e chaves arbitrárias", async () => {
     assert.throws(() => store.read(key), /Chave de mídia inválida/);
   }
   assert.throws(() => new LocalStorage("relative"), /diretório absoluto/);
+});
+
+test("envia vídeos em streaming com limite e serve intervalos sem carregar o arquivo inteiro", async () => {
+  const root = await mkdtemp(join(tmpdir(), "platform-video-test-"));
+  try {
+    const store = new LocalStorage(root), key = randomBytes(16).toString("hex") + "-optimized.mp4";
+    const bytes = Buffer.from("0123456789abcdef");
+    assert.equal(await store.writeStream(key, Readable.from([bytes.subarray(0, 4), bytes.subarray(4)]), 32), bytes.length);
+    assert.equal(await store.size(key), bytes.length);
+    const ranged = [];
+    for await (const chunk of await store.readRange(key, 3, 8)) ranged.push(Buffer.from(chunk));
+    assert.deepEqual(Buffer.concat(ranged), bytes.subarray(3, 9));
+    const tooLarge = randomBytes(16).toString("hex") + "-source.mp4";
+    await assert.rejects(store.writeStream(tooLarge, Readable.from([Buffer.alloc(8), Buffer.alloc(8)]), 10), { code: "FILE_TOO_LARGE" });
+    assert.equal(await store.exists(tooLarge), false);
+    assert.deepEqual((await readdir(root)).sort(), [key]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("rejeita a raiz redirecionada por link simbólico", async () => {

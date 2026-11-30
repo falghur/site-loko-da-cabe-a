@@ -53,13 +53,14 @@ function ClassPeople({ org, user, klass, refresh }: {
   const cache = useQueryClient();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<'members'|'eligible'>('members');
   const [message, setMessage] = useState("");
   const root = `/admin/martial-arts/${org.id}/classes/${klass.id}/students`;
   const key = ["school", user.id, org.id, "class-students", klass.id];
   const term = search.trim();
   const canManage = org.permissions.includes("martial_arts.enrollments.manage");
   const people = useQuery({queryKey:[...key,term,page], queryFn:async({signal})=>{
-    const params = new URLSearchParams({page: String(page), mode: term ? "search" : "members", search: term});
+    const params = new URLSearchParams({page: String(page), mode: term ? "search" : view, search: term});
     return peopleSchema.parse(await (await adminRequest(`${root}?${params}`, {signal})).json());
   }});
   const mutate = useMutation({
@@ -75,14 +76,16 @@ function ClassPeople({ org, user, klass, refresh }: {
   });
   return <section className="stock-page" aria-label="Alunos da turma">
     <h2>Alunos da turma</h2>
-    <SchoolSearch value={search} onChange={(value)=>{setSearch(value);setPage(1);}} />
-    <p>{term ? "Resultado da busca na escola" : "Vínculos atuais. Busque por nome para consultar outro aluno."}</p>
+    <div className="stock-actions"><Button aria-pressed={view==='members'} onClick={()=>{setView('members');setSearch('');setPage(1);}}>Alunos vinculados</Button>
+      {canManage&&<Button aria-pressed={view==='eligible'} onClick={()=>{setView('eligible');setSearch('');setPage(1);}}>Alunos matriculados disponíveis</Button>}</div>
+    <SchoolSearch value={search} onChange={(value)=>{setSearch(value);setPage(1);}} label="Filtrar esta lista (opcional)" />
+    <p>{term ? "Resultado da busca nesta escola" : view==='members' ? "Vínculos atuais da turma." : "Alunos ativos com matrícula nesta modalidade, ainda sem turma."}</p>
     {message && <p role="status">{message}</p>}
     {mutate.isError && <p className="error" role="alert">{mutate.error.message}</p>}
     {people.isPending ? <Loading>Carregando alunos…</Loading> : people.isError ? <Feedback title="Não foi possível carregar os alunos" error>
       <Button onClick={()=>void people.refetch()}>Tentar novamente</Button>
     </Feedback> : <>
-      {people.data.items.length ? <SchoolTable label="Vínculos com a turma" columns={["Aluno","Matrícula na modalidade","Vínculo",...(canManage?["Ações"]:[])]}>
+      {people.data.items.length ? <SchoolTable label={view==='members'?"Vínculos com a turma":"Alunos matriculados disponíveis"} columns={["Aluno","Matrícula na modalidade","Vínculo",...(canManage?["Ações"]:[])]}>
         {people.data.items.map((row)=><tr key={row.id}><td>{row.name}</td>
           <td>{row.enrollmentStatus === "active" ? "Ativa" : row.enrollmentStatus === "suspended" ? "Suspensa" : "Sem matrícula ativa"}</td>
           <td>{row.assigned ? "Vinculado" : "Sem vínculo"}</td>

@@ -34,6 +34,11 @@ const primary = photos[selected];
     </ol>}
     <dialog data-dialog aria-label="Foto ampliada">
       <button type="button" data-close>Fechar</button>
+      {photos.length > 1 && <nav aria-label="Navegar pelas fotos ampliadas">
+        <button type="button" data-modal-step="-1" aria-label="Foto anterior">← Anterior</button>
+        <span data-modal-count aria-live="polite">{selected + 1} de {photos.length}</span>
+        <button type="button" data-modal-step="1" aria-label="Próxima foto">Próxima →</button>
+      </nav>}
       <img data-large alt="" />
     </dialog>
   </> : <p>Foto temporariamente indisponível.</p>}
@@ -48,6 +53,7 @@ const primary = photos[selected];
     const dialog = gallery.querySelector<HTMLDialogElement>("[data-dialog]");
     const large = dialog?.querySelector<HTMLImageElement>("[data-large]");
     const items = [...gallery.querySelectorAll<HTMLAnchorElement>("[data-medium]")];
+    const modalCount = dialog?.querySelector<HTMLElement>("[data-modal-count]");
     if (!main || !enlarge || !counter || !error || !dialog || !large) continue;
     let index = Math.max(0, items.findIndex((item) => item.hasAttribute("aria-current")));
     main.addEventListener("error", () => { error.hidden = false; });
@@ -62,6 +68,7 @@ const primary = photos[selected];
       main.alt = item.dataset.alt ?? "";
       enlarge.href = item.href;
       counter.textContent = `${index + 1} de ${items.length}`;
+      if (modalCount) modalCount.textContent = `${index + 1} de ${items.length}`;
       items.forEach((link, position) => position === index
         ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current"));
     }
@@ -106,6 +113,16 @@ const primary = photos[selected];
       dialog.showModal();
     });
     dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+    dialog.querySelectorAll<HTMLButtonElement>("[data-modal-step]").forEach(button =>
+      button.addEventListener("click", () => {
+        select(index + Number(button.dataset.modalStep));
+        large.src = items[index]?.href ?? "";
+        large.alt = items[index]?.dataset.alt ?? main.alt;
+      }));
+    dialog.addEventListener("keydown", event => {
+      if (event.key === "ArrowLeft" && items.length > 1) { event.preventDefault(); select(index - 1); large.src = items[index]?.href ?? ""; large.alt = items[index]?.dataset.alt ?? main.alt; }
+      if (event.key === "ArrowRight" && items.length > 1) { event.preventDefault(); select(index + 1); large.src = items[index]?.href ?? ""; large.alt = items[index]?.dataset.alt ?? main.alt; }
+    });
     dialog.addEventListener("close", () => { large.removeAttribute("src"); enlarge.focus(); });
   }
 </script>

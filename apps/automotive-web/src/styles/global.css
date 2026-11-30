@@ -130,6 +130,15 @@ figure {
   font-size: 22px;
 }
 
+.brand-logo {
+  display: block;
+  width: auto;
+  max-width: 7.5rem;
+  height: 3rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
 .brand-copy {
   display: grid;
   line-height: 1.18;

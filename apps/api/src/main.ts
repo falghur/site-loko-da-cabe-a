@@ -9,7 +9,15 @@ try {
   await app.getHttpAdapter().getInstance().register(multipart);
   app.enableShutdownHooks();
   await app.listen(3000, "0.0.0.0");
-} catch {
-  console.error("Falha ao iniciar a API. Verifique a configuração local.");
+} catch (error) {
+  const failure = error instanceof Error ? error : new Error("Erro inesperado");
+  const code = "code" in failure && typeof failure.code === "string" ? failure.code : undefined;
+  const detail = failure.message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[conexão PostgreSQL]").replace(/(password\s*[=:]\s*)\S+/gi, "$1[redigida]");
+  const cause = failure.cause instanceof Error ? failure.cause : undefined;
+  const causeCode = cause && "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
+  const causeDetail = cause?.message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[conexão PostgreSQL]").replace(/(password\s*[=:]\s*)\S+/gi, "$1[redigida]");
+  console.error("Falha ao iniciar a API. Verifique a configuração local.", {
+    type: failure.name, ...(code ? { code } : {}), detail, ...(causeCode ? { causeCode } : {}), ...(causeDetail ? { causeDetail } : {}),
+  });
   process.exitCode = 1;
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "@platform/database";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, StreamableFile, type OnModuleInit } from "@nestjs/common";
 import { ImageProcessing } from "../../../core/media/image-processing.js";
 import { LocalStorage } from "../../../core/storage/storage.js";
@@ -83,7 +84,12 @@ export class VehicleMedia implements OnModuleInit {
       await this.repository.audit(tx, org, vehicle, actor, reason[change.operation]);
       return [];
     });
-    const cleanup = await Promise.allSettled(removed.map(({ storage_key }) => this.storage.delete(storage_key)));
+    const keys = removed.map(({ storage_key }) => storage_key);
+    const { rows: retained } = keys.length ? await this.repository.transaction(async tx => tx.execute<{ storage_key: string }>(sql`
+      SELECT storage_key FROM platform.upcoming_arrival_photo_variants WHERE storage_key IN (${sql.join(keys.map(key => sql`${key}`), sql`, `)})
+    `)) : { rows: [] };
+    const stillUsed = new Set(retained.map(({ storage_key }) => storage_key));
+    const cleanup = await Promise.allSettled(keys.filter(key => !stillUsed.has(key)).map(key => this.storage.delete(key)));
     if (cleanup.some((result) => result.status === "rejected")) {
       this.logger.warn("Falha ao remover arquivo de mídia. Execute a reconciliação.");
     }

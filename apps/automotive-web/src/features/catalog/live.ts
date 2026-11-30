@@ -9,6 +9,9 @@ const image = variant.extend({
   cover: z.boolean().optional(),
   variants: z.object({ main: variant, medium: variant, thumb: variant }).optional(),
 });
+const vehicleVideo = z.object({ id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.string().url().nullable(),
+  title: z.string(), description: z.string().nullable(), transcript: z.string().nullable(), posterAlt: z.string().nullable(),
+  posterUrl: z.string().nullable(), playbackUrl: z.string().nullable() });
 const vehicle = z.object({
   demonstration: z.literal(false),
   slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -20,10 +23,23 @@ const vehicle = z.object({
   status: z.enum(["available", "reserved", "sold"]), featured: z.boolean(), features: z.array(z.string()),
   cover: image, images: z.array(image).min(1).max(20),
   socialLinks: z.array(z.object({ type: z.enum(["instagram-post", "instagram-reel"]), url: instagramUrlSchema.transform(value => value.url), title: z.string().nullable() })).max(20).optional(),
+  videos: z.array(vehicleVideo).max(10).optional(),
 });
 const page = z.object({
   items: z.array(vehicle).max(100), page: dimension, pageSize: dimension.max(100), hasMore: z.boolean(),
 });
+const testimonialPage = z.object({ items: z.array(z.object({ id: z.uuid(), title: z.string(), displayName: z.string().nullable(), description: z.string().nullable(),
+  featured: z.boolean(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.url().nullable(), posterAlt: z.string().nullable(),
+  posterUrl: z.string().nullable(), playbackUrl: z.string().nullable(), transcript: z.string().nullable() })).max(200) });
+const promotion = z.object({ enabled: z.literal(true), eyebrow: z.string(), heading: z.string(), description: z.string().nullable(), destinationUrl: z.url(),
+  ctaLabel: z.string(), videoId: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.string().nullable(),
+  videoTitle: z.string(), posterAlt: z.string().nullable(), posterUrl: z.string().nullable(), playbackUrl: z.string().nullable() });
+const arrivalPage = z.object({ items: z.array(z.object({ id: z.uuid(), title: z.string(), category: z.string().nullable(), brand: z.string().nullable(), model: z.string().nullable(),
+  modelYear: z.number().nullable(), mileage: z.number().nullable(), description: z.string().nullable(), expectedOn: z.iso.date().nullable(), priceCents: z.number().nullable(),
+  featured: z.boolean(), photos: z.array(z.object({ id: z.uuid(),alt: z.string(),displayOrder:z.number(),width:z.number(),height:z.number(),src:z.string() })),
+  videos: z.array(z.object({ id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), title: z.string(), externalUrl: z.url().nullable(), posterAlt: z.string().nullable(), posterUrl: z.string().nullable(), playbackUrl: z.string().nullable() })) })) });
+const visitSchedule = z.object({ enabled: z.boolean(), weekdays: z.array(z.number()), openingTime: z.string(), closingTime: z.string(), durationMinutes: z.number(),
+  noticeHours: z.number(), advanceDays: z.number(), blockedDates: z.array(z.string()), timezone: z.literal("America/Sao_Paulo") });
 
 export type LiveVehicle = z.infer<typeof vehicle>;
 export type InventoryResult<T> =
@@ -65,3 +81,41 @@ export const liveInventory = {
   list: (filters: Filters = {}) => read("", page, filters),
   detail: (slug: string) => read("/" + encodeURIComponent(slug), vehicle, {}, true),
 };
+
+export async function liveTestimonials() {
+  try {
+    const org = publicOrganization();
+    if (!org) return [];
+    const url = new URL(`/public/automotive/${org}/testimonials`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
+    if (!response.ok) return [];
+    const parsed = testimonialPage.safeParse(await response.json());
+    return parsed.success ? parsed.data.items : [];
+  } catch { return []; }
+}
+
+export async function livePromotion() {
+  try {
+    const org = publicOrganization(); if (!org) return null;
+    const url = new URL(`/public/automotive/${org}/cross-promotion`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
+    if (!response.ok) return null;
+    const parsed = promotion.safeParse(await response.json()); return parsed.success ? parsed.data : null;
+  } catch { return null; }
+}
+
+export async function liveArrivals() {
+  try { const org = publicOrganization(); if (!org) return [];
+    const url = new URL(`/public/automotive/${org}/arrivals`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" }); if (!response.ok) return [];
+    const parsed = arrivalPage.safeParse(await response.json()); return parsed.success ? parsed.data.items : [];
+  } catch { return []; }
+}
+
+export async function liveVisitSchedule() {
+  try { const org = publicOrganization(); if (!org) return null;
+    const url = new URL(`/public/automotive/${org}/visits/settings`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" }); if (!response.ok) return null;
+    const parsed = visitSchedule.safeParse(await response.json()); return parsed.success && parsed.data.enabled ? parsed.data : null;
+  } catch { return null; }
+}
