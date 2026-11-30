@@ -1,0 +1,54 @@
+---
+interface Video {
+  id: string;
+  sourceType: "upload" | "youtube" | "instagram";
+  externalUrl: string | null;
+  embedUrl: string | null;
+  title: string;
+  description: string | null;
+  width: number | null;
+  height: number | null;
+  posterAlt: string | null;
+  posterUrl: string | null;
+  playbackUrl: string | null;
+}
+
+const { videos } = Astro.props as { videos: Video[] };
+const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTube" : "Instagram";
+---
+
+{videos.length > 0 && <section class="section video-gallery" aria-labelledby="published-videos-title">
+  <span class="eyebrow">Vídeos publicados</span>
+  <h2 id="published-videos-title">Vídeos</h2>
+  <div class="video-grid">
+    {videos.map((video) => <article class="video-card">
+      {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || undefined}
+        aria-label={video.title} style={`aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
+        <source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.
+      </video> : video.embedUrl ? <>
+        <iframe src={video.embedUrl} title={video.title} loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+          allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+        {video.externalUrl && <a class="video-fallback" href={video.externalUrl} target="_blank" rel="noopener noreferrer">
+          Se o vídeo não abrir, assista no {providerName(video.sourceType)} ↗
+        </a>}
+      </> : video.externalUrl && <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">
+        {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || ""} loading="lazy" />}
+        <span>Assistir “{video.title}” no {providerName(video.sourceType)} ↗</span>
+      </a>}
+      <div class="video-copy"><h3>{video.title}</h3>{video.description && <p>{video.description}</p>}</div>
+    </article>)}
+  </div>
+</section>}
+
+<style>
+  .video-gallery { border-top: 1px solid var(--line); }
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
+  .video-card { min-width: 0; border-top: 1px solid var(--line); padding-top: 1rem; }
+  .video-card video, .video-card iframe, .video-external img { display: block; width: 100%; max-height: 32rem; border: 0; background: #252523; }
+  .video-card video { object-fit: contain; }
+  .video-card iframe { aspect-ratio: 16 / 9; }
+  .video-external img { aspect-ratio: 16 / 9; object-fit: contain; }
+  .video-fallback, .video-external span { display: inline-block; margin-top: .75rem; text-decoration: underline; text-underline-offset: .2em; }
+  .video-copy h3 { margin-block: 1rem .35rem; font-size: 1.25rem; }
+  .video-copy p { max-width: 48rem; }
+</style>

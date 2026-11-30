@@ -6,18 +6,19 @@ import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import VehicleCard from "../components/VehicleCard.astro";
 import { benefits } from "../data/benefits";
-import { liveArrivals, liveInventory, liveTestimonials } from "../features/catalog/live";
+import { liveArrivals, liveInventory, liveTestimonials, liveVideos } from "../features/catalog/live";
 import { brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
 import CrossPromotion from "../components/CrossPromotion.astro";
 import { livePromotion } from "../features/catalog/live";
 import { formatBrlFromCents } from "../features/catalog/presentation";
 import { priceInCents } from "../features/catalog/vehicle";
+import VideoGallery from "../components/VideoGallery.astro";
 
 export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
-const [inventory, contactResult, testimonials, promotion, arrivals] = await Promise.all([
-  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(),
+const [inventory, contactResult, testimonials, promotion, arrivals, videos] = await Promise.all([
+  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos(),
 ]);
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
 const brandingImages = contactResult.state === "ready" ? contactResult.images : [];
@@ -169,6 +170,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         </article>)}</div>
       </div>
     </section>}
+    <VideoGallery videos={videos} />
     <CrossPromotion promotion={promotion} />
   </main>
 

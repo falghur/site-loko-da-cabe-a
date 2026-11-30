@@ -12,6 +12,7 @@ services:
     ports:
       - "127.0.0.1:${AUTOMOTIVE_PORT:-4321}:4321"
     volumes:
+      - ./apps/automotive-web/astro.config.mjs:/workspace/apps/automotive-web/astro.config.mjs:ro
       - ./apps/automotive-web/src:/workspace/apps/automotive-web/src:ro
       - ./apps/automotive-web/public:/workspace/apps/automotive-web/public:ro
       - ./apps/automotive-web/db:/workspace/apps/automotive-web/db:ro
@@ -20,6 +21,7 @@ services:
     ports:
       - "127.0.0.1:${MARTIAL_ARTS_PORT:-4322}:4322"
     volumes:
+      - ./apps/martial-arts-web/astro.config.mjs:/workspace/apps/martial-arts-web/astro.config.mjs:ro
       - ./apps/martial-arts-web/src:/workspace/apps/martial-arts-web/src:ro
   admin:
     ports:

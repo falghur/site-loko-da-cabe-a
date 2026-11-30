@@ -309,7 +309,7 @@ export class VideoController {
   }
 
   @Get("public/:business/:organizationId/videos/:id/poster")
-  @Header("Cache-Control", "public, max-age=3600")
+  @Header("Cache-Control", "no-store")
   async publicPoster(@Param("business") rawBusiness: string, @Param("organizationId") rawOrg: string, @Param("id") rawId: string) {
     const business = this.business(rawBusiness), org = parse(publicOrg, { organization: rawOrg }).organization, id = parse(videoId, rawId);
     if (!await this.isPublicBusiness(business, org)) throw new NotFoundException("Vídeo não encontrado.");
@@ -317,7 +317,7 @@ export class VideoController {
   }
 
   @Get("public/:business/:organizationId/videos/:id/playback")
-  @Header("Cache-Control", "public, max-age=3600")
+  @Header("Cache-Control", "no-store")
   async publicPlayback(@Req() req: VideoRequest, @Res({ passthrough: true }) reply: VideoReply,
     @Param("business") rawBusiness: string, @Param("organizationId") rawOrg: string, @Param("id") rawId: string) {
     const business = this.business(rawBusiness), org = parse(publicOrg, { organization: rawOrg }).organization, id = parse(videoId, rawId);

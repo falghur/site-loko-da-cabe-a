@@ -6,6 +6,12 @@ export default defineConfig({
   output: "server",
   adapter: node({ mode: "standalone" }),
   session: false,
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    server: {
+      allowedHosts: ["automotive-web"],
+      proxy: { "/public": { target: process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000", changeOrigin: true } },
+    },
+  },
   security: { allowedDomains: [{ hostname: "automotive.localhost" }] },
 });

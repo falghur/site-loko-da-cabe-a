@@ -25,6 +25,13 @@ const vehicle = z.object({
   socialLinks: z.array(z.object({ type: z.enum(["instagram-post", "instagram-reel"]), url: instagramUrlSchema.transform(value => value.url), title: z.string().nullable() })).max(20).optional(),
   videos: z.array(vehicleVideo).max(10).optional(),
 });
+const publishedVideo = z.object({
+  id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]),
+  externalUrl: z.url().nullable(), embedUrl: z.url().nullable(), title: z.string(), description: z.string().nullable(),
+  width: dimension.nullable(), height: dimension.nullable(), posterAlt: z.string().nullable(),
+  posterUrl: z.string().nullable(), playbackUrl: z.string().nullable(),
+});
+const publishedVideoPage = z.object({ items: z.array(publishedVideo).max(100) });
 const page = z.object({
   items: z.array(vehicle).max(100), page: dimension, pageSize: dimension.max(100), hasMore: z.boolean(),
 });
@@ -90,6 +97,18 @@ export async function liveTestimonials() {
     const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
     if (!response.ok) return [];
     const parsed = testimonialPage.safeParse(await response.json());
+    return parsed.success ? parsed.data.items : [];
+  } catch { return []; }
+}
+
+export async function liveVideos() {
+  try {
+    const org = publicOrganization();
+    if (!org) return [];
+    const url = new URL(`/public/automotive/${org}/videos`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
+    if (!response.ok) return [];
+    const parsed = publishedVideoPage.safeParse(await response.json());
     return parsed.success ? parsed.data.items : [];
   } catch { return []; }
 }

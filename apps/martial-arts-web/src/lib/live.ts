@@ -14,3 +14,8 @@ export async function loadContent():Promise<Result>{const org=organization();if(
 const crossPromotion=z.object({enabled:z.literal(true),eyebrow:text,heading:text,description:nullable,destinationUrl:z.string().url(),ctaLabel:text,
   videoId:z.uuid(),sourceType:z.enum(['upload','youtube','instagram']),externalUrl:nullable,videoTitle:text,posterAlt:nullable,posterUrl:nullable,playbackUrl:nullable});
 export async function loadCrossPromotion(){const org=organization();if(!org)return null;try{const url=new URL(`/public/martial-arts/${org}/cross-promotion`,process.env.MARTIAL_ARTS_PUBLIC_API_ORIGIN??'http://api:3000');const response=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)});if(!response.ok)return null;const parsed=crossPromotion.safeParse(await response.json());return parsed.success?parsed.data:null;}catch{return null;}}
+const publishedVideo=z.object({id:z.uuid(),sourceType:z.enum(['upload','youtube','instagram']),externalUrl:nullable,embedUrl:nullable,
+  title:text,description:nullable,width:z.number().int().positive().nullable(),height:z.number().int().positive().nullable(),
+  posterAlt:nullable,posterUrl:nullable,playbackUrl:nullable});
+const publishedVideoPage=z.object({items:z.array(publishedVideo).max(100)});
+export async function loadVideos(){const org=organization();if(!org)return [];try{const url=new URL(`/public/martial-arts/${org}/videos`,process.env.MARTIAL_ARTS_PUBLIC_API_ORIGIN??'http://api:3000');const response=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)});if(!response.ok)return [];const parsed=publishedVideoPage.safeParse(await response.json());return parsed.success?parsed.data.items:[];}catch{return [];}}
