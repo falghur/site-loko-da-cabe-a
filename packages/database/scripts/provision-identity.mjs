@@ -27,7 +27,7 @@ const schoolPermissions = [
   "martial_arts.graduation.read", "martial_arts.graduation.manage", "martial_arts.exams.read", "martial_arts.exams.manage",
   "martial_arts.plans.read", "martial_arts.plans.manage", "martial_arts.charges.read", "martial_arts.charges.manage",
   "martial_arts.payments.read", "martial_arts.payments.manage", "martial_arts.reports.read",
-  "martial_arts.inquiries.read", "martial_arts.inquiries.manage", "martial_arts.dashboard.read",
+  "martial_arts.inquiries.read", "martial_arts.inquiries.manage", "martial_arts.dashboard.read", "martial_arts.portal.manage",
 ];
 const schoolStorePermissions = [
   "martial_arts.store.products.read", "martial_arts.store.products.manage", "martial_arts.store.categories.manage",

@@ -63,6 +63,14 @@ const videoRoutes: [RegExp, readonly string[]][] = [
 ];
 
 const schoolRoutes: [RegExp, readonly string[]][] = [
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/recipients$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/invitations$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/invitations/${id}/(regenerate|revoke)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/recovery$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/accounts/${id}/status$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/accounts/${id}/sessions/revoke$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/portal-access/access/${id}/revoke$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/students/registrations/campaigns$`), ["GET", "POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/students/registrations/campaigns/${id}/(link|close|revoke)$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/students/registrations/requests$`), ["GET"]],

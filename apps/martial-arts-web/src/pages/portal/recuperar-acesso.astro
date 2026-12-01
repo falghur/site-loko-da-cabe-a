@@ -1,0 +1,7 @@
+---
+import Base from "../../layouts/Base.astro";
+import { PortalApp } from "../../components/PortalApp";
+---
+<Base title="Recuperar acesso" description="Redefinição de senha do portal escolar." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="recover" /></section>
+</Base>

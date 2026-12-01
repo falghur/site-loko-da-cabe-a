@@ -54,6 +54,16 @@
 :is(.stock-page, .stock-dialog) .stock-form > label > input[type="checkbox"] { width: 1rem; min-width: 1rem; margin: 0; }
 .stock-form > .stock-checks { display: flex; align-items: center; gap: .5rem; }
 .stock-form > small { display: block; }
+.portal-admin-links { display: grid; gap: .75rem; padding-left: 1.25rem; }
+.portal-admin-links li { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 3fr) auto; align-items: center; gap: .6rem; }
+.portal-admin-links input { width: 100%; min-width: 0; }
+.portal-admin-actions { min-width: 12rem; }
+.portal-admin-actions .button { margin: .2rem; }
+@media (max-width: 700px) {
+  .portal-admin-links li { grid-template-columns: minmax(0, 1fr); }
+  .portal-admin-actions { display: grid; min-width: 0; gap: .4rem; }
+  .portal-admin-actions .button { margin: 0; }
+}
 :is(.stock-page, .stock-dialog) .stock-form fieldset { display: grid; gap: .45rem; min-width: 0; padding: .75rem; border: 1px solid var(--control-border); border-radius: var(--radius); }
 :is(.stock-page, .stock-dialog) .stock-form fieldset legend { padding-inline: .25rem; font-weight: 600; }
 :is(.stock-page, .stock-dialog) .stock-form fieldset label { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: .9rem; font-weight: 500; overflow-wrap: anywhere; }

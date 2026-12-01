@@ -137,3 +137,7 @@ Importação de `.xlsx` e CSV UTF-8 com leitura e seleção no navegador, mapeam
 ## GOAL 15A.2 — Inscrição controlada de alunos
 
 Campanhas com link revogável, validade e limite de solicitações alimentam uma fila administrativa de revisão. A aprovação cria o cadastro do aluno somente após conferência de identidade; não cria conta, matrícula nem cobrança. Revisão e anonimização manual mantêm trilha de auditoria. Sem e-mail, login de aluno ou expurgo automático. Detalhes e validação: [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15a2--inscrição-controlada-de-alunos) e [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#inscrição-controlada-de-alunos--goal-15a2).
+
+## GOAL 15B.1 — Portal de autenticação de alunos e responsáveis
+
+Concluído localmente. Convites revogáveis, autenticação central com sessões de portal isoladas, recuperação assistida, contas de alunos/responsáveis/pagadores e escopos separados por dependente. A autorização é revalidada no servidor. Sem SMTP, cadastro público irrestrito ou painel financeiro. Evidências e operação: [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b1--portal-de-autenticação-de-alunos-e-responsáveis) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md).

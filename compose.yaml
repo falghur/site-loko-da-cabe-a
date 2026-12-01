@@ -79,6 +79,7 @@ services:
     environment:
       NODE_ENV: development
       MARTIAL_ARTS_APP_ORIGIN: ${MARTIAL_ARTS_APP_ORIGIN:-http://localhost:4322}
+      MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
       AUTH_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
       ADMIN_AUTH_ORIGIN: http://admin.localhost:${ADMIN_PORT:-5173}
       ADMIN_AUTH_BRIDGE_KEY: ${ADMIN_AUTH_BRIDGE_KEY:-}
@@ -196,6 +197,12 @@ services:
       AUTH_CHROMIUM: "1"
     shm_size: "256mb"
     command: ["exec", "sh", "-ec", "pnpm build && pnpm --filter @platform/database auth:test"]
+
+  portal-browser:
+    extends:
+      service: auth-browser
+    profiles: [browser]
+    command: ["exec", "sh", "-ec", "pnpm build && pnpm --filter @platform/database migrate core && pnpm --filter @platform/database migrate martial-arts && pnpm --filter @platform/database martial-portal:browser:test"]
 
 networks:
   video-processing:

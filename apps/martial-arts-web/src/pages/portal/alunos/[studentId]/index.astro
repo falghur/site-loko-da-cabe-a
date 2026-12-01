@@ -1,0 +1,8 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { PortalApp } from "../../../../components/PortalApp";
+const { studentId } = Astro.params;
+---
+<Base title="Acesso escolar" description="Informações pessoais e acadêmicas autorizadas." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="profile" studentId={studentId} /></section>
+</Base>

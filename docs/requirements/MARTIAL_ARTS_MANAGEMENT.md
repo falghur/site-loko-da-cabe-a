@@ -2,6 +2,8 @@
 
 Este documento descreve a implementação local atual e suas condições operacionais. Não representa aprovação de conteúdo oficial, política de retenção, configuração operacional de uma escola ou liberação para produção.
 
+O portal de alunos e responsáveis tem requisitos e procedimento operacional próprios em [MARTIAL_ARTS_PORTAL.md](MARTIAL_ARTS_PORTAL.md). Ele usa contas centrais e vínculos escolares confirmados; não envia convites por e-mail.
+
 ## Vídeos e divulgação automotiva — GOAL 14B
 
 A navegação administrativa inclui **Vídeos** e **Divulgação automotiva**. A biblioteca Martial Arts usa o processamento de mídia compartilhado, mas mantém arquivos em storage próprio e registros no banco `martial_arts`; permissões continuam ligadas à organização escolar. Envie somente material próprio ou autorizado. Links aceitos do YouTube/Instagram são referências externas: não são baixados nem carregados automaticamente.

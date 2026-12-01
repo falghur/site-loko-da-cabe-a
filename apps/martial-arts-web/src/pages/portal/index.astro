@@ -1,0 +1,7 @@
+---
+import Base from "../../layouts/Base.astro";
+import { PortalApp } from "../../components/PortalApp";
+---
+<Base title="Portal do aluno" description="Área individual de acesso escolar." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="home" /></section>
+</Base>

@@ -111,7 +111,8 @@ export class AuthService {
       SELECT s.id, s.user_id, u.name, u.email, s.organization_id, s.csrf_token_hash,
              EXISTS (SELECT 1 FROM platform.platform_administrators a WHERE a.user_id = u.id) AS platform_admin
       FROM platform.sessions s JOIN platform.users u ON u.id = s.user_id
-      WHERE s.token_hash = ${hashSecret(token)} AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active
+      WHERE s.token_hash = ${hashSecret(token)} AND s.audience = 'admin'
+        AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active
     `);
     if (!row) throw new UnauthorizedException("Autenticação necessária.");
     const csrf = createSessionCsrfToken(authSecret(), row.id, token);

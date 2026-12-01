@@ -181,6 +181,8 @@ A galeria de fotos do estoque usa armazenamento local no volume de mídia da API
 
 O site em `http://localhost:4322/` e o módulo `Martial Arts` do painel `http://admin.localhost:5173/martial-arts` usam a Direção 3 aprovada. As rotas públicas são `/`, `/sobre/`, `/modalidades/`, `/modalidades/[slug]/`, `/professores/`, `/horarios/`, `/galeria/` e `/contato/`. O site Astro busca conteúdo publicado na API a cada requisição, sem rebuild. Configure `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` em `.env` com o UUID explicitamente autorizado; o site nunca escolhe uma organização automaticamente. Sem UUID válido, exibe estado não configurado. A aula experimental só aparece quando habilitada nas configurações escolares.
 
+O Portal do aluno fica em `/portal/`, com login em `/portal/login/`. Convites e recuperações são criados manualmente no Admin; nenhum e-mail é enviado. A migration `core/012_student_portal_auth.sql` deve estar aplicada e o papel escolar precisa da permissão `martial_arts.portal.manage`. Consulte o [guia operacional do portal](docs/requirements/MARTIAL_ARTS_PORTAL.md) antes de habilitar o acesso.
+
 As migrations de gestão Martial Arts são aditivas. Valide-as primeiro no PostgreSQL de teste e depois aplique-as localmente:
 
 ```bash

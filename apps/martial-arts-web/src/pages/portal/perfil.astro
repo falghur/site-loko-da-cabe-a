@@ -1,0 +1,7 @@
+---
+import Base from "../../layouts/Base.astro";
+import { PortalApp } from "../../components/PortalApp";
+---
+<Base title="Minha conta" description="Dados da conta individual do portal." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="profile" /></section>
+</Base>

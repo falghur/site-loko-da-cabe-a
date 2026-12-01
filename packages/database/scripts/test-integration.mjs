@@ -10,13 +10,19 @@ await assert.rejects(lookup("postgres"), (error) => ["ENOTFOUND", "EAI_AGAIN"].i
 
 const targets = domains.map(settings);
 const ledgers = {
-  core: ["001_identity.sql", "002_authentication.sql", "003_automotive_inventory_permissions.sql", "004_automotive_contacts_permissions.sql", "005_martial_arts_management_permissions.sql", "006_martial_arts_assigned_attendance.sql", "007_martial_arts_dashboard_permission.sql", "008_managed_panel_access.sql"],
-  automotive: ["001_boundary.sql", "002_inventory.sql", "003_vehicle_photographs.sql", "004_local_cover_sources.sql", "005_vehicle_social_links.sql", "006_commercial_contacts.sql"],
+  core: ["001_identity.sql", "002_authentication.sql", "003_automotive_inventory_permissions.sql", "004_automotive_contacts_permissions.sql", "005_martial_arts_management_permissions.sql", "006_martial_arts_assigned_attendance.sql", "007_martial_arts_dashboard_permission.sql", "008_managed_panel_access.sql", "009_martial_arts_store_permissions.sql", "010_martial_arts_assessment_permissions.sql", "011_automotive_commercial_permissions.sql", "012_student_portal_auth.sql"],
+  automotive: ["001_boundary.sql", "002_inventory.sql", "003_vehicle_photographs.sql", "004_local_cover_sources.sql", "005_vehicle_social_links.sql", "006_commercial_contacts.sql", "007_commercial_branding.sql", "008_branding_media.sql", "009_video_library.sql", "010_commercial_expansion.sql", "011_video_job_claims.sql", "012_arrival_lead_vehicle_links.sql", "013_arrival_lead_snapshot_integrity.sql", "014_video_gallery.sql"],
   "martial-arts": [
     "001_boundary.sql", "002_school_content.sql", "003_students_classes.sql", "004_enrollments_attendance.sql",
     "005_enrollment_status_history.sql", "006_progression_exams.sql", "007_finance.sql",
     "008_finance_reason_constraints.sql", "009_experimental_inquiries.sql", "010_public_media.sql",
     "011_profile_photographs.sql", "012_exam_progression_link.sql", "013_class_schedule_exceptions.sql", "014_family_discounts.sql", "015_family_group_fk_cleanup.sql", "016_school_whatsapp_message.sql",
+    "017_store_catalog.sql", "018_store_orders.sql", "019_store_order_limits.sql", "020_store_counter_payment.sql", "021_store_guardian.sql",
+    "022_store_sale_reversals.sql", "023_store_charge_kind.sql", "024_store_media.sql", "025_store_product_disciplines.sql", "026_school_social_links.sql",
+    "027_finance_event_details.sql", "028_financial_plan_lifecycle.sql", "029_store_availability_inquiries.sql", "030_assessment_storage.sql",
+    "031_charge_period_history.sql", "032_video_library.sql", "033_cross_promotion.sql", "034_video_job_claims.sql", "035_video_gallery.sql",
+    "036_fixed_modalities.sql", "037_fixed_modality_generic_catalog.sql", "038_student_import_operations.sql", "039_student_registration.sql",
+    "040_student_registration_retention.sql",
   ],
 };
 const configs = targets.map(({ database, runtime, env }) => ({
