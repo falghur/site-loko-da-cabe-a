@@ -102,6 +102,8 @@ export class StoreCatalog {
         FROM platform.store_product_disciplines link
         JOIN platform.disciplines d ON d.organization_id=link.organization_id AND d.id=link.discipline_id
         WHERE link.organization_id=p.organization_id AND link.product_id=p.id AND d.active AND d.published
+          AND (NOT EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=p.organization_id)
+            OR EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=link.organization_id AND f.discipline_id=link.discipline_id))
       ) product_disciplines
       WHERE p.organization_id = ${organizationId} AND p.active AND p.published
         AND strpos(lower(p.name), lower(${search})) > 0
@@ -109,7 +111,14 @@ export class StoreCatalog {
         AND (${discipline ?? null}::uuid IS NULL OR EXISTS (
           SELECT 1 FROM platform.store_product_disciplines link
           WHERE link.organization_id=p.organization_id AND link.product_id=p.id AND link.discipline_id=${discipline ?? null}::uuid
+            AND (NOT EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=p.organization_id)
+              OR EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=link.organization_id AND f.discipline_id=link.discipline_id))
         ))
+        AND (NOT EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=p.organization_id)
+          OR NOT EXISTS (SELECT 1 FROM platform.store_product_disciplines link WHERE link.organization_id=p.organization_id AND link.product_id=p.id)
+          OR EXISTS (SELECT 1 FROM platform.store_product_disciplines link JOIN platform.fixed_modalities f
+            ON f.organization_id=link.organization_id AND f.discipline_id=link.discipline_id
+            WHERE link.organization_id=p.organization_id AND link.product_id=p.id))
         AND (${slug ?? null}::text IS NULL OR p.slug = ${slug ?? null})
       ORDER BY p.featured DESC, p.name, p.id LIMIT 21 OFFSET ${(page - 1) * 20}
     `);
@@ -124,6 +133,11 @@ export class StoreCatalog {
       WHERE c.organization_id = ${organizationId} AND c.active AND EXISTS (
         SELECT 1 FROM platform.store_products p WHERE p.organization_id = c.organization_id
           AND p.category_id = c.id AND p.active AND p.published
+          AND (NOT EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=p.organization_id)
+            OR NOT EXISTS (SELECT 1 FROM platform.store_product_disciplines link WHERE link.organization_id=p.organization_id AND link.product_id=p.id)
+            OR EXISTS (SELECT 1 FROM platform.store_product_disciplines link JOIN platform.fixed_modalities f
+              ON f.organization_id=link.organization_id AND f.discipline_id=link.discipline_id
+              WHERE link.organization_id=p.organization_id AND link.product_id=p.id))
       )
       ORDER BY c.name, c.id
     `);
@@ -346,6 +360,10 @@ export class StoreCatalog {
 
   async updateProduct(organizationId: string, id: string, input: z.infer<typeof productUpdate>) {
     return this.database.connections.martialArts.db.transaction(async tx => {
+      const { rows: fixedModalities } = await tx.execute(sql`SELECT discipline_id AS id FROM platform.fixed_modalities WHERE organization_id=${organizationId}`);
+      const officialIds = new Set(fixedModalities.map(row => String(row.id)));
+      const { rows: existingLinks } = await tx.execute(sql`SELECT discipline_id AS id FROM platform.store_product_disciplines WHERE organization_id=${organizationId} AND product_id=${id}`);
+      const existingIds = new Set(existingLinks.map(row => String(row.id)));
       const { rows: [category] } = await tx.execute(sql`
         SELECT id FROM platform.store_categories
         WHERE organization_id = ${organizationId} AND id = ${input.categoryId} AND active
@@ -355,10 +373,12 @@ export class StoreCatalog {
       if (input.disciplineIds.length) {
         const { rows } = await tx.execute(sql`
           SELECT id FROM platform.disciplines WHERE organization_id=${organizationId}
-            AND id IN (${sql.join(input.disciplineIds.map(id => sql`${id}::uuid`), sql`, `)}) AND active
+            AND id IN (${sql.join(input.disciplineIds.map(id => sql`${id}::uuid`), sql`, `)})
+            AND (active OR (${fixedModalities.length > 0} AND ${existingIds.size ? sql`id IN (${sql.join([...existingIds].map(value => sql`${value}::uuid`), sql`, `)})` : sql`false`}))
           FOR SHARE
         `);
         if (rows.length !== new Set(input.disciplineIds).size) throw new ConflictException('Uma ou mais modalidades estão indisponíveis.');
+        if (fixedModalities.length && input.disciplineIds.some(value => !officialIds.has(value) && !existingIds.has(value))) throw new ConflictException('Novos produtos devem usar somente modalidades oficiais; vínculos históricos foram mantidos.');
       }
       const { rows: [product] } = await tx.execute(sql`
         UPDATE platform.store_products
@@ -370,9 +390,11 @@ export class StoreCatalog {
         RETURNING id, slug, revision
       `);
       if (!product) throw new ConflictException('Produto indisponível ou alterado. Atualize e tente novamente.');
-      await tx.execute(sql`DELETE FROM platform.store_product_disciplines WHERE organization_id=${organizationId} AND product_id=${id}`);
-      if (input.disciplineIds.length) {
-        const values = input.disciplineIds.map(disciplineId => sql`(${organizationId}, ${id}, ${disciplineId})`);
+      if (fixedModalities.length) await tx.execute(sql`DELETE FROM platform.store_product_disciplines WHERE organization_id=${organizationId} AND product_id=${id} AND discipline_id IN (${sql.join([...officialIds].map(value => sql`${value}`), sql`, `)})`);
+      else await tx.execute(sql`DELETE FROM platform.store_product_disciplines WHERE organization_id=${organizationId} AND product_id=${id}`);
+      const selectedIds = input.disciplineIds.filter(value => !fixedModalities.length || officialIds.has(value));
+      if (selectedIds.length) {
+        const values = selectedIds.map(disciplineId => sql`(${organizationId}, ${id}, ${disciplineId})`);
         await tx.execute(sql`INSERT INTO platform.store_product_disciplines (organization_id, product_id, discipline_id) VALUES ${sql.join(values, sql`, `)}`);
       }
       return product;
@@ -392,6 +414,8 @@ export class StoreCatalog {
 
   async createProduct(organizationId: string, input: z.infer<typeof productInput>) {
     return this.database.connections.martialArts.db.transaction(async tx => {
+      const { rows: fixedModalities } = await tx.execute(sql`SELECT discipline_id AS id FROM platform.fixed_modalities WHERE organization_id=${organizationId}`);
+      const officialIds = new Set(fixedModalities.map(row => String(row.id)));
       const { rows: [category] } = await tx.execute(sql`
         SELECT id FROM platform.store_categories
         WHERE organization_id = ${organizationId} AND id = ${input.categoryId} AND active
@@ -405,6 +429,7 @@ export class StoreCatalog {
           FOR SHARE
         `);
         if (rows.length !== new Set(input.disciplineIds).size) throw new ConflictException('Uma ou mais modalidades estão indisponíveis.');
+        if (fixedModalities.length && input.disciplineIds.some(value => !officialIds.has(value))) throw new ConflictException('Produtos novos devem usar somente modalidades oficiais.');
       }
       const { rows: [product] } = await tx.execute<{ id: string; revision: number }>(sql`
         INSERT INTO platform.store_products

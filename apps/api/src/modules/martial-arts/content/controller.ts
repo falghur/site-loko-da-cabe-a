@@ -37,6 +37,10 @@ export class SchoolErrors {
       "constraint" in cause && typeof cause.constraint === "string" && cause.constraint.includes("disciplines") && cause.constraint.includes("slug")) {
       reply.header("Cache-Control","no-store"); reply.status(409).send({erro:"Endereço público: esse slug já está em uso. Escolha outro."}); return;
     }
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "23514" &&
+      "constraint" in cause && typeof cause.constraint === "string" && cause.constraint.startsWith("fixed_modalities_")) {
+      reply.header("Cache-Control","no-store"); reply.status(409).send({erro:"Use somente Krav Maga Bukan e Shen Zhen Tao. Vínculos históricos foram preservados."}); return;
+    }
     const code=error instanceof HttpException?error.getStatus():503;
     const body=error instanceof HttpException?error.getResponse():undefined;
     const message=typeof body==='string'?body:body && typeof body==='object' && 'message' in body && typeof body.message==='string'?body.message:'Serviço temporariamente indisponível.';

@@ -36,6 +36,7 @@ export class Classes {
  async save(org:string,id:string|null,actor:string,input:Input){return this.db.transaction(async tx=>{
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1012))`);
   const {rows:[discipline]}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id=${input.disciplineId} FOR SHARE`);if(!discipline)throw new ConflictException('Modalidade não encontrada.');
+  if(id){const {rows:[fixed]}=await tx.execute(sql`SELECT 1 FROM platform.fixed_modalities WHERE organization_id=${org} LIMIT 1`);if(fixed){const {rows:[current]}=await tx.execute(sql`SELECT discipline_id FROM platform.classes WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(current&&current.discipline_id!==input.disciplineId)throw new ConflictException('A modalidade de uma turma existente não pode ser trocada; seus registros históricos foram preservados.');}}
   if(input.instructorIds.length){const {rows}=await tx.execute(sql`SELECT id FROM platform.instructors WHERE organization_id=${org} AND id IN (${sql.join(input.instructorIds.map(value=>sql`${value}`),sql`, `)}) FOR SHARE`);if(rows.length!==input.instructorIds.length)throw new ConflictException('Professor não encontrado.');}
   if (id) {
    const { rows: [different] } = await tx.execute(sql`SELECT 1 FROM platform.classes c

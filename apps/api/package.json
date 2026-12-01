@@ -11,6 +11,7 @@
     "video:worker": "node --import tsx src/core/video/video-worker.ts",
     "test:unit": "node --import tsx --test scripts/test-contacts-contracts.mjs scripts/test-image-processing.mjs scripts/test-local-storage.mjs scripts/test-school-contracts.mjs scripts/test-social-links.mjs scripts/test-video-contracts.mjs",
     "test:automotive-branding": "node --import tsx scripts/test-automotive-branding-media.mjs",
+    "test:fixed-modalities": "node --import tsx scripts/test-fixed-modalities.mjs",
     "start": "node dist/main.js",
     "school-media:report": "node --import tsx src/modules/martial-arts/media/reconcile.ts"
   },

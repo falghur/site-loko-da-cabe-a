@@ -33,13 +33,15 @@ type VideoVariant = "poster" | "optimized" | "source";
 type StoredVideo = {
   id: string; organizationId: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null;
   title: string; description: string | null; transcript: string | null; posterAlt: string | null; state: string;
+  category: string; galleryVisible: boolean; homepageVisible: boolean; featured: boolean; displayOrder: number;
   publicationAuthorized: boolean; published: boolean; durationSeconds: number | null; width: number | null;
   height: number | null; sourceBytes: string | number | null; outputBytes: string | number | null;
   failureMessage: string | null; revision: number; createdBy: string; updatedBy: string;
   createdAt: Date; updatedAt: Date; posterKey?: string | null; videoKey?: string | null; sourceKey?: string | null;
 };
 const columns = sql`id,organization_id AS "organizationId",source_type AS "sourceType",external_url AS "externalUrl",
-  title,description,transcript,poster_alt AS "posterAlt",state,publication_authorized AS "publicationAuthorized",
+  title,description,transcript,poster_alt AS "posterAlt",category,gallery_visible AS "galleryVisible",
+  homepage_visible AS "homepageVisible",featured,display_order AS "displayOrder",state,publication_authorized AS "publicationAuthorized",
   published,duration_seconds AS "durationSeconds",width,height,source_bytes AS "sourceBytes",output_bytes AS "outputBytes",
   failure_message AS "failureMessage",revision,created_by AS "createdBy",updated_by AS "updatedBy",
   created_at AS "createdAt",updated_at AS "updatedAt"`;
@@ -130,12 +132,17 @@ export class VideoLibrary {
 
   private storage(business: VideoBusiness) { return this.stores[business]; }
 
-  async list(business: VideoBusiness, organizationId: string, publicOnly = false) {
+  async list(business: VideoBusiness, organizationId: string, publicOnly = false,
+    filters: { placement?: "gallery" | "homepage"; category?: string } = {}) {
     const { rows } = await this.db(business).execute<StoredVideo>(sql`
       SELECT ${columns} FROM platform.video_media
       WHERE organization_id=${organizationId} AND state <> 'removed'
         AND (${!publicOnly} OR (state='ready' AND published AND publication_authorized))
-      ORDER BY published DESC,created_at DESC,id DESC
+        AND (${!publicOnly || filters.placement !== "gallery"} OR gallery_visible)
+        AND (${!publicOnly || filters.placement !== "homepage"} OR (homepage_visible OR featured))
+        AND (${!publicOnly || !filters.category} OR category=${filters.category ?? ""})
+      ORDER BY CASE WHEN ${publicOnly} THEN featured ELSE false END DESC,
+        CASE WHEN ${publicOnly} THEN display_order ELSE 0 END ASC,published DESC,created_at DESC,id DESC
     `);
     return rows.map((row) => this.view(row, business, publicOnly));
   }
@@ -146,6 +153,8 @@ export class VideoLibrary {
       id: row.id, ...(publicOnly ? {} : { organizationId: row.organizationId }), sourceType: row.sourceType,
       externalUrl: row.externalUrl, embedUrl: external?.embedUrl ?? null, title: row.title,
       description: row.description, transcript: row.transcript, posterAlt: row.posterAlt,
+      category: row.category, galleryVisible: row.galleryVisible, homepageVisible: row.homepageVisible,
+      featured: row.featured, displayOrder: row.displayOrder,
       state: row.state, publicationAuthorized: row.publicationAuthorized, published: row.published,
       durationSeconds: row.durationSeconds, width: row.width, height: row.height,
       sourceBytes: row.sourceBytes === null ? null : Number(row.sourceBytes),
@@ -245,18 +254,29 @@ export class VideoLibrary {
   }
 
   async update(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number,
-    input: Partial<z.infer<typeof videoMetadata>>) {
+    input: Partial<z.infer<typeof videoMetadata>> & Partial<{ category: string; galleryVisible: boolean; homepageVisible: boolean; featured: boolean; displayOrder: number }>) {
+    const categories: Record<VideoBusiness, readonly string[]> = {
+      automotive: ["testimonials", "vehicles", "upcoming_arrivals", "institutional"],
+      "martial-arts": ["testimonials", "krav_maga_bukan", "shen_zhen_tao", "events", "institutional"],
+    };
+    if (input.category && !categories[business].includes(input.category)) throw new BadRequestException("Categoria inválida para este módulo.");
     const db = this.db(business);
     const { rows } = await db.execute<StoredVideo>(sql`
       UPDATE platform.video_media SET
         title=COALESCE(${input.title ?? null},title),description=CASE WHEN ${input.description !== undefined} THEN ${input.description ?? null} ELSE description END,
         transcript=CASE WHEN ${input.transcript !== undefined} THEN ${input.transcript ?? null} ELSE transcript END,
+        category=COALESCE(${input.category ?? null},category),
+        gallery_visible=COALESCE(${input.galleryVisible ?? null},gallery_visible),
+        homepage_visible=COALESCE(${input.homepageVisible ?? null},homepage_visible),
+        featured=COALESCE(${input.featured ?? null},featured),
+        display_order=COALESCE(${input.displayOrder ?? null},display_order),
         revision=revision+1,updated_by=${actor},updated_at=now()
       WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state <> 'removed'
       RETURNING ${columns}
     `);
     if (!rows[0]) throw new ConflictException("O vídeo foi alterado ou removido. Atualize a lista.");
-    await this.event(business, organizationId, id, actor, "updated", {});
+    await this.event(business, organizationId, id, actor, "updated", { category: input.category, galleryVisible: input.galleryVisible,
+      homepageVisible: input.homepageVisible, featured: input.featured, displayOrder: input.displayOrder });
     return this.view(rows[0], business);
   }
 

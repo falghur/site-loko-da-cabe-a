@@ -27,7 +27,7 @@ try{
  const race=await Promise.allSettled([b.id,cStudent.id].map(id=>enrollments.setClassStudent(org,c2.id,id,actor,true)));
  assert.equal(race.filter(result=>result.status==='fulfilled').length,1);
  assert.match(race.find(result=>result.status==='rejected').reason.message,/capacidade/);
- const member=(await enrollments.classStudents(org,c2.id,1,'',true)).items[0];
+ const member=(await enrollments.classStudents(org,c2.id,1,'','members')).items[0];
  assert.equal(member.assigned,true);
  await assert.rejects(()=>enrollments.setClassStudent(org,c2.id,member.id,actor,true),/já está vinculado/);
  await assert.rejects(()=>enrollments.setClassStudent(other,c2.id,member.id,actor,false),/não encontrada/);

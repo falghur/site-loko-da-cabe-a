@@ -114,6 +114,10 @@ Concluído localmente: site Automotive personalizado e painel com gestão de mar
 
 Implementação local cobre biblioteca de vídeo, depoimentos, vídeos em veículos, próximas chegadas, conversão para rascunhos, agenda e promoções opcionais. Migrations `automotive/009–013`, `core/011` e `martial-arts/032–034` aplicadas; checks/builds do workspace, 20 testes unitários da API, `inventory:test`, `auth:test`, integrações de vídeo/agenda/chegadas e readiness passaram. Chromium autenticado verificou agenda e suas transições, biblioteca externa, edição/publicação/remoção de vídeos, depoimentos e cross-promotion, além do envio público de interesse em fixture `_test`. MP4, retry e substituição continuam cobertos por integração, sem ciclo completo de upload no navegador. Vídeos institucionais, logos e fotos autorizadas permanecem pendentes; promoções ficam desativadas até fornecimento e autorização de ativos.
 
+### GOAL 14B.2 — Galeria pública de vídeos
+
+Implementado localmente: páginas públicas `/videos/` para Automotive e Martial Arts, filtros por categoria, navegação e limite de três vídeos por homepage. O painel edita categoria, ordem, destaque e posicionamentos da galeria/home sem duplicar arquivos nem substituir os vínculos contextuais. Migrations aditivas `automotive/014` e `martial-arts/035` preservam vídeos já publicados na homepage e não alteram registros operacionais. Checks/builds dos quatro pacotes, teste de contratos e integração em bancos `_test` passaram. Chromium verificou rotas públicas, resposta à interação, filtros, limite e deduplicação em 375/768/1440 px; capturas ficam em `../screenshots/goal14b2/`. Ver estado detalhado em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-14b2--galeria-pública-de-vídeos).
+
 ## GOAL 13C — Loja Martial Arts
 
 Implementado e validado localmente. Catálogo, categorias, associação opcional por modalidade, variações, mídia, estoque, pedidos de retirada, caixa e integração financeira estão descritos no [guia da loja](../requirements/MARTIAL_ARTS_STORE.md). Fotografias autorizadas e operação SMTP permanecem fora deste GOAL.
@@ -121,3 +125,7 @@ Implementado e validado localmente. Catálogo, categorias, associação opcional
 ## GOAL 13D — Operação Martial Arts
 
 Melhorias em Financeiro, planos, graduações, avaliações iniciais e solicitações da loja. A validação de aceitação local e as condições para habilitar coleta sensível estão registradas no status do projeto e nos guias de Martial Arts.
+
+## GOAL 15A — Modalidades fixas Martial Arts
+
+Concluído localmente: Martial Arts Smoke oferece Krav Maga Bukan e Shen Zhen Tao como modalidades operacionais; a API, o banco e o Admin impedem modalidades e novos vínculos fora desse conjunto. O provisionamento é idempotente e mantém suporte genérico a múltiplas modalidades para outras organizações. A modalidade histórica “Teste” e seus vínculos permanecem preservados, sem transferência automática; decisões sobre classificação manual, foto antiga e conteúdo oficial aguardam a proprietária. O smoke manual do GOAL 14B.2 segue pendente.

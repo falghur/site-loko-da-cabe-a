@@ -29,11 +29,13 @@ export class SchoolContent {
     });
   }
   async disciplines(org:string, publishedOnly:boolean) {
-    const {rows}=await this.db.execute(sql`SELECT d.id,d.slug,d.name,d.summary,d.description,d.history,d.benefits,d.audience,d.display_order AS "displayOrder",d.active,d.published,d.revision,CASE WHEN m.published AND m.removed_at IS NULL THEN m.id ELSE NULL END AS "photoMediaId",v.width AS "photoWidth",v.height AS "photoHeight" FROM platform.disciplines d LEFT JOIN platform.school_media m ON m.organization_id=d.organization_id AND m.id=d.photo_media_id LEFT JOIN platform.school_media_variants v ON v.organization_id=m.organization_id AND v.media_id=m.id AND v.variant='medium' WHERE d.organization_id=${org} AND (${!publishedOnly} OR (d.active AND d.published)) ORDER BY d.display_order,d.id LIMIT 100`);
+    const {rows}=await this.db.execute(sql`SELECT d.id,d.slug,d.name,d.summary,d.description,d.history,d.benefits,d.audience,d.display_order AS "displayOrder",d.active,d.published,d.revision,EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=d.organization_id) AS fixed,EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=d.organization_id AND f.discipline_id=d.id) AS official,CASE WHEN m.published AND m.removed_at IS NULL THEN m.id ELSE NULL END AS "photoMediaId",v.width AS "photoWidth",v.height AS "photoHeight" FROM platform.disciplines d LEFT JOIN platform.school_media m ON m.organization_id=d.organization_id AND m.id=d.photo_media_id LEFT JOIN platform.school_media_variants v ON v.organization_id=m.organization_id AND v.media_id=m.id AND v.variant='medium' WHERE d.organization_id=${org} AND (${!publishedOnly} OR (d.active AND d.published AND (NOT EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=d.organization_id) OR EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=d.organization_id AND f.discipline_id=d.id)))) ORDER BY d.display_order,d.id LIMIT 100`);
     return rows;
   }
   async createDiscipline(org:string,actor:string,input:Discipline) {
     if(input.revision!==0) throw new ConflictException('Revisão inválida.');
+    const {rows:fixed}=await this.db.execute(sql`SELECT 1 FROM platform.fixed_modalities WHERE organization_id=${org} LIMIT 1`);
+    if(fixed.length)throw new ConflictException('Esta organização aceita somente as modalidades oficiais Krav Maga Bukan e Shen Zhen Tao.');
     if(input.photoMediaId){const {rows}=await this.db.execute(sql`SELECT 1 FROM platform.school_media WHERE organization_id=${org} AND id=${input.photoMediaId} AND published AND removed_at IS NULL`);if(!rows.length)throw new ConflictException('A fotografia precisa estar publicada na galeria.');}
     return this.db.transaction(async tx=>{
       const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.disciplines (organization_id,slug,name,summary,description,history,benefits,audience,display_order,photo_media_id,active,published) VALUES (${org},${input.slug},${input.name},${input.summary},${input.description},${input.history},${input.benefits},${input.audience},${input.displayOrder},${input.photoMediaId??null},${input.active},${input.published}) RETURNING id,revision`);
@@ -43,6 +45,11 @@ export class SchoolContent {
     });
   }
   async updateDiscipline(org:string,id:string,actor:string,input:Discipline) {
+    const {rows:[current]}=await this.db.execute(sql`SELECT d.slug,d.name,d.active, f.slug AS "officialSlug",f.name AS "officialName" FROM platform.disciplines d LEFT JOIN platform.fixed_modalities f ON f.organization_id=d.organization_id AND f.discipline_id=d.id WHERE d.organization_id=${org} AND d.id=${id}`);
+    if(!current)throw new ConflictException('Modalidade ausente ou alterada. Atualize e tente novamente.');
+    if(current.officialSlug && (input.slug!==current.officialSlug || input.name!==current.officialName || !input.active))throw new ConflictException('O nome e o endereço público das modalidades oficiais são fixos e elas não podem ser desativadas.');
+    const {rows:fixed}=await this.db.execute(sql`SELECT 1 FROM platform.fixed_modalities WHERE organization_id=${org} LIMIT 1`);
+    if(fixed.length && !current.officialSlug)throw new ConflictException('Modalidade histórica: seus vínculos foram preservados e ela não pode ser publicada ou reativada.');
     if(input.photoMediaId){const {rows}=await this.db.execute(sql`SELECT 1 FROM platform.school_media WHERE organization_id=${org} AND id=${input.photoMediaId} AND published AND removed_at IS NULL`);if(!rows.length)throw new ConflictException('A fotografia precisa estar publicada na galeria.');}
     return this.db.transaction(async tx=>{
       const {rows:[row]}=await tx.execute(sql`UPDATE platform.disciplines SET slug=${input.slug},name=${input.name},summary=${input.summary},description=${input.description},history=${input.history},benefits=${input.benefits},audience=${input.audience},display_order=${input.displayOrder},photo_media_id=${input.photoMediaId??null},active=${input.active},published=${input.published},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} RETURNING id,revision`);
@@ -89,18 +96,24 @@ export class SchoolContent {
         const {rows}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id IN (${sql.join(input.disciplineIds.map(id=>sql`${id}`),sql`, `)}) FOR SHARE`);
         if(rows.length!==input.disciplineIds.length) throw new ConflictException('Uma ou mais modalidades não estão disponíveis.');
       }
+      const {rows:fixedModalities}=await tx.execute(sql`SELECT discipline_id AS id FROM platform.fixed_modalities WHERE organization_id=${org}`);
+      const officialIds=new Set(fixedModalities.map(row=>String(row.id)));
+      const {rows:existingLinks}=id?await tx.execute(sql`SELECT discipline_id AS id FROM platform.instructor_disciplines WHERE organization_id=${org} AND instructor_id=${id}`):{rows:[]};
+      const existingIds=new Set(existingLinks.map(row=>String(row.id)));
+      if(fixedModalities.length&&input.disciplineIds.some(value=>!officialIds.has(value)&&!existingIds.has(value)))throw new ConflictException('Novos vínculos de professores devem usar uma modalidade oficial.');
       let savedId:string;
       if(id) {
         const {rows:[row]}=await tx.execute(sql`UPDATE platform.instructors SET name=${input.name},biography=${input.biography},qualifications=${input.qualifications},graduation=${input.graduation},phone=${input.phone},email=${input.email},platform_user_id=${input.platformUserId},photo_media_id=${input.photoMediaId??null},active=${input.active},published=${input.published},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} RETURNING id`);
         if(!row) throw new ConflictException('Professor ausente ou alterado. Atualize e tente novamente.');
         savedId=String(row.id);
-        await tx.execute(sql`DELETE FROM platform.instructor_disciplines WHERE organization_id=${org} AND instructor_id=${savedId}`);
+        if(fixedModalities.length)await tx.execute(sql`DELETE FROM platform.instructor_disciplines WHERE organization_id=${org} AND instructor_id=${savedId} AND discipline_id IN (${sql.join([...officialIds].map(value=>sql`${value}`),sql`, `)})`);
+        else await tx.execute(sql`DELETE FROM platform.instructor_disciplines WHERE organization_id=${org} AND instructor_id=${savedId}`);
       } else {
         if(input.revision!==0) throw new ConflictException('Revisão inválida.');
         const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.instructors (organization_id,name,biography,qualifications,graduation,phone,email,platform_user_id,photo_media_id,active,published) VALUES (${org},${input.name},${input.biography},${input.qualifications},${input.graduation},${input.phone},${input.email},${input.platformUserId},${input.photoMediaId??null},${input.active},${input.published}) RETURNING id`);
         savedId=String(row.id);
       }
-      for(const disciplineId of input.disciplineIds) await tx.execute(sql`INSERT INTO platform.instructor_disciplines (organization_id,instructor_id,discipline_id) VALUES (${org},${savedId},${disciplineId})`);
+      for(const disciplineId of input.disciplineIds.filter(value=>!fixedModalities.length||officialIds.has(value))) await tx.execute(sql`INSERT INTO platform.instructor_disciplines (organization_id,instructor_id,discipline_id) VALUES (${org},${savedId},${disciplineId})`);
       await tx.execute(sql`INSERT INTO platform.school_content_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'instructor',${savedId},${id?'updated':'created'},${input.revision+1})`);
       return {id:savedId,revision:input.revision+1};
     });

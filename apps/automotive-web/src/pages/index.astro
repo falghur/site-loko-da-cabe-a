@@ -18,8 +18,14 @@ export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
 const [inventory, contactResult, testimonials, promotion, arrivals, videos] = await Promise.all([
-  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos(),
+  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos({ placement: "homepage" }),
 ]);
+const contextualVideoIds = new Set([
+  ...testimonials.map(({ videoId }) => videoId),
+  ...arrivals.flatMap(({ videos }) => videos.map(({ id }) => id)),
+  ...(promotion?.videoId ? [promotion.videoId] : []),
+]);
+const homepageVideos = videos.filter(({ id }) => !contextualVideoIds.has(id)).slice(0, 3);
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
 const brandingImages = contactResult.state === "ready" ? contactResult.images : [];
 const logoImage = brandingImages.find(({ slot }) => slot === "logo");
@@ -170,7 +176,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         </article>)}</div>
       </div>
     </section>}
-    <VideoGallery videos={videos} />
+    <VideoGallery videos={homepageVideos} />
     <CrossPromotion promotion={promotion} />
   </main>
 

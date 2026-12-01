@@ -6,6 +6,8 @@ import { Button, Loading } from "../components/ui";
 
 const itemSchema = z.object({ id: z.string().uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.string().nullable(),
   title: z.string(), description: z.string().nullable(), transcript: z.string().nullable(), posterAlt: z.string().nullable(), state: z.string(),
+  category: z.enum(["testimonials","vehicles","upcoming_arrivals","krav_maga_bukan","shen_zhen_tao","events","institutional"]),
+  galleryVisible: z.boolean(), homepageVisible: z.boolean(), featured: z.boolean(), displayOrder: z.number().int(),
   publicationAuthorized: z.boolean(), published: z.boolean(), durationSeconds: z.number().nullable(), width: z.number().nullable(), height: z.number().nullable(),
   sourceBytes: z.number().nullable(), outputBytes: z.number().nullable(), failureMessage: z.string().nullable(), revision: z.number(),
   posterUrl: z.string().nullable(), playbackUrl: z.string().nullable(), embedUrl: z.string().nullable() });
@@ -70,10 +72,17 @@ export function VideoManager({ business, organization, user, canManage }: Props)
   const [url, setUrl] = useState(""), [file, setFile] = useState<File | null>(null), [authorized, setAuthorized] = useState(false);
   const [progress, setProgress] = useState(0), [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<string | null>(null), [editTitle, setEditTitle] = useState(""), [editDescription, setEditDescription] = useState(""), [editTranscript, setEditTranscript] = useState("");
+  const [editCategory, setEditCategory] = useState<Item["category"]>("institutional"), [editGalleryVisible, setEditGalleryVisible] = useState(true);
+  const [editHomepageVisible, setEditHomepageVisible] = useState(false), [editFeatured, setEditFeatured] = useState(false), [editDisplayOrder, setEditDisplayOrder] = useState("0");
   const [replaceFile, setReplaceFile] = useState<File | null>(null), [posterFile, setPosterFile] = useState<File | null>(null), [posterAlt, setPosterAlt] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   useEffect(() => { if (!file) { setPreviewUrl(null); return; } const objectUrl = URL.createObjectURL(file); setPreviewUrl(objectUrl); return () => URL.revokeObjectURL(objectUrl); }, [file]);
   const list = useQuery({ queryKey: key, queryFn: async ({ signal }) => itemSchema.array().parse((await (await adminRequest(root, { signal })).json()).items) });
+  const categoryOptions = business === "automotive"
+    ? [{ id: "testimonials", label: "Depoimentos" }, { id: "vehicles", label: "Veículos" }, { id: "upcoming_arrivals", label: "O que vem por aí" }, { id: "institutional", label: "Institucional" }]
+    : [{ id: "testimonials", label: "Depoimentos" }, { id: "krav_maga_bukan", label: "Krav Maga Bukan" }, { id: "shen_zhen_tao", label: "Shen Zhen Tao" }, { id: "events", label: "Eventos" }, { id: "institutional", label: "Institucional" }];
+  const beginEdit = (item: Item) => { setEditing(item.id); setEditTitle(item.title); setEditDescription(item.description ?? ""); setEditTranscript(item.transcript ?? "");
+    setEditCategory(item.category); setEditGalleryVisible(item.galleryVisible); setEditHomepageVisible(item.homepageVisible); setEditFeatured(item.featured); setEditDisplayOrder(String(item.displayOrder)); };
   async function send(path: string, method: string, body: unknown) {
     const response = await adminRequest(root + path, { method, headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf }, body: JSON.stringify(body) });
     const json = await response.json(); if (!response.ok) throw new Error(typeof json.erro === "string" ? json.erro : "Não foi possível salvar o vídeo.");
@@ -156,6 +165,12 @@ export function VideoManager({ business, organization, user, canManage }: Props)
         {item.embedUrl && <a href={item.externalUrl || undefined} target="_blank" rel="noopener noreferrer">Abrir vídeo externo</a>}
         <h2>{item.title}</h2><p>{item.description || "Sem descrição."}</p>
         <p>Status: {item.state === "queued" || item.state === "processing" ? "Processando" : item.state === "failed" ? "Falha" : item.published ? "Publicado" : "Rascunho"}</p>
+        <p>Galeria: {item.galleryVisible ? "habilitada" : "oculta"} · Página inicial: {item.homepageVisible || item.featured ? "habilitada" : "oculta"} · Categoria: {categoryOptions.find(option => option.id === item.category)?.label ?? item.category}</p>
+        {item.state === "failed" ? <small>O processamento falhou. Confira a mensagem e tente novamente antes de exibir este vídeo.</small>
+          : item.state !== "ready" ? <small>Este vídeo só poderá aparecer depois que o processamento terminar com sucesso.</small>
+          : !item.published ? <small>Este vídeo ainda é rascunho; publique com autorização confirmada para liberar sua exibição pública.</small>
+          : !item.publicationAuthorized ? <small>A autorização de publicação ainda não está confirmada.</small>
+          : !item.galleryVisible && !item.homepageVisible && !item.featured ? <small>Habilite a galeria ou a página inicial para exibir este vídeo no site.</small> : null}
         <small>{item.sourceType === "upload" ? `${formatSize(item.outputBytes ?? item.sourceBytes)} · ${item.durationSeconds ?? "Aguardando"} s · ${item.width && item.height ? `${item.width}×${item.height}` : "resolução pendente"}` : item.sourceType}</small>
         {item.failureMessage && <p role="alert">{item.failureMessage}</p>}
         {canManage && <div className="stock-actions">
@@ -164,11 +179,21 @@ export function VideoManager({ business, organization, user, canManage }: Props)
           <Button className="secondary" onClick={() => { if (window.confirm(`Remover “${item.title}” da biblioteca?`)) remove.mutate(item); }}>Remover</Button>
         </div>}
         {canManage && <details><summary>Editar vídeo, substituir arquivo ou capa</summary>
-          <form onSubmit={event => { event.preventDefault(); update.mutate({ item, body: { title: editTitle.trim(), description: editDescription || null, transcript: editTranscript || null } }); }}>
-            <label className="field">Título<input className="input" required maxLength={160} value={editing===item.id?editTitle:item.title} onFocus={()=>{if(editing!==item.id){setEditing(item.id);setEditTitle(item.title);setEditDescription(item.description??"");setEditTranscript(item.transcript??"");}}} onChange={e=>setEditTitle(e.target.value)}/></label>
-            <label className="field">Descrição<textarea className="input" maxLength={2000} value={editing===item.id?editDescription:item.description??""} onFocus={()=>{if(editing!==item.id){setEditing(item.id);setEditTitle(item.title);setEditDescription(item.description??"");setEditTranscript(item.transcript??"");}}} onChange={e=>setEditDescription(e.target.value)}/></label>
-            <label className="field">Legenda ou transcrição<textarea className="input" maxLength={10000} value={editing===item.id?editTranscript:item.transcript??""} onFocus={()=>{if(editing!==item.id){setEditing(item.id);setEditTitle(item.title);setEditDescription(item.description??"");setEditTranscript(item.transcript??"");}}} onChange={e=>setEditTranscript(e.target.value)}/></label>
-            <Button className="secondary" type="submit" disabled={update.isPending}>Salvar dados</Button>
+          <form onSubmit={event => { event.preventDefault(); const active = editing === item.id;
+            update.mutate({ item, body: { title: (active ? editTitle : item.title).trim(), description: (active ? editDescription : item.description ?? "") || null,
+              transcript: (active ? editTranscript : item.transcript ?? "") || null, category: active ? editCategory : item.category,
+              galleryVisible: active ? editGalleryVisible : item.galleryVisible, homepageVisible: active ? editHomepageVisible : item.homepageVisible,
+              featured: active ? editFeatured : item.featured, displayOrder: Number(active ? editDisplayOrder : item.displayOrder) } }); }}>
+            <label className="field">Título<input className="input" required maxLength={160} value={editing===item.id?editTitle:item.title} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditTitle(e.target.value)}/></label>
+            <label className="field">Descrição<textarea className="input" maxLength={2000} value={editing===item.id?editDescription:item.description??""} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditDescription(e.target.value)}/></label>
+            <label className="field">Legenda ou transcrição<textarea className="input" maxLength={10000} value={editing===item.id?editTranscript:item.transcript??""} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditTranscript(e.target.value)}/></label>
+            <label className="field">Categoria<select className="input" value={editing===item.id?editCategory:item.category} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditCategory(e.target.value as Item["category"])}>{categoryOptions.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
+            <label className="field">Ordem na galeria<input className="input" type="number" min="0" max="10000" value={editing===item.id?editDisplayOrder:item.displayOrder} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditDisplayOrder(e.target.value)}/></label>
+            <label className="stock-checks"><input type="checkbox" checked={editing===item.id?editGalleryVisible:item.galleryVisible} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditGalleryVisible(e.target.checked)}/> Exibir na galeria pública</label>
+            <label className="stock-checks"><input type="checkbox" checked={editing===item.id?editHomepageVisible:item.homepageVisible} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditHomepageVisible(e.target.checked)}/> Permitir na página inicial</label>
+            <label className="stock-checks"><input type="checkbox" checked={editing===item.id?editFeatured:item.featured} onFocus={()=>{if(editing!==item.id)beginEdit(item);}} onChange={e=>setEditFeatured(e.target.checked)}/> Marcar como destaque</label>
+            <small>Vídeos independentes podem aparecer na galeria sem vínculo. Os vínculos com veículo, depoimento, chegada e promoção continuam sendo configurados em suas respectivas áreas. A exibição sempre exige processamento concluído, publicação e autorização.</small>
+            <Button className="secondary" type="submit" disabled={update.isPending}>Salvar dados e exibição</Button>
           </form>
           {item.sourceType==="upload" && <><label className="field">Substituir MP4<input className="input" type="file" accept="video/mp4,.mp4" onChange={e=>setReplaceFile(e.target.files?.[0]??null)}/></label>
             <label><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/> Confirmo autorização para publicar pessoas identificáveis no arquivo substituto.</label>

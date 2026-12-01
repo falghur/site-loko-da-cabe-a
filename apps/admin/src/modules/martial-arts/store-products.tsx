@@ -192,6 +192,8 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
             <input type="checkbox" name="disciplineId" value={discipline.id}
               defaultChecked={editing?.disciplineIds.includes(discipline.id)}/>{discipline.name}
           </label>) : <p>{schoolDisciplines.isPending ? 'Carregando modalidades…' : 'Cadastre modalidades para relacioná-las aos produtos.'}</p>}
+          {!!editing?.disciplineIds.some(id => !schoolDisciplines.data?.some(discipline => discipline.id === id)) &&
+            <p>Vínculos com modalidades históricas serão preservados e não aparecerão na loja pública.</p>}
           {schoolDisciplines.isError && <p role="alert">Modalidades indisponíveis.</p>}
         </fieldset>
         <label>Resumo<textarea name="summary" maxLength={500} defaultValue={editing?.summary}/></label>

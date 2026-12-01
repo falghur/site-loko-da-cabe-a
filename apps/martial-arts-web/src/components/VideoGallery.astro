@@ -1,54 +1,53 @@
 ---
-interface Video {
-  id: string;
-  sourceType: "upload" | "youtube" | "instagram";
-  externalUrl: string | null;
-  embedUrl: string | null;
-  title: string;
-  description: string | null;
-  width: number | null;
-  height: number | null;
-  posterAlt: string | null;
-  posterUrl: string | null;
-  playbackUrl: string | null;
-}
-
-const { videos } = Astro.props as { videos: Video[] };
+interface Video { id: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null; embedUrl: string | null; title: string;
+  description: string | null; category: "testimonials" | "krav_maga_bukan" | "shen_zhen_tao" | "events" | "institutional";
+  featured: boolean; displayOrder: number; width: number | null; height: number | null; posterAlt: string | null; posterUrl: string | null; playbackUrl: string | null }
+const { videos, mode = "home", heading = "Vídeos", eyebrow = "Vídeos publicados", emptyMessage = "Ainda não há vídeos publicados nesta categoria." } = Astro.props as {
+  videos: Video[]; mode?: "home" | "gallery"; heading?: string; eyebrow?: string; emptyMessage?: string;
+};
+const categoryNames: Record<Video["category"], string> = { testimonials: "Depoimentos", krav_maga_bukan: "Krav Maga Bukan", shen_zhen_tao: "Shen Zhen Tao", events: "Eventos", institutional: "Institucional" };
 const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTube" : "Instagram";
 ---
-
-{videos.length > 0 && <section class="section video-gallery" aria-labelledby="published-videos-title">
-  <span class="eyebrow">Vídeos publicados</span>
-  <h2 id="published-videos-title">Vídeos</h2>
-  <div class="video-grid">
-    {videos.map((video) => <article class="video-card">
-      {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || undefined}
-        aria-label={video.title} style={`aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
-        <source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.
-      </video> : video.embedUrl ? <>
-        <iframe src={video.embedUrl} title={video.title} loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
-          allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
-        {video.externalUrl && <a class="video-fallback" href={video.externalUrl} target="_blank" rel="noopener noreferrer">
-          Se o vídeo não abrir, assista no {providerName(video.sourceType)} ↗
-        </a>}
-      </> : video.externalUrl && <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">
-        {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || ""} loading="lazy" />}
-        <span>Assistir “{video.title}” no {providerName(video.sourceType)} ↗</span>
-      </a>}
-      <div class="video-copy"><h3>{video.title}</h3>{video.description && <p>{video.description}</p>}</div>
-    </article>)}
+{(mode === "gallery" || videos.length > 0) && <section class:list={["video-gallery", { "video-gallery--page": mode === "gallery" }]} aria-labelledby="published-videos-title">
+  <div class="container"><div class="section-heading"><span class="eyebrow">{eyebrow}</span><h2 id="published-videos-title">{heading}</h2></div>
+    {videos.length > 0 ? <div class="video-grid">{videos.map((video) => <article class="video-card" data-video-id={video.id}>
+      <div class="video-frame" style={`aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
+        {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || undefined} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
+        : video.embedUrl ? <button class:list={["video-play", { "video-play--plain": !video.posterUrl }]} type="button" data-video-player={video.embedUrl} data-video-title={video.title} aria-label={`Reproduzir ${video.title} no YouTube`}>
+          {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span class="play-symbol" aria-hidden="true"></span><span class="video-play-label">Reproduzir vídeo</span>
+        </button>
+        : video.externalUrl ? <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">{video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span>Assistir “{video.title}” no {providerName(video.sourceType)} ↗</span></a>
+        : <p>Este vídeo está indisponível.</p>}
+        {video.playbackUrl && <p class="video-error" hidden>Não foi possível reproduzir este vídeo. Tente novamente mais tarde.</p>}
+      </div>{video.embedUrl && video.externalUrl && <a class="video-fallback" href={video.externalUrl} target="_blank" rel="noopener noreferrer">Se o player não abrir, assista no YouTube ↗</a>}
+      <div class="video-copy"><div class="video-tags"><span>{categoryNames[video.category]}</span>{video.featured && <span>Destaque</span>}</div><h3>{video.title}</h3>{video.description && <p>{video.description}</p>}</div>
+    </article>)}</div> : <p class="video-empty">{emptyMessage}</p>}
+    {mode === "home" && <a class="video-all-link" href="/videos/">Ver todos os vídeos <span aria-hidden="true">↗</span></a>}
   </div>
 </section>}
-
+<script>
+  document.addEventListener("click", (event) => { const target = event.target; if (!(target instanceof Element)) return;
+    const button = target.closest<HTMLButtonElement>("[data-video-player]"); if (!button) return;
+    let url: URL; try { url = new URL(button.dataset.videoPlayer ?? ""); } catch { return; }
+    if (url.protocol !== "https:" || url.hostname !== "www.youtube-nocookie.com") return;
+    const frame = document.createElement("iframe"); frame.src = url.href; frame.title = button.dataset.videoTitle ?? "Vídeo do YouTube";
+    frame.allow = "encrypted-media; picture-in-picture; web-share"; frame.allowFullscreen = true; frame.referrerPolicy = "strict-origin-when-cross-origin"; frame.loading = "eager"; button.replaceWith(frame);
+  });
+  document.querySelectorAll<HTMLVideoElement>(".video-frame video").forEach(video => video.addEventListener("error", () => {
+    const message = video.closest(".video-frame")?.querySelector<HTMLElement>(".video-error"); if (message) message.hidden = false;
+  }));
+</script>
 <style>
-  .video-gallery { border-top: 1px solid var(--line); }
-  .video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
-  .video-card { min-width: 0; border-top: 1px solid var(--line); padding-top: 1rem; }
-  .video-card video, .video-card iframe, .video-external img { display: block; width: 100%; max-height: 32rem; border: 0; background: #252523; }
-  .video-card video { object-fit: contain; }
-  .video-card iframe { aspect-ratio: 16 / 9; }
-  .video-external img { aspect-ratio: 16 / 9; object-fit: contain; }
-  .video-fallback, .video-external span { display: inline-block; margin-top: .75rem; text-decoration: underline; text-underline-offset: .2em; }
-  .video-copy h3 { margin-block: 1rem .35rem; font-size: 1.25rem; }
-  .video-copy p { max-width: 48rem; }
+  .video-gallery { border-top: 1px solid var(--line); }.video-gallery--page { min-height: 48vh; border-top: 0; padding-top: clamp(2rem, 5vw, 5rem); }
+  .section-heading { margin-bottom: 2rem; }.video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
+  .video-card { min-width: 0; border-top: 1px solid var(--line); padding-top: 1rem; }.video-frame { position: relative; width: 100%; max-height: 36rem; overflow: hidden; background: #252523; }
+  .video-frame video, .video-frame iframe, .video-play, .video-external img { display: block; width: 100%; height: 100%; max-height: 36rem; border: 0; background: #252523; }
+  .video-frame video { object-fit: contain; }.video-frame iframe { position: absolute; inset: 0; }.video-play { position: absolute; inset: 0; padding: 0; color: white; cursor: pointer; }.video-play--plain { background: #25232a; }
+  .video-play img, .video-external img { width: 100%; height: 100%; object-fit: cover; }.play-symbol { position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: rgb(0 0 0 / .72); }
+  .play-symbol::after { content: ""; width: 0; height: 0; margin-left: .2rem; border-top: .6rem solid transparent; border-bottom: .6rem solid transparent; border-left: .85rem solid white; }
+  .video-play-label { position: absolute; left: .75rem; bottom: .75rem; padding: .35rem .55rem; background: rgb(0 0 0 / .7); }.video-external { display: block; width: 100%; height: 100%; }
+  .video-fallback { display: inline-block; margin-top: .65rem; text-decoration: underline; text-underline-offset: .2em; }.video-external span { position: absolute; bottom: .75rem; left: .75rem; z-index: 2; color: white; text-shadow: 0 1px 3px black; text-decoration: underline; }
+  .video-error { position: absolute; inset: auto 0 0; padding: .65rem; background: #fff; color: #7a211b; }.video-copy h3 { margin-block: 1rem .35rem; font-size: 1.25rem; }
+  .video-tags { display: flex; gap: .5rem; flex-wrap: wrap; color: #65625d; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }.video-empty { padding: 2rem; border: 1px solid var(--line); }
+  .video-all-link { display: inline-block; margin-top: 2rem; text-underline-offset: .2em; } @media (max-width: 40rem) { .video-grid { grid-template-columns: 1fr; } }
 </style>

@@ -14,6 +14,7 @@
     "provision": "node scripts/provision.mjs",
     "migrate": "node scripts/migrate.mjs",
     "status": "node scripts/migrate.mjs --status",
+    "provision:martial-modalities": "node scripts/provision-fixed-modalities.mjs",
     "test:integration": "node scripts/test-integration.mjs",
     "auth:import": "node scripts/import-legacy-auth.mjs",
     "auth:provision": "node scripts/provision-identity.mjs",

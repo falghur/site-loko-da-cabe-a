@@ -32,7 +32,11 @@ const replaceQuery = uploadQuery.extend({ revision: z.coerce.number().int().posi
 const updateInput = z.strictObject({
   revision: z.number().int().positive(), title: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(2000).nullable().optional(), transcript: z.string().trim().max(10000).nullable().optional(),
+  category: z.enum(["testimonials","vehicles","upcoming_arrivals","krav_maga_bukan","shen_zhen_tao","events","institutional"]).optional(),
+  galleryVisible: z.boolean().optional(), homepageVisible: z.boolean().optional(), featured: z.boolean().optional(),
+  displayOrder: z.number().int().min(0).max(10000).optional(),
 });
+const publicVideoQuery = z.strictObject({ placement: z.enum(["gallery","homepage"]).optional(), category: z.string().max(40).optional() });
 const publishInput = z.strictObject({ revision: z.number().int().positive(), published: z.boolean(), authorized: z.boolean().optional().default(false) });
 const revisionInput = z.strictObject({ revision: z.number().int().positive() });
 const removeVideoQuery = z.strictObject({ revision: z.coerce.number().int().positive() });
@@ -302,10 +306,14 @@ export class VideoController {
 
   @Get("public/:business/:organizationId/videos")
   @Header("Cache-Control", "no-store")
-  async publicList(@Param("business") rawBusiness: string, @Param("organizationId") rawOrg: string) {
+  async publicList(@Param("business") rawBusiness: string, @Param("organizationId") rawOrg: string, @Query() rawQuery: unknown) {
     const business = this.business(rawBusiness), org = parse(publicOrg, { organization: rawOrg }).organization;
     if (!await this.isPublicBusiness(business, org)) return { items: [] };
-    return { items: await this.videos.list(business, org, true) };
+    const query = parse(publicVideoQuery, rawQuery);
+    const allowed = business === "automotive" ? ["testimonials","vehicles","upcoming_arrivals","institutional"] :
+      ["testimonials","krav_maga_bukan","shen_zhen_tao","events","institutional"];
+    if (query.category && !allowed.includes(query.category)) throw new BadRequestException("Categoria inválida para este módulo.");
+    return { items: await this.videos.list(business, org, true, { placement: query.placement ?? "gallery", category: query.category }) };
   }
 
   @Get("public/:business/:organizationId/videos/:id/poster")

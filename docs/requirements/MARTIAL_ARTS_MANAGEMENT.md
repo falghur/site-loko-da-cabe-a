@@ -8,6 +8,20 @@ A navegação administrativa inclui **Vídeos** e **Divulgação automotiva**. A
 
 A promoção para Guara Motors é opcional e começa desativada. Para exibi-la no site, configure o texto, a URL de destino e um vídeo da própria organização em estado pronto, publicado e autorizado. A seção não acessa alunos, responsáveis ou dados escolares. Logos e vídeos institucionais aprovados continuam pendentes; consulte [`ASSET_SOURCES.md`](../ASSET_SOURCES.md) antes de habilitar publicação real.
 
+## Galeria pública de vídeos — GOAL 14B.2
+
+`/videos/` reúne mídias prontas, publicadas e autorizadas nas categorias Depoimentos, Krav Maga Bukan, Shen Zhen Tao, Eventos e Institucional. A categoria é uma classificação editorial do vídeo, não cria nem altera modalidades ou eventos. Vídeos podem aparecer sem associação contextual; vínculos institucionais existentes continuam geridos na seção de divulgação. No painel, categoria, ordem, destaque, visibilidade na galeria e inclusão na página inicial são campos independentes. A homepage mostra até três itens e remove da seleção o vídeo já usado pela promoção institucional. `martial-arts/035_video_gallery.sql` adiciona esses metadados e preserva na home os vídeos que já estavam publicados.
+
+## Modalidades operacionais fixas — GOAL 15A
+
+Na organização local Martial Arts Smoke, as únicas modalidades operacionais são **Krav Maga Bukan** (`krav-maga-bukan`) e **Shen Zhen Tao** (`shen-zhen-tao`). O provisionador `pnpm --filter @platform/database provision:martial-modalities <organization-uuid>` usa esses slugs como identificadores estáveis e pode ser repetido sem duplicar registros. O conjunto fixo é armazenado por organização; cadastros sem essa política mantêm o suporte genérico a múltiplas modalidades.
+
+Para a organização fixa, o Admin não oferece **Adicionar** nem exclusão. A API e o PostgreSQL rejeitam modalidades adicionais, renomear/desativar as oficiais, reativar/publicar uma modalidade histórica e criar novos vínculos operacionais com ela. Nome e slug oficiais são imutáveis; descrição, história, benefícios, foto autorizada, ordem e publicação continuam editáveis. Referências de turma existentes não podem ser transferidas para outra modalidade. Matrículas, turmas, presenças, graduações, exames, instrutores, planos, produtos, solicitações e cobranças históricas permanecem acessíveis segundo as permissões administrativas. Estudantes ainda podem ter matrículas independentes nas duas modalidades.
+
+A modalidade local **Teste** tinha dependências antes do provisionamento: 2 turmas, 1 sessão, 1 presença, 1 matrícula, 1 solicitação experimental, 1 vínculo de instrutor, 1 nível, 1 estado e 1 evento de graduação, 1 exame, 1 produto relacionado e 1 foto publicada associada. Não havia vínculo direto a plano financeiro. O aluno da matrícula tinha 2 cobranças e 1 pagamento, que o modelo atual relaciona ao aluno, não à modalidade. Por isso, “Teste” foi mantida inativa e não publicada; seus registros, IDs e relações não foram apagados ou transferidos. Os horários antigos deixam de aparecer no site, e produtos relacionados apenas a uma modalidade histórica ficam fora da vitrine pública.
+
+**Decisões pendentes da proprietária:** definir se algum registro histórico será manualmente classificado em Krav Maga Bukan ou Shen Zhen Tao; confirmar se a foto de “Teste” pode ser reutilizada; fornecer descrições e fotos oficiais. O financeiro não atribui cobranças diretamente a uma modalidade. Graduações permanecem configuráveis e nenhuma sequência ou requisito foi inventado. O smoke manual do GOAL 14B.2 continua pendente.
+
 ## Fonte de dados e acesso
 
 - Conteúdo escolar e operações ficam no banco `martial_arts`; identidades, organizações, memberships e permissões ficam em `platform_core`.

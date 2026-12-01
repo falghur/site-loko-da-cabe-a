@@ -28,6 +28,7 @@ const vehicle = z.object({
 const publishedVideo = z.object({
   id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]),
   externalUrl: z.url().nullable(), embedUrl: z.url().nullable(), title: z.string(), description: z.string().nullable(),
+  category: z.enum(["testimonials","vehicles","upcoming_arrivals","institutional"]), featured: z.boolean(), displayOrder: z.number().int(),
   width: dimension.nullable(), height: dimension.nullable(), posterAlt: z.string().nullable(),
   posterUrl: z.string().nullable(), playbackUrl: z.string().nullable(),
 });
@@ -35,7 +36,7 @@ const publishedVideoPage = z.object({ items: z.array(publishedVideo).max(100) })
 const page = z.object({
   items: z.array(vehicle).max(100), page: dimension, pageSize: dimension.max(100), hasMore: z.boolean(),
 });
-const testimonialPage = z.object({ items: z.array(z.object({ id: z.uuid(), title: z.string(), displayName: z.string().nullable(), description: z.string().nullable(),
+const testimonialPage = z.object({ items: z.array(z.object({ id: z.uuid(), videoId: z.uuid(), title: z.string(), displayName: z.string().nullable(), description: z.string().nullable(),
   featured: z.boolean(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.url().nullable(), posterAlt: z.string().nullable(),
   posterUrl: z.string().nullable(), playbackUrl: z.string().nullable(), transcript: z.string().nullable() })).max(200) });
 const promotion = z.object({ enabled: z.literal(true), eyebrow: z.string(), heading: z.string(), description: z.string().nullable(), destinationUrl: z.url(),
@@ -101,11 +102,13 @@ export async function liveTestimonials() {
   } catch { return []; }
 }
 
-export async function liveVideos() {
+export async function liveVideos(filters: { placement?: "gallery" | "homepage"; category?: string } = {}) {
   try {
     const org = publicOrganization();
     if (!org) return [];
     const url = new URL(`/public/automotive/${org}/videos`, process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN ?? "http://api:3000");
+    if (filters.placement) url.searchParams.set("placement", filters.placement);
+    if (filters.category) url.searchParams.set("category", filters.category);
     const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
     if (!response.ok) return [];
     const parsed = publishedVideoPage.safeParse(await response.json());

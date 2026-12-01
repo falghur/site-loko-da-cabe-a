@@ -6,6 +6,10 @@ No painel Automotive, use **Vídeos** para adicionar MP4 ou links de YouTube/Ins
 
 Configure `MEDIA_STORAGE_ROOT` para armazenamento persistente local (o padrão do Compose é `/var/lib/platform/media`). Cada negócio usa subdiretório próprio. O volume não deve ser removido durante operação: vídeos originais, versões processadas e posters ocupam disco; acompanhe o espaço em `platform.video_media` e no volume. O processamento usa rede Docker interna, até 2 CPUs e 1 GiB de memória, com temporários em tmpfs. Faça backup de arquivos e bancos juntos. Produção/R2 não está configurada por este GOAL.
 
+## Galeria pública — GOAL 14B.2
+
+`/videos/` reúne apenas mídias prontas, publicadas e autorizadas. As categorias são Depoimentos, Veículos, O que vem por aí e Institucional. Vídeos podem ser independentes ou permanecer associados a veículo, depoimento, chegada ou promoção pelos menus já existentes; mudar um vínculo não duplica nem envia novamente o arquivo. O painel controla categoria, ordem, destaque, inclusão na galeria e permissão para aparecer na página inicial. A página inicial mostra até três vídeos elegíveis e mantém as seções contextuais de depoimentos, chegadas e promoção. A migration `automotive/014_video_gallery.sql` adiciona metadados com valores padrão e conserva a presença na home dos vídeos que já estavam publicados.
+
 Envie somente conteúdo próprio ou com autorização. A confirmação de publicação é obrigatória para pessoas identificáveis. Não baixe nem copie mídia de Instagram ou YouTube. Links externos abrem em nova aba como fallback; o site não busca URLs externas no servidor nem inicia players de terceiros automaticamente.
 
 Em **Depoimentos**, associe um vídeo pronto, preencha título e opcionalmente nome/descrição, depois autorize e publique. Depoimentos não exigem cadastro em leads. O bloco público fica oculto quando não houver conteúdo publicado autorizado. Para associar vídeos ao veículo, abra a ficha do veículo e use **Vídeos do veículo**; a biblioteca e a galeria de fotos seguem separadas.

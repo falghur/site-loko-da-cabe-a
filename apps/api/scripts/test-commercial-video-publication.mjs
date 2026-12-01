@@ -15,6 +15,25 @@ try {
     await assert.rejects(() => videos.publish(business, other, video.id, actor, 1, true, true));
     const published = await videos.publish(business, org, video.id, actor, 1, true, true);
     assert.equal((await videos.list(business, org, true)).length, 1);
+    assert.equal(published.category, 'institutional');
+    assert.equal(published.galleryVisible, true);
+    assert.equal(published.homepageVisible, false);
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage' })).length, 0);
+    const category = business === 'automotive' ? 'vehicles' : 'krav_maga_bukan';
+    const invalidCategory = business === 'automotive' ? 'krav_maga_bukan' : 'vehicles';
+    await assert.rejects(() => videos.update(business, org, video.id, actor, published.revision, { category: invalidCategory }), /Categoria inválida/);
+    const placement = await videos.update(business, org, video.id, actor, published.revision,
+      { category, galleryVisible: false, homepageVisible: true, featured: false, displayOrder: 4 });
+    assert.equal((await videos.list(business, org, true, { placement: 'gallery' })).length, 0);
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage' })).length, 1);
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage', category })).length, 1);
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage', category: 'institutional' })).length, 0);
+    const featured = await videos.update(business, org, video.id, actor, placement.revision, { homepageVisible: false, featured: true });
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage' })).length, 1);
+    const restored = await videos.update(business, org, video.id, actor, featured.revision,
+      { galleryVisible: true, homepageVisible: false, featured: false });
+    assert.equal((await videos.list(business, org, true, { placement: 'gallery' })).length, 1);
+    assert.equal((await videos.list(business, org, true, { placement: 'homepage' })).length, 0);
     assert.equal((await videos.list(business, other, true)).length, 0);
     const promo = { revision: 0, enabled: true, eyebrow: 'Fixture', heading: 'Fixture', description: null, destinationUrl: 'http://localhost:4321/', ctaLabel: 'Conhecer', videoId: video.id };
     await assert.rejects(() => service.savePromotion(business, other, actor, promo));
@@ -32,7 +51,7 @@ try {
     }
     await service.savePromotion(business, org, actor, { ...promo, revision: 1, enabled: false });
     assert.equal(await service.promotion(business, org, true), null);
-    await videos.publish(business, org, video.id, actor, published.revision, false, false);
+    await videos.publish(business, org, video.id, actor, restored.revision, false, false);
     assert.equal((await videos.list(business, org, true)).length, 0);
   }
   console.log('Vídeos externos, autorização, depoimentos, promoções e isolamento verificados em _test.');
