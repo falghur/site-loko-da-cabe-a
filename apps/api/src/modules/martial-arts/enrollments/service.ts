@@ -3,6 +3,7 @@ import { sql } from '@platform/database';
 import type { z } from 'zod';
 import { DatabaseService } from '../../../core/database/database.service.js';
 import type { enrollmentInput } from './contracts.js';
+import type { MartialTransaction } from '../database-types.js';
 type Input=z.infer<typeof enrollmentInput>;
 @Injectable()
 export class Enrollments {
@@ -34,7 +35,9 @@ export class Enrollments {
  }
 
  async setClassStudent(org: string, classId: string, studentId: string, actor: string, assigned: boolean) {
-  return this.db.transaction(async (tx) => {
+  return this.db.transaction(tx => this.setClassStudentInTransaction(tx,org,classId,studentId,actor,assigned));
+ }
+ async setClassStudentInTransaction(tx:MartialTransaction,org: string, classId: string, studentId: string, actor: string, assigned: boolean) {
    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1012))`);
    const { rows: [klass] } = await tx.execute<{ discipline_id: string; capacity: number; active: boolean }>(sql`
      SELECT discipline_id,capacity,active FROM platform.classes WHERE organization_id=${org} AND id=${classId} FOR UPDATE
@@ -77,9 +80,9 @@ export class Enrollments {
      VALUES (${org},${actor},'enrollment',${enrollment.id},${assigned ? "class_assigned" : "class_removed"},${enrollment.revision+1})
    `);
    return { assigned };
-  });
  }
- async save(org:string,id:string|null,actor:string,input:Input){return this.db.transaction(async tx=>{
+ async save(org:string,id:string|null,actor:string,input:Input){return this.db.transaction(tx=>this.saveInTransaction(tx,org,id,actor,input));}
+ async saveInTransaction(tx:MartialTransaction,org:string,id:string|null,actor:string,input:Input){
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1012))`);
   const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${input.studentId} FOR SHARE`);if(!student)throw new ConflictException('Aluno não encontrado.');
   const {rows:[discipline]}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id=${input.disciplineId} FOR SHARE`);if(!discipline)throw new ConflictException('Modalidade não encontrada.');
@@ -101,5 +104,5 @@ export class Enrollments {
   for(const classId of existing)if(!input.classIds.includes(classId))await tx.execute(sql`UPDATE platform.enrollment_classes SET ended_at=now() WHERE organization_id=${org} AND enrollment_id=${saved} AND class_id=${classId} AND ended_at IS NULL`);
   await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'enrollment',${saved},${id?'updated':'created'},${input.revision+1})`);
   return {id:saved,revision:input.revision+1};
- });}
+ }
 }

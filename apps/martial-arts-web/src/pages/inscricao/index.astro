@@ -1,0 +1,144 @@
+---
+import Base from "../../layouts/Base.astro";
+Astro.response.headers.set("Cache-Control", "no-store, private");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("X-Content-Type-Options", "nosniff");
+---
+<Base title="Solicitação de inscrição" description="Formulário privado de solicitação de inscrição." privatePage>
+  <section class="registration" aria-labelledby="registration-title">
+    <p class="registration-kicker">Artes marciais</p>
+    <h1 id="registration-title">Solicitação de inscrição</h1>
+    <p id="campaign-name" class="registration-copy">Validando o link de inscrição…</p>
+    <p id="registration-status" role="status" aria-live="polite"></p>
+    <form id="registration-form" hidden>
+      <div class="registration-grid">
+        <label>Nome completo <span aria-hidden="true">*</span><input name="fullName" required maxlength="150" autocomplete="name"/></label>
+        <label>Data de nascimento <span aria-hidden="true">*</span><input name="dateOfBirth" type="date" required autocomplete="bday"/></label>
+        <label>WhatsApp com DDD <span aria-hidden="true">*</span><input name="phone" type="tel" required maxlength="32" autocomplete="tel" placeholder="(11) 99999-9999"/></label>
+        <label>E-mail (opcional)<input name="email" type="email" maxlength="254" autocomplete="email"/></label>
+      </div>
+      <fieldset>
+        <legend>Modalidade(s) de interesse <span aria-hidden="true">*</span></legend>
+        <div id="registration-modalities" class="registration-options"></div>
+      </fieldset>
+      <label>Quando pretende começar? (opcional)<input name="approximateStartDate" type="date"/></label>
+      <fieldset id="guardian-fields" hidden>
+        <legend>Responsável legal</legend>
+        <p>Como a pessoa inscrita tem menos de 18 anos, precisamos dos dados do responsável.</p>
+        <div class="registration-grid">
+          <label>Nome do responsável <span aria-hidden="true">*</span><input name="guardianName" maxlength="150" autocomplete="name"/></label>
+          <label>WhatsApp do responsável <span aria-hidden="true">*</span><input name="guardianPhone" type="tel" maxlength="32" placeholder="(11) 99999-9999"/></label>
+          <label>E-mail do responsável (opcional)<input name="guardianEmail" type="email" maxlength="254" autocomplete="email"/></label>
+        </div>
+      </fieldset>
+      <label class="registration-honeypot" aria-hidden="true">Não preencha este campo<input name="website" tabindex="-1" autocomplete="off"/></label>
+      <label class="registration-consent"><input name="privacyAccepted" type="checkbox" required/><span>Autorizo o uso destes dados pela escola para analisar esta solicitação de inscrição. Consulte o aviso de privacidade da escola para entender o tratamento e a retenção dos dados.</span></label>
+      <button class="registration-submit" type="submit">Enviar solicitação</button>
+    </form>
+  </section>
+</Base>
+
+<style>
+  .registration{width:min(100% - 2rem,760px);margin:clamp(2rem,7vw,5rem) auto;padding:clamp(1.25rem,4vw,3rem);background:#fff;border:1px solid #ded8cc;border-radius:1rem;box-shadow:0 1rem 3rem #1e2b2210}
+  .registration-kicker{margin:0;color:#876d3c;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+  .registration h1{margin:.5rem 0;font-family:Georgia,serif;font-size:clamp(2rem,6vw,3rem);font-weight:500}
+  .registration-copy{color:#555;line-height:1.6}.registration form{display:grid;gap:1.25rem;margin-top:1.75rem}
+  .registration-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+  .registration label{display:grid;gap:.4rem;font-size:.94rem;font-weight:600}
+  .registration input:not([type=checkbox]),.registration textarea{width:100%;min-height:2.8rem;border:1px solid #b9b4aa;border-radius:.5rem;padding:.65rem .75rem;font:inherit;font-weight:400;background:#fff}
+  .registration fieldset{min-width:0;border:1px solid #ded8cc;border-radius:.65rem;padding:1rem}
+  .registration legend{padding:0 .4rem;font-weight:700}.registration-options{display:grid;gap:.75rem}
+  .registration-option{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:.6rem}.registration-option input{margin-top:.35rem}
+  .registration-option span{font-weight:600}.registration-option textarea{grid-column:2;min-height:2.5rem;resize:vertical}
+  .registration-consent{grid-template-columns:auto 1fr;align-items:start;font-weight:400!important;line-height:1.5}.registration-consent input{margin-top:.25rem}
+  .registration-submit{min-height:3rem;padding:.75rem 1rem;border:0;border-radius:.5rem;background:#273b31;color:white;font:inherit;font-weight:700;cursor:pointer}
+  .registration-submit:disabled{opacity:.65;cursor:wait}.registration-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+  #registration-status{min-height:1.5em;color:#7b2e25}#registration-status[data-kind=success]{color:#276344}
+  @media(max-width:600px){.registration-grid{grid-template-columns:1fr}.registration{width:min(100% - 1rem,760px);padding:1.25rem}}
+</style>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("#registration-form");
+  const status = document.querySelector<HTMLElement>("#registration-status");
+  const campaignName = document.querySelector<HTMLElement>("#campaign-name");
+  const modalitiesElement = document.querySelector<HTMLElement>("#registration-modalities");
+  const guardianFields = document.querySelector<HTMLFieldSetElement>("#guardian-fields");
+  const token = window.location.hash.slice(1);
+  const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+  const showError = (message: string) => { if (status) { status.textContent = message; status.dataset.kind = "error"; } };
+
+  if (!form || !status || !campaignName || !modalitiesElement || !guardianFields) throw new Error("Formulário indisponível.");
+  if (!tokenPattern.test(token)) {
+    campaignName.textContent = "Este link não está disponível. Peça à escola um link de inscrição ativo.";
+  } else {
+    fetch("/api/public/registrations/campaign", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), cache: "no-store",
+    }).then(async (response) => {
+      const result = await response.json() as { available?: boolean; campaign?: { name: string }; modalities?: Array<{ slug: string; name: string }> };
+      if (!response.ok || !result.available || !result.campaign || !result.modalities?.length) {
+        campaignName.textContent = "Este link não está disponível. Peça à escola um link de inscrição ativo.";
+        return;
+      }
+      campaignName.textContent = result.campaign.name;
+      for (const modality of result.modalities) {
+        const label = document.createElement("label");
+        label.className = "registration-option";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox"; checkbox.name = "modality"; checkbox.value = modality.slug;
+        checkbox.setAttribute("aria-label", modality.name);
+        const name = document.createElement("span"); name.textContent = modality.name;
+        const graduation = document.createElement("textarea");
+        graduation.name = `graduation:${modality.slug}`; graduation.maxLength = 150; graduation.rows = 1;
+        graduation.placeholder = "Graduação atual declarada (opcional)";
+        graduation.setAttribute("aria-label", `Graduação declarada em ${modality.name}, opcional`);
+        label.append(checkbox, name, graduation); modalitiesElement.append(label);
+      }
+      form.hidden = false;
+    }).catch(() => { campaignName.textContent = "Não foi possível validar o link agora. Tente novamente."; });
+  }
+
+  const birthDate = form.elements.namedItem("dateOfBirth") as HTMLInputElement;
+  const guardianName = form.elements.namedItem("guardianName") as HTMLInputElement;
+  const guardianPhone = form.elements.namedItem("guardianPhone") as HTMLInputElement;
+  const updateGuardianFields = () => {
+    if (!birthDate.value) { guardianFields.hidden = true; guardianName.required = false; guardianPhone.required = false; return; }
+    const [year, month, day] = birthDate.value.split("-").map(Number);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const [todayYear, todayMonth, todayDay] = today.split("-").map(Number);
+    const minor = year > todayYear - 18 || (year === todayYear - 18 && (month > todayMonth || (month === todayMonth && day > todayDay)));
+    guardianFields.hidden = !minor; guardianName.required = minor; guardianPhone.required = minor;
+  };
+  birthDate.addEventListener("change", updateGuardianFields);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); status.textContent = "";
+    const selected = [...form.querySelectorAll<HTMLInputElement>('input[name="modality"]:checked')];
+    if (!selected.length) { showError("Selecione ao menos uma modalidade."); return; }
+    const data = new FormData(form);
+    const phone = String(data.get("phone") ?? "").trim();
+    const guardianPhoneValue = String(data.get("guardianPhone") ?? "").trim();
+    const modalities = selected.map((item) => ({ slug: item.value, declaredGraduation: String(data.get(`graduation:${item.value}`) ?? "").trim() || null }));
+    const body = {
+      token, submissionKey: crypto.randomUUID(), fullName: String(data.get("fullName") ?? "").trim(),
+      dateOfBirth: String(data.get("dateOfBirth") ?? ""), phone, email: String(data.get("email") ?? "").trim() || null,
+      modalities, approximateStartDate: String(data.get("approximateStartDate") ?? "") || null,
+      guardianName: String(data.get("guardianName") ?? "").trim() || null, guardianPhone: guardianPhoneValue || null,
+      guardianEmail: String(data.get("guardianEmail") ?? "").trim() || null,
+      privacyAccepted: data.get("privacyAccepted") === "on", honeypot: String(data.get("website") ?? ""),
+    };
+    const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch("/api/public/registrations/submit", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Revise os dados e tente novamente.");
+      form.hidden = true; campaignName.textContent = "";
+      status.dataset.kind = "success";
+      status.textContent = "Solicitação recebida. A equipe da escola entrará em contato. Este envio não cria acesso a contas ou ao painel do aluno.";
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Não foi possível enviar agora. Tente novamente.");
+      if (button) button.disabled = false;
+    }
+  });
+</script>

@@ -32,6 +32,11 @@ import { AdminSchoolContentController, PublicSchoolContentController } from './m
 
 import { Students } from './modules/martial-arts/students/service.js';
 import { StudentsController } from './modules/martial-arts/students/controller.js';
+import { StudentOperationsController } from './modules/martial-arts/students/operations.controller.js';
+import { StudentImports } from './modules/martial-arts/students/imports.service.js';
+import { StudentBulkOperations } from './modules/martial-arts/students/bulk.service.js';
+import { StudentRegistrations } from './modules/martial-arts/students/registrations.service.js';
+import { PublicStudentRegistrationsController, StudentRegistrationsController } from './modules/martial-arts/students/registrations.controller.js';
 
 import { Classes } from './modules/martial-arts/classes/service.js';
 import { ClassesController } from './modules/martial-arts/classes/controller.js';
@@ -72,7 +77,7 @@ import { SchoolDashboard } from './modules/martial-arts/dashboard/service.js';
 import { SchoolDashboardController } from './modules/martial-arts/dashboard/controller.js';
 
 @Module({
-  controllers: [AutomotiveExpansionController, VideoController, AdminAssessmentsController, PublicAssessmentsController, AdminStoreMediaController, PublicStoreMediaController, AdminStoreSalesController, PublicStoreOrdersController, PublicStoreCatalogController, AdminStoreOrdersController, AdminStoreCatalogController, AdminStoreInventoryController, SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
-  providers: [UpcomingArrivalMedia, AutomotiveExpansion, VideoLibrary, AutomotiveBrandingMedia, Assessments, StoreMedia, StoreSales, OrderSubmission, OrderReservations, StoreCatalog, StoreInventory, SchoolDashboard, SchoolMedia, Inquiries, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
+  controllers: [AutomotiveExpansionController, VideoController, AdminAssessmentsController, PublicAssessmentsController, AdminStoreMediaController, PublicStoreMediaController, AdminStoreSalesController, PublicStoreOrdersController, PublicStoreCatalogController, AdminStoreOrdersController, AdminStoreCatalogController, AdminStoreInventoryController, SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, StudentRegistrationsController, PublicStudentRegistrationsController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, StudentOperationsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
+  providers: [UpcomingArrivalMedia, AutomotiveExpansion, VideoLibrary, AutomotiveBrandingMedia, Assessments, StoreMedia, StoreSales, OrderSubmission, OrderReservations, StoreCatalog, StoreInventory, SchoolDashboard, SchoolMedia, Inquiries, StudentRegistrations, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, StudentImports, StudentBulkOperations, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
 })
 export class AppModule {}

@@ -1,0 +1,70 @@
+import { z } from "zod";
+import { schoolPhone } from "../phone.js";
+import { uuid } from "../content/contracts.js";
+
+const date = z.iso.date();
+const email = z.email().max(254).nullable();
+const graduation = z.string().trim().max(150).nullable();
+
+export const createRegistrationCampaign = z.strictObject({
+  name: z.string().trim().min(1).max(150),
+  expiresOn: date,
+  maximumSubmissions: z.number().int().min(1).max(10000),
+});
+
+export const registrationToken = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+
+export const publicRegistrationSubmission = z.strictObject({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  submissionKey: uuid,
+  fullName: z.string().trim().min(1).max(150),
+  dateOfBirth: date.refine((value) => value <= new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })),
+  phone: schoolPhone,
+  email,
+  modalities: z.array(z.strictObject({ slug: z.enum(["krav-maga-bukan", "shen-zhen-tao"]), declaredGraduation: graduation })).min(1).max(2)
+    .refine((items) => new Set(items.map((item) => item.slug)).size === items.length),
+  approximateStartDate: date.nullable(),
+  guardianName: z.string().trim().min(1).max(150).nullable(),
+  guardianPhone: schoolPhone.nullable(),
+  guardianEmail: email,
+  privacyAccepted: z.literal(true),
+  honeypot: z.string().max(500),
+});
+
+export const registrationRequestList = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  status: z.enum(["pending", "approved", "rejected"]).optional(),
+  campaignId: uuid.optional(),
+  search: z.string().trim().max(100).optional(),
+});
+
+export const updateRegistrationRequest = z.strictObject({
+  revision: z.number().int().min(1).max(2147483646),
+  fullName: z.string().trim().min(1).max(150),
+  dateOfBirth: date.refine((value) => value <= new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })),
+  phone: schoolPhone,
+  email,
+  modalities: z.array(z.strictObject({ slug: z.enum(["krav-maga-bukan", "shen-zhen-tao"]), declaredGraduation: graduation })).min(1).max(2)
+    .refine((items) => new Set(items.map((item) => item.slug)).size === items.length),
+  approximateStartDate: date.nullable(),
+  guardianName: z.string().trim().min(1).max(150).nullable(),
+  guardianPhone: schoolPhone.nullable(),
+  guardianEmail: email,
+  identityVerified: z.boolean(),
+});
+
+export const approveRegistrationRequest = z.strictObject({
+  revision: z.number().int().min(1).max(2147483646),
+  existingStudentId: uuid.nullable().default(null),
+});
+
+export const rejectRegistrationRequest = z.strictObject({
+  revision: z.number().int().min(1).max(2147483646),
+});
+
+export const batchApproveRegistrationRequests = z.strictObject({
+  requests: z.array(z.strictObject({ id: uuid, revision: z.number().int().min(1).max(2147483646) })).min(1).max(50)
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length),
+});
+
+export const anonymizeRegistrationRequests = z.strictObject({ before: date });

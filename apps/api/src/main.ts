@@ -5,7 +5,8 @@ import multipart from "@fastify/multipart";
 import { AppModule } from "./app.module.js";
 
 try {
-  const app = await NestFactory.create(AppModule, new FastifyAdapter({ bodyLimit: 8_192, requestTimeout: 120_000 }), { abortOnError: false });
+  // Import batches send only mapped rows (never the workbook), capped at 50 rows per request.
+  const app = await NestFactory.create(AppModule, new FastifyAdapter({ bodyLimit: 256 * 1024, requestTimeout: 120_000 }), { abortOnError: false });
   await app.getHttpAdapter().getInstance().register(multipart);
   app.enableShutdownHooks();
   await app.listen(3000, "0.0.0.0");

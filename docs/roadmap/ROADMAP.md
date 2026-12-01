@@ -129,3 +129,11 @@ Melhorias em Financeiro, planos, graduações, avaliações iniciais e solicita�
 ## GOAL 15A — Modalidades fixas Martial Arts
 
 Concluído localmente: Martial Arts Smoke oferece Krav Maga Bukan e Shen Zhen Tao como modalidades operacionais; a API, o banco e o Admin impedem modalidades e novos vínculos fora desse conjunto. O provisionamento é idempotente e mantém suporte genérico a múltiplas modalidades para outras organizações. A modalidade histórica “Teste” e seus vínculos permanecem preservados, sem transferência automática; decisões sobre classificação manual, foto antiga e conteúdo oficial aguardam a proprietária. O smoke manual do GOAL 14B.2 segue pendente.
+
+## GOAL 15A.1 — Importação privada em lote de alunos
+
+Importação de `.xlsx` e CSV UTF-8 com leitura e seleção no navegador, mapeamento reutilizável sem guardar valores da planilha, revisão antes da gravação e histórico por operador. Inclui operações em lote com prévia para modalidade, turma, plano e exportação sanitizada. Não cria cobranças, contas, e-mails, presenças ou exames. Ver escopo, limites, migration e validação em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15a1--importação-privada-em-lote-de-alunos) e procedimento em [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#importação-em-lote-de-alunos--goal-15a1).
+
+## GOAL 15A.2 — Inscrição controlada de alunos
+
+Campanhas com link revogável, validade e limite de solicitações alimentam uma fila administrativa de revisão. A aprovação cria o cadastro do aluno somente após conferência de identidade; não cria conta, matrícula nem cobrança. Revisão e anonimização manual mantêm trilha de auditoria. Sem e-mail, login de aluno ou expurgo automático. Detalhes e validação: [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15a2--inscrição-controlada-de-alunos) e [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#inscrição-controlada-de-alunos--goal-15a2).

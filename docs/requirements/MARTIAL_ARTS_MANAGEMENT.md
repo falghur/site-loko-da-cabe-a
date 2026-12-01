@@ -1,6 +1,6 @@
 # Martial Arts — estado da gestão escolar
 
-Este documento descreve a implementação local atual até o GOAL 11.1. Não representa aprovação de conteúdo oficial, política de retenção, configuração operacional de uma escola ou liberação para produção.
+Este documento descreve a implementação local atual e suas condições operacionais. Não representa aprovação de conteúdo oficial, política de retenção, configuração operacional de uma escola ou liberação para produção.
 
 ## Vídeos e divulgação automotiva — GOAL 14B
 
@@ -21,6 +21,30 @@ Para a organização fixa, o Admin não oferece **Adicionar** nem exclusão. A A
 A modalidade local **Teste** tinha dependências antes do provisionamento: 2 turmas, 1 sessão, 1 presença, 1 matrícula, 1 solicitação experimental, 1 vínculo de instrutor, 1 nível, 1 estado e 1 evento de graduação, 1 exame, 1 produto relacionado e 1 foto publicada associada. Não havia vínculo direto a plano financeiro. O aluno da matrícula tinha 2 cobranças e 1 pagamento, que o modelo atual relaciona ao aluno, não à modalidade. Por isso, “Teste” foi mantida inativa e não publicada; seus registros, IDs e relações não foram apagados ou transferidos. Os horários antigos deixam de aparecer no site, e produtos relacionados apenas a uma modalidade histórica ficam fora da vitrine pública.
 
 **Decisões pendentes da proprietária:** definir se algum registro histórico será manualmente classificado em Krav Maga Bukan ou Shen Zhen Tao; confirmar se a foto de “Teste” pode ser reutilizada; fornecer descrições e fotos oficiais. O financeiro não atribui cobranças diretamente a uma modalidade. Graduações permanecem configuráveis e nenhuma sequência ou requisito foi inventado. O smoke manual do GOAL 14B.2 continua pendente.
+
+## Importação em lote de alunos — GOAL 15A.1
+
+Em **Alunos**, use **Importar alunos** para revisar um lote antes de gravá-lo. São aceitos `.xlsx` e CSV UTF-8; arquivos `.xls` antigos não são aceitos. Para CSV, inclua a primeira linha de cabeçalhos. Os limites são 10 MB, 5.000 linhas, 100 colunas, 30 abas e 200.000 células. Uma aba é importada por lote; escolha a aba, a linha do cabeçalho e o intervalo de dados. O modelo CSV opcional contém somente exemplo fictício.
+
+O arquivo é lido no navegador. Escolha quais colunas correspondem aos campos conhecidos e revise as sugestões, valores e associações. Só as linhas marcadas e os campos mapeados são enviados à API em lotes pequenos; colunas privadas não mapeadas, abas não escolhidas e linhas desmarcadas não são enviadas. O navegador pode guardar um **mapeamento** (nomes de colunas e aliases) por organização; ele não guarda as linhas nem valores da planilha.
+
+A prévia indica campos inválidos e possíveis duplicidades. Alunos não são mesclados automaticamente: revise cada candidato e escolha ignorar, criar após confirmação explícita ou atualizar um registro selecionado. Atualizações são limitadas a campos de perfil escolhidos e exigem que a versão não tenha mudado. Responsáveis e matrículas existentes não são substituídos nessa operação. Associações novas usam modalidades, turmas, graduações e planos já cadastrados e disponíveis ao operador. Matrícula e graduação histórica precisam de datas; a graduação é registrada como histórico inicial, sem criar exame. Atribuir um plano preserva o valor acordado e não emite cobranças.
+
+Cada linha recebe estado e mensagem de resultado; após falha parcial, a nova tentativa inclui somente as linhas pendentes e mantém o mesmo lote para não repetir operações concluídas. O histórico de importação mostra o operador e o resumo do lote, sem guardar dados das linhas ou cópia da planilha. A operação não cria conta de aluno, senha, e-mail, cobrança, pagamento, presença ou exame.
+
+As operações em lote da tabela de alunos oferecem prévia e confirmação para associar modalidade, turma, plano ou exportar campos selecionados. Restrições existentes, como capacidade da turma e permissões para dados associados, são revalidadas no servidor. Exportações neutralizam conteúdo que planilhas poderiam interpretar como fórmula e ficam auditadas. Migration aditiva `martial-arts/038_student_import_operations.sql` fornece endereço/identificador externo e auditoria das operações.
+
+## Inscrição controlada de alunos — GOAL 15A.2
+
+Em **Alunos**, abra **Inscrições** para criar uma campanha e copie o link ou QR code exibido uma única vez. Campanhas aceitam prazo de validade e número máximo de solicitações; podem ser encerradas ou ter o link revogado. Uma rotação gera novo link e invalida o anterior. O link usa token aleatório no fragmento de `/inscricao/`; somente o digest fica no banco. Não compartilhe links depois de encerrá-los ou revogá-los.
+
+O formulário público não exige conta e não informa se a campanha, solicitação ou estudante existe. Ele aceita somente as modalidades oficiais ativas. Menores precisam informar responsável; idade, campos, origem, duplicação do envio, limite da campanha e tentativas por contato são conferidos no servidor. A aprovação não acontece no envio.
+
+Na fila, revise os dados, corrija erros, confira possíveis duplicidades e registre a verificação de identidade antes de aprovar. Aprovação individual ou em lote cria um novo cadastro de aluno sem matrícula, vínculo de responsável, graduação, plano, cobrança ou conta. Se a busca encontrar uma pessoa já cadastrada, associe-a somente após conferência explícita. A solicitação aprovada fica preservada para histórico. Rejeitar não cria cadastro. As ações registram o usuário responsável na auditoria.
+
+Use **Anonimizar solicitações** somente quando houver uma decisão de retenção aprovada. Informe uma data de corte não futura e revise a prévia antes de confirmar: a operação remove dados pessoais e declarações de modalidade/graduação de solicitações rejeitadas e de solicitações pendentes cujas campanhas expiraram; solicitações aprovadas e eventos de auditoria são preservados. A operação é manual, em lotes limitados, e não escolhe prazo nem executa limpeza periódica automaticamente. A escola ainda precisa definir aviso de privacidade, prazo e responsáveis antes de coletar informações de pessoas reais.
+
+As migrations aditivas `martial-arts/039_student_registration.sql` e `040_student_registration_retention.sql` guardam campanhas, solicitações, verificação, auditoria e operação de anonimização. Não há portal/login de aluno, geração de senha, envio de e-mail nem matrícula ou cobrança automática.
 
 ## Fonte de dados e acesso
 

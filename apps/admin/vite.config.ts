@@ -63,6 +63,18 @@ const videoRoutes: [RegExp, readonly string[]][] = [
 ];
 
 const schoolRoutes: [RegExp, readonly string[]][] = [
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/campaigns$`), ["GET", "POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/campaigns/${id}/(link|close|revoke)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/requests$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/requests/approve-batch$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/retention/anonymize$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/requests/${id}$`), ["GET", "PUT"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/registrations/requests/${id}/(approve|reject)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/import/options$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/import/(preview|confirm)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/import/history$`), ["GET"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/bulk/(preview|execute)$`), ["POST"]],
+  [new RegExp(`^/admin/martial-arts/${id}/students/export(?:/preview)?$`), ["POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/store/(categories|products|sales|disciplines)$`), ["GET", "POST"]],
   [new RegExp(`^/admin/martial-arts/${id}/store/(categories|products)/${id}(?:/visibility)?$`), ["PUT"]],
   [new RegExp(`^/admin/martial-arts/${id}/store/products/${id}/sellables$`), ["GET", "POST"]],
