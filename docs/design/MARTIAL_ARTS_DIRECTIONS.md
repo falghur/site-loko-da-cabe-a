@@ -44,3 +44,7 @@ O tema padrão é escuro. A chave `shen-zhen-public-theme` é lida no cabeçalho
 ### Páginas públicas internas
 
 O kit `shen-paginas-18c2.zip` orienta o cabeçalho interno compacto, painéis institucionais, cartões de sessões por dia, mídia em grade e contato em duas colunas. As rotas públicas reutilizam a preferência `shen-zhen-public-theme` e os tokens de `school-sports.css`. O rodapé usa navegação agrupada e ocupa a base da janela em páginas curtas. A galeria preserva o enquadramento na ampliação, e os vídeos usam proporção 16:9 e fallback institucional. O Portal, o formulário privado de inscrição e as prévias isoladas preservam seus layouts.
+
+### Navegação pública Shen Zhen Tao — Modelo C
+
+O kit `navegacao-18c.zip` define o cabeçalho fixo e arredondado. O bloco principal reúne Início, A escola, Modalidades, Horários e Loja. Mais reúne Professores, Galeria, Vídeos, Contato e o atalho à aula experimental. Portal do Aluno e o seletor de tema ficam no grupo de ações. A navegação móvel mantém os destinos e a ação Portal visível. O tema escuro permanece como padrão.

@@ -1,52 +1,99 @@
 ---
 import { siteIdentity } from "../features/catalog/identity";
 import { automotiveLogoUrl, type PublicCommercialSettings } from "../features/catalog/contacts";
-interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string; overPhoto?: boolean }
-const { settings = null, logoUrl, overPhoto = false } = Astro.props;
+interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string }
+const { settings = null, logoUrl } = Astro.props;
 const lightLogo = automotiveLogoUrl(undefined, settings?.commercialName);
 const darkLogo = logoUrl === lightLogo && lightLogo ? automotiveLogoUrl(undefined, settings?.commercialName, "dark") : undefined;
-const homeHref = "/#inicio";
-const aboutHref = "/#sobre";
-const contactHref = "/contato/";
----
+import "../styles/grouped-navigation.css";
+const main = [["/#inicio","Início"],["/veiculos/#veiculos","Veículos"],["/radar/","Radar de Veículos"]];
+const secondary = [["/#sobre","Sobre nós"],["/videos/","Vídeos"],["/contato/","Contato"]];
+const mobileExtra = [["/agendar-visita/","Agendar visita"]];
 
-<header class:list={["site-header", { "site-header--solid": !overPhoto }]}>
-  <div class="header-inner">
-    <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const current = (href: string) => {
+  const destination = href.split('#')[0].replace(/\/$/, '') || '/';
+  if (destination === '/' && href.includes('#sobre')) return undefined;
+  if (path === destination) return 'page';
+  if (destination !== '/' && path.startsWith(destination + '/')) return 'location';
+};
+---
+<header class="grouped-header" data-grouped-header>
+  <div class="grouped-header-bar">
+    <a class="brand grouped-brand" href="/#inicio" aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
       {logoUrl && <img class:list={["brand-logo", darkLogo ? "brand-logo-light" : "brand-logo-custom"]} src={logoUrl} alt="" width="120" height="48" />}
       {darkLogo && <img class="brand-logo brand-logo-dark" src={darkLogo} alt="" width="120" height="48" />}
-      <span class="brand-copy">
-        <span class="brand-name">{settings?.commercialName ?? siteIdentity.name}</span>
-        <span class="brand-note">Veículos</span>
-      </span>
+      {!logoUrl && <span>{settings?.commercialName ?? siteIdentity.name}</span>}
     </a>
-
-    <button
-      class="menu-toggle"
-      type="button"
-      aria-expanded="false"
-      aria-controls="primary-navigation"
-      aria-label="Abrir menu de navegação"
-    >
-      <span class="menu-toggle__icon" aria-hidden="true"><span></span><span></span></span>
-    </button>
-
-    <nav class="site-nav" id="primary-navigation" aria-label="Navegação principal">
-      <a href={homeHref}>Início</a>
-      <a href="/veiculos/#veiculos">Veículos</a>
-      <a href="/radar/" aria-current={Astro.url.pathname === "/radar/" ? "page" : undefined}>Radar de Veículos</a>
-      <a href={aboutHref}>Sobre nós</a>
-      <a href="/videos/">Vídeos</a>
-      <a href="/agendar-visita/">Agendar visita</a>
-      <a href={contactHref} aria-current={Astro.url.pathname.replace(/\/$/, "") === "/contato" ? "page" : undefined}>Contato</a>
+    <nav class="grouped-primary" aria-label="Navegação principal">
+      {main.map(([href,label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
+      <details class="grouped-more">
+        <summary aria-expanded="false" aria-controls="grouped-more-links">Mais <span aria-hidden="true">▾</span></summary>
+        <div id="grouped-more-links" class="grouped-popover">
+          {secondary.map(([href,label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
+        </div>
+      </details>
     </nav>
-
-    <button class="market-theme-toggle" type="button" aria-label="Tema escuro" aria-pressed="false" hidden>
+    <div class="grouped-actions">
+      <a class="grouped-cta" href="/agendar-visita/" aria-current={current('/agendar-visita/')}>Agendar visita <span aria-hidden="true">→</span></a>
+      <button class="market-theme-toggle grouped-theme" type="button" aria-label="Tema escuro" aria-pressed="false" hidden>
       <svg class="theme-moon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15.1A8.8 8.8 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z"/></svg>
       <svg class="theme-sun" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-    </button>
-    <a class="header-cta" href="/agendar-visita/">
-      Agende sua visita <span aria-hidden="true">↗</span>
-    </a>
+      </button>
+      <details class="grouped-mobile">
+        <summary aria-label="Menu de navegação" aria-expanded="false" aria-controls="grouped-mobile-links"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
+        <nav id="grouped-mobile-links" class="grouped-popover" aria-label="Navegação móvel">
+          {[...main,...secondary,...mobileExtra].map(([href,label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
+        </nav>
+      </details>
+    </div>
   </div>
 </header>
+
+<script>
+  for (const header of document.querySelectorAll<HTMLElement>('[data-grouped-header]')) {
+    const disclosures = [...header.querySelectorAll<HTMLDetailsElement>('details')];
+    const desktop = matchMedia('(min-width: 1001px)');
+    const close = (menu: HTMLDetailsElement, restore = false) => {
+      if (!menu.open) return;
+      menu.open = false;
+      if (restore) menu.querySelector('summary')?.focus();
+    };
+    for (const menu of disclosures) {
+      const trigger = menu.querySelector('summary');
+      menu.addEventListener('toggle', () => {
+        trigger?.setAttribute('aria-expanded', String(menu.open));
+        if (menu.open) for (const other of disclosures) if (other !== menu) close(other);
+      });
+      menu.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('a')) close(menu, true);
+      });
+    }
+    document.addEventListener('click', event => {
+      for (const menu of disclosures) if (event.target instanceof Node && !menu.contains(event.target)) close(menu);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      for (const menu of disclosures) {
+        if (!menu.open) continue;
+        const returnFocus = event.target instanceof Node && menu.contains(event.target);
+        close(menu, returnFocus);
+        if (returnFocus) event.preventDefault();
+      }
+    });
+    desktop.addEventListener('change', () => disclosures.forEach(menu => close(menu)));
+    const updateActive = () => {
+      const pathname = location.pathname.replace(/\/$/, '') || '/';
+      for (const link of header.querySelectorAll<HTMLAnchorElement>('nav a')) {
+        const target = new URL(link.href);
+        const path = target.pathname.replace(/\/$/, '') || '/';
+        const active = path === '/' ? pathname === '/' && (target.hash === '#sobre' ? location.hash === '#sobre' : location.hash !== '#sobre')
+          : pathname === path || pathname.startsWith(path + '/');
+        if (active) link.setAttribute('aria-current', pathname === path ? 'page' : 'location');
+        else link.removeAttribute('aria-current');
+      }
+    };
+    window.addEventListener('hashchange', updateActive);
+    updateActive();
+  }
+</script>

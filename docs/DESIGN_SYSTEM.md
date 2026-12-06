@@ -147,3 +147,7 @@ O tema claro é o padrão. O botão de sol e lua no cabeçalho atualiza `aria-pr
 Use tokens semânticos para superfícies, texto, links, contornos, controles e feedback. A paleta escura usa fundo `#111923`, superfície `#1c2938`, superfície elevada `#243447`, borda `#344457`, primária `#245e87`, acento `#60a5d8` e textos `#f1f5f9` e `#a6b4c4`. Links e contornos de controles usam tons mais claros para contraste. A marca oficial troca de variante conforme o tema. Logos enviados pela organização mantêm a precedência e recebem uma superfície clara no cabeçalho escuro. As fotografias não recebem filtros.
 
 Para GOAL 18C.2, reutilize a leitura antecipada da preferência, o controle acessível e o contrato de tokens. Defina uma chave de armazenamento, paleta e variantes de marca próprias para o site Martial Arts.
+
+### Navegação pública Automotive — Modelo C
+
+O kit `navegacao-18c.zip` define o cabeçalho fixo e arredondado. O bloco principal reúne Início, Veículos e Radar. Mais agrupa Sobre, Vídeos e Contato. Agendar visita e o seletor de tema ficam no grupo de ações. No celular, o menu inclui todos os destinos e mantém a ação principal visível. As âncoras consideram a altura do cabeçalho.
