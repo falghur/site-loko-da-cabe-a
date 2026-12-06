@@ -102,8 +102,11 @@
   padding: var(--public-section) var(--public-gutter);
   background: var(--soft);
 }
+.public-hero--with-image { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
+.school-home-hero-image { display:block; width:100%; max-height:36rem; aspect-ratio:4 / 3; object-fit:cover; }
 .public-hero h1 { max-width: 13ch; margin-block: .4em; }
 .public-gallery-preview img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+@media (max-width: 700px) { .public-hero--with-image { grid-template-columns: minmax(0, 1fr); } }
 .public-lead { max-width: 54ch; font-size: clamp(1rem, 2vw, 1.25rem); color: var(--public-muted); white-space: pre-line; }
 .public-contact { background: var(--soft); }
 .schedule-card h3 { font: 1.45rem Georgia, serif; }

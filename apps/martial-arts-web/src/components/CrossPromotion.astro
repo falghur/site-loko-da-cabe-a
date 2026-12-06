@@ -12,7 +12,7 @@ const { promotion } = Astro.props as { promotion: Promotion | null };
       {promotion.posterUrl && <img src={promotion.posterUrl} alt="" loading="lazy" />}{!promotion.posterUrl && <span>Assistir vídeo institucional ↗</span>}
     </a>}</div></section>}
 <style>
-  .cross-promotion{background:#e5d9cb;display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,.85fr);align-items:center;gap:8%;}
-  .promo-copy h2{max-width:14ch}.promo-media video,.promo-media img{display:block;width:100%;aspect-ratio:16/9;max-height:28rem;object-fit:cover;background:#252523}
+  .cross-promotion{background:var(--soft);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr);align-items:center;gap:8%;}
+  .promo-copy h2{max-width:14ch}.promo-media video,.promo-media img{display:block;width:100%;aspect-ratio:16/9;max-width:440px;object-fit:contain;background:#252523}
   .promo-media a span{text-decoration:underline}@media(max-width:700px){.cross-promotion{grid-template-columns:1fr}}
 </style>

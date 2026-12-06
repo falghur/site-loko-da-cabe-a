@@ -1,0 +1,26 @@
+---
+import type { Content } from '../lib/live';
+const { disciplines } = Astro.props as { disciplines: Content['disciplines'] };
+const shen = disciplines.find(item => /shen[-_ ]?zhen/i.test(item.slug));
+const bukan = disciplines.find(item => /bukan|krav[-_ ]?maga/i.test(item.slug));
+const groups = [
+  { title: 'Kung Fu Adulto', discipline: shen, kind: 'adult' },
+  { title: 'Kung Fu Infantil', discipline: shen, kind: 'kids' },
+  { title: 'Krav Maga Bukan', discipline: bukan, kind: 'bukan' },
+];
+---
+<div class="school-cards">
+  {groups.map(({ title, discipline, kind }) => discipline && <article class="school-card">
+    <div class:list={['school-card-art', `school-card-art--${kind}`]}>
+      {discipline.photoMediaId ? <img class="school-card-photo" src={`/media/${discipline.photoMediaId}/medium`} alt={discipline.photoAlt ?? ''} loading="lazy" decoding="async" /> :
+        kind === 'bukan' ? <picture><source media="(max-width: 700px)" srcset="/branding/krav-maga-bukan-vertical.webp" /><img src="/branding/krav-maga-bukan-horizontal.webp" alt="" loading="lazy" width="100" height="130" /></picture> :
+        <img src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" loading="lazy" width="120" height="120" />}
+    </div>
+    <div class="school-card-copy">
+      <p class="eyebrow">{discipline.name}</p>
+      <h3>{title}</h3>
+      {discipline.summary && <p>{discipline.summary}</p>}
+      <a href={`/modalidades/${discipline.slug}/`}>Conhecer modalidade <span aria-hidden="true">↗</span></a>
+    </div>
+  </article>)}
+</div>

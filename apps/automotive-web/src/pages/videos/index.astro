@@ -3,7 +3,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
 import VideoGallery from "../../components/VideoGallery.astro";
-import { brandingImageUrl, liveContactSettings } from "../../features/catalog/contacts";
+import { automotiveLogoUrl, liveContactSettings } from "../../features/catalog/contacts";
 import { liveVideos } from "../../features/catalog/live";
 import { siteIdentity } from "../../features/catalog/identity";
 export const prerender = false;
@@ -20,20 +20,20 @@ const page = Math.min(requestedPage, pageCount);
 const videos = allVideos.slice((page - 1) * pageSize, page * pageSize);
 const settings = contactResult.state === "ready" ? contactResult.data : null;
 const logo = contactResult.state === "ready" ? contactResult.images.find(({ slot }) => slot === "logo") : undefined;
-const logoUrl = brandingImageUrl(logo, "medium");
+const logoUrl = automotiveLogoUrl(logo, settings?.commercialName);
 const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `?category=${encodeURIComponent(nextCategory)}&page=${nextPage}` : nextPage > 1 ? `?page=${nextPage}` : ""}`;
 ---
 <BaseLayout title="Conheça de perto" siteName={settings?.commercialName ?? siteIdentity.name} description="Vídeos de veículos, depoimentos e novidades." publicPath="/videos/" noIndex={true} faviconPath={logoUrl}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <SiteHeader settings={settings} logoUrl={logoUrl} />
-  <main id="conteudo" class="video-page container">
-    <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Nossa história em movimento</p>
-    <h1>Conheça de perto</h1>
+  <main id="conteudo" class="market-wrap market-page video-page">
+    <nav class="market-breadcrumb" aria-label="Localização"><a href="/">Início</a> / Vídeos</nav>
+    <h1>Vídeos da {settings?.commercialName ?? siteIdentity.name}</h1>
     <p class="intro">Vídeos publicados pela equipe, com veículos, depoimentos e novidades.</p>
     <nav class="video-filters" aria-label="Filtrar vídeos por categoria">
       {categories.map(item => <a href={href(item.id)} aria-current={category === item.id ? "page" : undefined}>{item.label}</a>)}
     </nav>
-    <VideoGallery videos={videos} mode="gallery" heading={category ? categories.find(item => item.id === category)?.label ?? "Vídeos" : "Todos os vídeos"}
+    <VideoGallery videos={videos} mode="gallery" compact brandPoster={automotiveLogoUrl(logo, settings?.commercialName, "dark")} brandName={settings?.commercialName ?? siteIdentity.name} heading={category ? categories.find(item => item.id === category)?.label ?? "Vídeos" : "Todos os vídeos"}
       eyebrow={`${allVideos.length} vídeo${allVideos.length === 1 ? "" : "s"} publicado${allVideos.length === 1 ? "" : "s"}`} />
     {allVideos.length > pageSize && <nav class="video-pages" aria-label="Páginas de vídeos">
       {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<span>Página {page} de {pageCount}</span>{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
@@ -42,13 +42,12 @@ const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `
   <SiteFooter settings={settings} logoUrl={logoUrl} />
 </BaseLayout>
 <style>
-  .video-page { padding: clamp(2rem, 5vw, 5rem) 1.5rem; }
   .video-page h1 { max-width: 24ch; margin-block: 1rem; }
   .intro { max-width: 48rem; color: var(--color-ink-soft); }
   .video-filters { display: flex; gap: .6rem; flex-wrap: wrap; margin-block: 2rem 1rem; }
-  .video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .85rem; border: 1px solid var(--color-line); text-decoration: none; }
-  .video-filters a[aria-current="page"] { color: var(--color-white); background: var(--color-ink); border-color: var(--color-ink); }
+  .video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .85rem; border: 1px solid var(--market-line); background: var(--market-surface); border-radius: 8px; font-weight: 700; text-decoration: none; }
+  .video-filters a[aria-current="page"] { color: var(--color-white); background: var(--market-blue); border-color: var(--market-blue); }
   .video-pages { display: flex; justify-content: center; align-items: center; gap: 1.5rem; padding-block: 2rem; }
   .video-pages a { text-underline-offset: .2em; }
-  @media(max-width: 40rem) { .video-page { padding-inline: 1rem; } .video-filters { gap: .4rem; } .video-filters a { padding: .45rem .6rem; } }
+  @media(max-width: 40rem) { .video-filters { gap: .4rem; } .video-filters a { padding: .45rem .6rem; } }
 </style>

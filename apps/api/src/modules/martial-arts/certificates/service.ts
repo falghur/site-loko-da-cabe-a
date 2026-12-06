@@ -262,8 +262,11 @@ export class SchoolCertificates {
     }
     const logo = await document.embedPng(logoPng);
     const qr = await document.embedPng(await QRCode.toBuffer(verificationUrl, { errorCorrectionLevel: "M", margin: 1, width: 256 }));
+    const logoScale = Math.min(78 / logo.width, 78 / logo.height);
+    const logoWidth = logo.width * logoScale;
+    const logoHeight = logo.height * logoScale;
     page.drawRectangle({ x: 18, y: 18, width: 806, height: 559, borderWidth: 1, borderColor: rgb(0.55, 0.47, 0.32) });
-    page.drawImage(logo, { x: 52, y: 468, width: 78, height: 78 });
+    page.drawImage(logo, { x: 52 + (78 - logoWidth) / 2, y: 468 + (78 - logoHeight) / 2, width: logoWidth, height: logoHeight });
     page.drawText(snapshot.institutionName, { x: 146, y: 508, size: 16, font: bold, color: rgb(0.12, 0.14, 0.16), maxWidth: 625 });
     page.drawText(snapshot.certificateTitle, { x: 75, y: 423, size: 26, font: bold, color: rgb(0.17, 0.21, 0.25), maxWidth: 690 });
     page.drawText(snapshot.studentName, { x: 75, y: 366, size: 23, font: bold, color: rgb(0.12, 0.14, 0.16), maxWidth: 690 });

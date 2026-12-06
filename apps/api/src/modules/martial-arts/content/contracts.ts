@@ -13,6 +13,7 @@ export const settingsInput = z.strictObject({
   businessHours: optionalText(1000),
   timezone: z.string().max(100).refine(value=>{ try { new Intl.DateTimeFormat('pt-BR',{timeZone:value}); return true; } catch { return false; } }),
   experimentalEnabled: z.boolean(), published: z.boolean(),
+  homepageHeroMediaId: uuid.nullable().default(null), aboutSchoolMediaId: uuid.nullable().default(null), trialClassMediaId: uuid.nullable().default(null),
 });
 export const disciplineInput = z.strictObject({
   revision, slug: z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), name: z.string().trim().min(1).max(120),

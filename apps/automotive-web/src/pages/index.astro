@@ -1,13 +1,13 @@
 ---
+import ContactButtons from "../components/ContactButtons.astro";
 import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import BenefitCard from "../components/BenefitCard.astro";
+import InventoryShortcuts from "../components/InventoryShortcuts.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import VehicleCard from "../components/VehicleCard.astro";
-import { benefits } from "../data/benefits";
 import { liveArrivals, liveInventory, liveTestimonials, liveVideos } from "../features/catalog/live";
-import { brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
+import { automotiveLogoUrl, brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
 import CrossPromotion from "../components/CrossPromotion.astro";
 import { livePromotion } from "../features/catalog/live";
 import { formatBrlFromCents } from "../features/catalog/presentation";
@@ -33,11 +33,12 @@ const logoImage = brandingImages.find(({ slot }) => slot === "logo");
 const heroImage = brandingImages.find(({ slot }) => slot === "hero");
 const institutionalImage = brandingImages.find(({ slot }) => slot === "institutional");
 const heroImageUrl = brandingImageUrl(heroImage) ?? "/images/hero-city-atmosphere.webp";
-const institutionalImageUrl = brandingImageUrl(institutionalImage) ?? "/images/about-highway-sunset.webp";
-const logoImageUrl = brandingImageUrl(logoImage, "medium");
+const institutionalImageUrl = brandingImageUrl(institutionalImage);
+const logoImageUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName);
+const darkLogoUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName, "dark");
+const featuredArrivals = arrivals.filter(({ featured }) => featured).slice(0, 3);
 const branding = commercialSettings?.branding;
 const name = commercialSettings?.commercialName ?? siteIdentity.name;
-const instagram = commercialSettings?.instagramProfile ?? siteIdentity.instagram;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
 const recentVehicles = recent.state === "ready" ? recent.data.items
   .filter(({ slug, status }) => status !== "sold" && !featuredVehicles.some(vehicle => vehicle.slug === slug)).slice(0, 3) : [];
@@ -56,130 +57,106 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
 >
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
+  <SiteHeader settings={commercialSettings} logoUrl={logoImageUrl} />
   <main id="conteudo">
-    <section class="hero" id="inicio" aria-labelledby="hero-title">
-      <img
-        class="hero-image"
-        src={heroImageUrl}
-        width="1440"
-        height="1920"
-        alt={heroImage?.alt ?? "Carro em movimento em uma rua urbana ao entardecer. Foto ilustrativa, sem relação com o estoque."}
-        fetchpriority="high"
-      />
-      <div class="hero-shade" aria-hidden="true"></div>
-      <SiteHeader overPhoto settings={commercialSettings} logoUrl={logoImageUrl} />
-
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {name}</p>
-        <h1 id="hero-title">{branding?.headline ?? <>Escolhas que<br /><em>movem você.</em></>}</h1>
-        <p class="hero-description">
-          {branding?.supportingText ?? "Confira o estoque publicado e fale com a equipe para saber mais sobre a compra ou venda do seu carro."}
-        </p>
-        <a class="button button--light" href="/veiculos">
-          Explorar veículos <span aria-hidden="true">↗</span>
-        </a>
-        {!heroImage && <p class="photo-credit">Foto ilustrativa · iam hogir / Pexels</p>}
+    <section class="market-hero" id="inicio" aria-labelledby="hero-title">
+      <div class="market-wrap market-hero-inner">
+        <div>
+          <p class="market-label">{name} · Veículos</p>
+          <h1 id="hero-title">{branding?.headline ?? "Encontre o veículo que combina com você."}</h1>
+          <p>{branding?.supportingText ?? "Explore o estoque e fale com nossa equipe."}</p>
+          <a class="market-button market-light" href="/veiculos/">Explorar estoque →</a>
+        </div>
+        <figure>
+          <img src={heroImageUrl} width="1440" height="1920" alt={heroImage?.alt ?? "Carro em movimento ao entardecer. Foto ilustrativa."} fetchpriority="high" />
+          {!heroImage && <figcaption>Foto ilustrativa · iam hogir / Pexels</figcaption>}
+        </figure>
       </div>
-
-      <nav class="chapter-rail" aria-label="Atalhos de seção">
-        <a href="#veiculos"><b>01</b><span>Veículos</span></a>
-        <a href="#diferenciais"><b>02</b><span>Diferenciais</span></a>
-        <a href="#sobre"><b>03</b><span>Sobre</span></a>
-      </nav>
     </section>
 
-    <section class="section vehicles-section" id="veiculos" aria-labelledby="vehicles-title">
-      <div class="container">
-        <div class="section-heading section-heading--split">
+    <div class="market-wrap market-search">
+      <form action="/veiculos/#veiculos" method="get" aria-labelledby="search-title">
+        <h2 id="search-title">Encontre seu próximo veículo</h2>
+        <div class="market-search-fields">
+          <label>Tipo<select name="category"><option value="">Todos os veículos</option><option value="car">Carros</option><option value="motorcycle">Motos</option><option value="other">Outros veículos</option></select></label>
+          <label>Marca ou modelo<input type="search" name="search" maxlength="100" placeholder="Buscar no estoque" /></label>
+          <label>Preço máximo (R$)<input name="max" inputmode="decimal" placeholder="Qualquer valor" /></label>
+          <button class="market-button" type="submit">Buscar veículos →</button>
+        </div>
+      </form>
+    </div>
+
+    <section class="market-wrap market-section" aria-labelledby="categories-title">
+      <div class="market-heading"><h2 id="categories-title">Explore por carroceria</h2><a href="/veiculos/">Todos os veículos →</a></div>
+      <InventoryShortcuts />
+    </section>
+
+    <section class="market-wrap market-section" id="veiculos" aria-labelledby="vehicles-title">
+      <div class="market-heading"><h2 id="vehicles-title">Veículos em estoque</h2><a href="/veiculos/">Ver catálogo →</a></div>
+      <div class="market-grid">
+        {[...featuredVehicles, ...recentVehicles].slice(0,4).map(vehicle => <VehicleCard vehicle={vehicle} market />)}
+      </div>
+      {!featuredVehicles.length && !recentVehicles.length && <p role="status">{inventory.state === "unavailable" ? "Não foi possível carregar o estoque agora." : "Nenhum veículo disponível no momento."}</p>}
+    </section>
+
+    <section class="market-wrap market-section market-services" aria-label="Serviços">
+      <article><p class="market-label">Radar de Veículos</p><h2>Não encontrou o que procura?</h2><p>Informe o veículo que você procura.</p><a class="market-button market-light" href="/radar/">Conhecer o Radar →</a></article>
+      <article><p class="market-label">Próximas chegadas</p><h2>Novidades a caminho</h2><a href="/o-que-vem-por-ai/">Ver próximas chegadas →</a></article>
+      <article><p class="market-label">Atendimento</p><h2>Agende sua visita</h2><a href="/agendar-visita/">Consultar horários →</a><a href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe →</a></article>
+    </section>
+
+    <div class="market-wrap market-lower">
+      {featuredArrivals.length > 0 && <section id="chegadas" aria-labelledby="arrivals-title">
+        <div class="market-heading">
           <div>
-            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 01 / Em destaque</p>
-            <h2 id="vehicles-title">Feitos para ir<br /><em>mais longe.</em></h2>
+            <h2 id="arrivals-title">Próximas chegadas</h2>
+            <p>Conheça as novidades a caminho e manifeste seu interesse.</p>
           </div>
-          <p class="section-intro">
-            Veja os veículos selecionados e consulte as informações de cada modelo.
-          </p>
+          <a href="/o-que-vem-por-ai/">Ver todas as novidades →</a>
         </div>
-
-        <div class="vehicle-grid">
-          {featuredVehicles.map((vehicle) => (
-            <VehicleCard vehicle={vehicle} variant="featured" />
-          ))}
+        <div class="market-lower-grid">
+          {featuredArrivals.map(item => <article class="market-arrival">
+            <div class="market-arrival-top">
+              {item.photos[0] ? <img src={item.photos[0].src} alt={item.photos[0].alt} width="76" height="48" loading="lazy" /> :
+                <span class="market-arrival-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 11 2-5h10l2 5M5 11h14l2 3v5h-3v-2H6v2H3v-5l2-3Zm1 3h2m8 0h2"/></svg></span>}
+              <span class="market-arrival-status">Em breve</span>
+            </div>
+            <div><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}</div>
+            <p class="market-arrival-date">Previsão: {item.expectedOn ? <time datetime={item.expectedOn}>{new Date(`${item.expectedOn}T12:00:00`).toLocaleDateString("pt-BR")}</time> : "a confirmar"}</p>
+            <div class="market-arrival-price">
+              <small>Preço estimado</small>
+              <strong>{item.priceCents === null ? "Sob consulta" : formatBrlFromCents(priceInCents(item.priceCents))}</strong>
+            </div>
+            <a class="market-button market-outline" href={`/o-que-vem-por-ai/#${item.id}`}>Tenho interesse <span aria-hidden="true">→</span></a>
+          </article>)}
         </div>
-        <div class="vehicle-section-actions">
-          {featuredVehicles.length === 0 && <p>{inventory.state === "unavailable"
-            ? "Não foi possível carregar os destaques agora."
-            : inventory.state === "unconfigured" ? "O estoque público ainda não foi configurado."
-            : "Nenhum veículo em destaque no momento."}</p>}
-          <a class="vehicle-catalog-link" href="/veiculos">Ver catálogo completo <span aria-hidden="true">↗</span></a>
+      </section>}
+
+      <section class="market-about" id="sobre" aria-labelledby="about-title">
+        <div class:list={["market-about-visual", { "market-about-photo": institutionalImageUrl }]}>
+          {institutionalImageUrl ? <img src={institutionalImageUrl} alt={institutionalImage?.alt ?? ""} loading="lazy" decoding="async" /> :
+            darkLogoUrl ? <img src={darkLogoUrl} alt={name} loading="lazy" decoding="async" /> : <strong>{name}</strong>}
         </div>
-      </div>
-    </section>
-
-    {recentVehicles.length > 0 && <section class="section" aria-labelledby="recent-title">
-      <div class="container">
-        <div class="section-heading section-heading--split">
-          <h2 id="recent-title">Recém-publicados</h2>
-          <a class="vehicle-catalog-link" href="/veiculos/?sort=recent#veiculos">Ver mais veículos ↗</a>
+        <div class="market-about-content">
+          <p class="market-label">Conheça a {name}</p>
+          <h2 id="about-title">Sobre a concessionária</h2>
+          <p>{branding?.institutionalDescription ?? "Conheça os veículos publicados no catálogo e acompanhe o perfil oficial da loja."}</p>
+          <div class="market-about-links">
+            <a href="/veiculos/">Estoque de veículos</a>
+          </div>
+          <ContactButtons settings={commercialSettings} />
+          <div class="market-about-actions">
+            <a class="market-button" href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe →</a>
+            <a class="market-button market-outline" href="/agendar-visita/">Agendar visita</a>
+          </div>
         </div>
-        <div class="vehicle-grid">
-          {recentVehicles.map(vehicle => <VehicleCard vehicle={vehicle} variant="catalog" />)}
-        </div>
-      </div>
-    </section>}
+      </section>
 
-    <section class="section benefits-section" id="diferenciais" aria-labelledby="benefits-title">
-      <div class="container benefits-grid">
-        <div class="section-heading">
-          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 02 / O que nos move</p>
-          <h2 id="benefits-title">Mais clareza em<br /><em>cada escolha.</em></h2>
-          <p class="section-intro">Uma proposta de atendimento construída em torno do que importa para você.</p>
-        </div>
+      <VideoGallery videos={homepageVideos} compact brandPoster={darkLogoUrl} brandName={name} heading="Veja de perto" />
+    </div>
 
-        <ol class="benefit-list">
-          {benefits.map((benefit, index) => <BenefitCard benefit={benefit} index={index + 1} />)}
-        </ol>
-      </div>
-    </section>
-
-    {arrivals.length > 0 && <section class="section arrivals-section" aria-labelledby="arrivals-title">
-      <div class="container"><div class="section-heading section-heading--split"><div><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Próximas chegadas</p>
-        <h2 id="arrivals-title">O que vem<br /><em>por aí.</em></h2></div><a class="vehicle-catalog-link" href="/o-que-vem-por-ai/">Ver todas as novidades ↗</a></div>
-        <div class="vehicle-grid">{arrivals.filter(({ featured }) => featured).slice(0, 3).map(item => <article class="arrival-card">
-          {item.photos[0] && <img src={item.photos[0].src} alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/>}
-          <p class="arrival-status">Em breve</p><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
-          {item.expectedOn && <p>Previsão de chegada: {new Date(`${item.expectedOn}T12:00:00`).toLocaleDateString("pt-BR")}</p>}
-          {item.priceCents !== null && <p>Preço estimado: {formatBrlFromCents(priceInCents(item.priceCents))}</p>}
-          <a class="quiet-link" href={`/o-que-vem-por-ai/#${item.id}`}>Tenho interesse ↗</a>
-        </article>)}</div>
-      </div>
-    </section>}
-
-    <section class="about-section" id="sobre" aria-labelledby="about-title">
-      <img
-        src={institutionalImageUrl}
-        width="1800"
-        height="1012"
-        decoding="async"
-        alt={institutionalImage?.alt ?? "Rodovia urbana ao entardecer. Foto ilustrativa, sem relação com a concessionária."}
-        loading="lazy"
-      />
-      <div class="about-shade" aria-hidden="true"></div>
-      <div class="container about-copy">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> 03 / Sobre a concessionária</p>
-        <h2 id="about-title">Uma jornada com<br /><em>mais intenção.</em></h2>
-        <p class="about-lead">{name}</p>
-        <p>
-          {branding?.institutionalDescription ?? "Conheça os veículos publicados no catálogo e acompanhe o perfil oficial da loja."}
-        </p>
-        <a class="quiet-link" href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe <span aria-hidden="true">↗</span></a>
-        <a class="quiet-link" href={instagram} target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
-        {!institutionalImage && <small>Foto ilustrativa · German Korb / Pexels</small>}
-      </div>
-    </section>
-
-    {testimonials.length > 0 && <section class="section testimonials-section" aria-labelledby="testimonials-title">
-      <div class="container"><div class="section-heading"><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Relatos autorizados</p>
-        <h2 id="testimonials-title">Quem compra,<br /><em>recomenda.</em></h2></div>
+    {testimonials.length > 0 && <section class="market-wrap market-section testimonials-section" aria-labelledby="testimonials-title">
+      <div><div class="market-heading"><h2 id="testimonials-title">Depoimentos</h2></div>
         <div class="testimonial-grid">{testimonials.map((item) => <article class="testimonial-card">
           {item.playbackUrl && <video controls preload="none" poster={item.posterUrl || undefined} aria-label={item.title}>
             <source src={item.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>}
@@ -191,16 +168,6 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         </article>)}</div>
       </div>
     </section>}
-    <section class="section" aria-labelledby="home-radar-title">
-      <div class="container section-heading section-heading--split">
-        <div>
-          <h2 id="home-radar-title">Radar de Veículos</h2>
-          <p class="section-intro">Informe o que procura e consulte as opções que correspondem à sua busca.</p>
-        </div>
-        <div><a class="button button--primary" href="/radar/">Cadastrar minha busca</a></div>
-      </div>
-    </section>
-    <VideoGallery videos={homepageVideos} />
     <CrossPromotion promotion={promotion} />
   </main>
 
@@ -208,9 +175,10 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
 </BaseLayout>
 
 <style>
-  .testimonial-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; }
-  .testimonial-card { border-top: 1px solid var(--color-line); padding-top: 1rem; }
-  .testimonial-card video, .testimonial-card img { width: 100%; aspect-ratio: 9 / 16; max-height: 34rem; object-fit: cover; background: #111; }
+  .testimonials-section { padding-block: 0 2rem; }
+  .testimonial-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+  .testimonial-card { border: 1px solid var(--market-line); border-radius: 14px; background: var(--market-surface); padding: 1rem; max-width: 440px; }
+  .testimonial-card video, .testimonial-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 9px; background: #111; }
   .testimonial-card h3 { font-family: var(--font-display); margin-block: 1rem .25rem; }
   .testimonial-name { color: var(--color-muted); }
   .testimonial-card a span { display: block; margin-top: .5rem; text-decoration: underline; text-underline-offset: .15em; }

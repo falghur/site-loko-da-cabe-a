@@ -1,5 +1,39 @@
 ---
-import Base from '../../layouts/Base.astro';import PageIntro from '../../components/PageIntro.astro';import ContentState from '../../components/ContentState.astro';import {loadContent} from '../../lib/live';
-const result=await loadContent();Astro.response.headers.set('Cache-Control','no-store');if(result.state==='unavailable')Astro.response.status=503;const school=result.state==='ready'?result.data.school:null;
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import ContentState from '../../components/ContentState.astro';
+import { loadContent } from '../../lib/live';
+const result = await loadContent();
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (result.state === 'unavailable') Astro.response.status = 503;
+const data = result.state === 'ready' ? result.data : null;
+const school = data?.school;
+const photo = data?.sectionImages.aboutSchool;
+const sections = school ? [['História', school.history], ['Filosofia', school.philosophy], ['Valores', school.valuesText]].filter(([, text]) => text) : [];
 ---
-<Base title="A escola" description={school?.introduction || 'Conheça a escola, sua filosofia e seus valores.'} schoolName={school?.name} configured={!!school}><PageIntro label="A escola" title="Um lugar para aprender com propósito." description={school?.introduction || 'Informações ainda não publicadas.'}>{result.state!=='ready' && <ContentState state={result.state}/>}</PageIntro><section class="section split border"><div><span class="eyebrow">Filosofia e valores</span><h2>Um caminho construído na prática.</h2></div><div><p>{school?.history}</p><p>{school?.philosophy}</p><p>{school?.valuesText || 'Os valores ainda não foram publicados.'}</p></div></section></Base>
+<Base title="A escola" description={school?.introduction || 'Conheça a escola e sua proposta de prática.'} schoolName={school?.name} configured={!!school}>
+  <PageIntro label="A escola" title={school?.name ?? 'Conheça a escola'} description="Artes marciais e desenvolvimento de cada aluno." />
+  {result.state !== 'ready' && <section class="section"><ContentState state={result.state} /></section>}
+  {school && <>
+    <section class="section sports-about" aria-labelledby="about-heading">
+      <div class="sports-about-art">
+        {photo ? <img src={`/media/${photo.id}/main`} alt={photo.alt} width={photo.width} height={photo.height} /> : <>
+          <img class="sports-logo-dark" src="/branding/shen-zhen-tao-dark.webp" alt="" width="220" />
+          <img class="sports-logo-light" src="/branding/shen-zhen-tao-light.webp" alt="" width="220" />
+        </>}
+      </div>
+      <div>
+        <p class="eyebrow">A escola</p><h2 id="about-heading">Tradição que se vive na prática</h2>
+        {school.introduction && <p>{school.introduction}</p>}
+        <div class="public-actions">
+          {school.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>}
+          <a class="button secondary" href="/horarios/">Consultar horários →</a>
+          <a class="button secondary" href="/contato/">Fale com a escola →</a>
+        </div>
+      </div>
+    </section>
+    {sections.length > 0 && <section class="section school-card-grid" aria-label="História, filosofia e valores">
+      {sections.map(([label,text]) => <article class="school-panel"><h2>{label}</h2><p class="school-preline">{text}</p></article>)}
+    </section>}
+  </>}
+</Base>

@@ -2,21 +2,21 @@
 interface Video { id: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null; embedUrl: string | null; title: string;
   description: string | null; category: "testimonials" | "krav_maga_bukan" | "shen_zhen_tao" | "events" | "institutional";
   featured: boolean; displayOrder: number; width: number | null; height: number | null; posterAlt: string | null; posterUrl: string | null; playbackUrl: string | null }
-const { videos, mode = "home", heading = "Vídeos", eyebrow = "Vídeos publicados", emptyMessage = "Ainda não há vídeos publicados nesta categoria." } = Astro.props as {
-  videos: Video[]; mode?: "home" | "gallery"; heading?: string; eyebrow?: string; emptyMessage?: string;
+const { videos, compact = false, mode = "home", heading = "Vídeos", eyebrow = "Vídeos publicados", emptyMessage = "Ainda não há vídeos publicados nesta categoria." } = Astro.props as {
+  videos: Video[]; compact?: boolean; mode?: "home" | "gallery"; heading?: string; eyebrow?: string; emptyMessage?: string;
 };
 const categoryNames: Record<Video["category"], string> = { testimonials: "Depoimentos", krav_maga_bukan: "Krav Maga Bukan", shen_zhen_tao: "Shen Zhen Tao", events: "Eventos", institutional: "Institucional" };
 const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTube" : "Instagram";
 ---
-{(mode === "gallery" || videos.length > 0) && <section class:list={["video-gallery", { "video-gallery--page": mode === "gallery" }]} aria-labelledby="published-videos-title">
+{(mode === "gallery" || videos.length > 0) && <section class:list={["video-gallery", { "video-gallery--page": mode === "gallery", "sports-video-gallery": compact }]} aria-labelledby="published-videos-title">
   <div class="container"><div class="section-heading">{mode === "gallery" && <p class="eyebrow">{eyebrow}</p>}<h2 id="published-videos-title">{heading}</h2></div>
     {videos.length > 0 ? <div class="video-grid">{videos.map((video) => <article class="video-card" data-video-id={video.id}>
-      <div class="video-frame" style={`aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
-        {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || undefined} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
+      <div class="video-frame" style={compact ? "aspect-ratio:16/9" : `aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
+        {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || (compact ? "/branding/shen-zhen-tao-dark.webp" : undefined)} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
         : video.embedUrl ? <button class:list={["video-play", { "video-play--plain": !video.posterUrl }]} type="button" data-video-player={video.embedUrl} data-video-title={video.title} aria-label={`Reproduzir ${video.title} no YouTube`}>
-          {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span class="play-symbol" aria-hidden="true"></span><span class="video-play-label">Reproduzir vídeo</span>
+          {(video.posterUrl || compact) && <img src={video.posterUrl || "/branding/shen-zhen-tao-dark.webp"} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span class="play-symbol" aria-hidden="true"></span><span class="video-play-label">Reproduzir vídeo</span>
         </button>
-        : video.externalUrl ? <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">{video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span>Assistir “{video.title}” no {providerName(video.sourceType)} ↗</span></a>
+        : video.externalUrl ? <a class="video-external" href={video.externalUrl} target="_blank" rel="noopener noreferrer">{(video.posterUrl || compact) && <img src={video.posterUrl || "/branding/shen-zhen-tao-dark.webp"} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span>Assistir “{video.title}” no {providerName(video.sourceType)} ↗</span></a>
         : <p>Este vídeo está indisponível.</p>}
         {video.playbackUrl && <p class="video-error" hidden>Não foi possível reproduzir este vídeo. Tente novamente mais tarde.</p>}
       </div>{video.embedUrl && video.externalUrl && <a class="video-fallback" href={video.externalUrl} target="_blank" rel="noopener noreferrer">Se o player não abrir, assista no YouTube ↗</a>}
@@ -51,4 +51,7 @@ const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTub
   .video-error { position: absolute; inset: auto 0 0; padding: .65rem; background: #fff; color: #7a211b; }.video-copy h3 { margin-block: 1rem .35rem; font-size: 1.25rem; }
   .video-tags { display: flex; gap: .5rem; flex-wrap: wrap; color: var(--public-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
   .video-all-link { display: inline-block; margin-top: 2rem; text-underline-offset: .2em; } @media (max-width: 40rem) { .video-grid { grid-template-columns: 1fr; } }
+  .sports-video-gallery .video-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,17rem),1fr)); }
+  .sports-video-gallery .video-card { max-width: 440px; }
+  .sports-video-gallery .video-play--plain img { object-fit: contain; width: 50%; margin-inline: auto; }
 </style>

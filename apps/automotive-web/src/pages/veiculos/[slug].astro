@@ -1,4 +1,5 @@
 ---
+import ContactButton from "../../components/ContactButton.astro";
 import { siteIdentity } from "../../features/catalog/identity";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
@@ -8,7 +9,7 @@ import { liveInventory, liveVisitSchedule } from "../../features/catalog/live";
 import { browserPhoto } from "../../features/catalog/photo-path";
 import { priceInCents } from "../../features/catalog/vehicle";
 import { formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
-import { brandingImageUrl, liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
+import { automotiveLogoUrl, liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
 import InterestForm from "../../components/InterestForm.astro";
 import "../../styles/catalog-utilities.css";
 
@@ -23,7 +24,7 @@ const [result, contactResult, schedule] = await Promise.all([
   liveVisitSchedule(),
 ]);
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
-const logoUrl = contactResult.state === "ready" ? brandingImageUrl(contactResult.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
+const logoUrl = automotiveLogoUrl(contactResult.state === "ready" ? contactResult.images.find(({ slot }) => slot === "logo") : undefined, commercialSettings?.commercialName);
 const vehicle = result.state === "ready" ? result.data : undefined;
 const unavailable = result.state === "unavailable" || result.state === "unconfigured";
 if (!vehicle) Astro.response.status = unavailable ? 503 : 404;
@@ -45,7 +46,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
 <BaseLayout title={`${title} | ${commercialSettings?.commercialName ?? siteIdentity.name}`} description={description} siteName={commercialSettings?.commercialName ?? siteIdentity.name} publicPath={path} noIndex={!vehicle} imagePath={cover || undefined} faviconPath={logoUrl} breadcrumbs={vehicle ? breadcrumbs : undefined}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <SiteHeader settings={commercialSettings} logoUrl={logoUrl} />
-  <main id="conteudo" class="container detail">
+  <main id="conteudo" class="market-wrap market-page detail">
     {vehicle ? <>
       <nav aria-label="Caminho da página" class="detail-breadcrumbs">
         <ol>
@@ -54,14 +55,12 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
         </ol>
       </nav>
       <article class="detail-grid">
-        <header class="detail-heading">
-          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>{category}</p>
-          <h1>{vehicle.model}</h1>
-          <p class="detail-version">{vehicle.brand}{vehicle.version && ` · ${vehicle.version}`}</p>
-        </header>
-        <div class="detail-media"><PublicVehicleGallery vehicle={vehicle} /></div>
-        <div class="detail-copy">
-          <div class="detail-summary">
+        <div class="detail-media market-panel"><PublicVehicleGallery vehicle={vehicle} /></div>
+        <div class="detail-summary market-panel">
+          <p class="market-label">{category}</p>
+          {vehicle.demonstration && <p class="market-label">Veículo demonstrativo</p>}
+          <h1>{vehicle.brand} {vehicle.model}</h1>
+          {vehicle.version && <p class="detail-version">{vehicle.version}</p>}
           <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
             <span aria-hidden="true"></span>{statusLabels[vehicle.status]}
           </p>
@@ -70,15 +69,18 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
             <strong>{formatBrlFromCents(priceInCents(vehicle.price))}</strong>
           </div>
 
-            <div class="detail-actions">
-          {commercialSettings?.whatsappNumber && <a class="button button--primary detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
-            {vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"}
-          </a>}
-              {schedule && vehicle.status !== "sold" && <a class="button button--secondary" href={`/agendar-visita/?veiculo=${encodeURIComponent(vehicle.slug)}`}>Solicitar visita</a>}
+          <dl class="detail-facts">{specs.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <div class="detail-actions">
+            {commercialSettings?.interestEnabled && <a class="market-button" href="#interesse">Tenho interesse →</a>}
+            {commercialSettings?.whatsappNumber && <ContactButton channel="whatsapp"
+              href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")}
+              label={vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"} />}
+              {schedule && vehicle.status !== "sold" && <a class="market-button market-outline" href={`/agendar-visita/?veiculo=${encodeURIComponent(vehicle.slug)}`}>Solicitar visita</a>}
             </div>
           </div>
-          {vehicle.description && <p>{vehicle.description}</p>}
-          <h2>Especificações</h2>
+        <div class="detail-copy market-panel">
+          {vehicle.description && <section><h2>Sobre o veículo</h2><p>{vehicle.description}</p></section>}
+          <h2>Ficha técnica</h2>
           <dl class="detail-specs">
             <div><dt>Categoria</dt><dd>{category}</dd></div>
             {specs.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -104,8 +106,8 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
               {video.description && <p>{video.description}</p>}{video.transcript && <details><summary>Ler transcrição</summary><p>{video.transcript}</p></details>}
             </article>)}
           </section> : null}
-          {commercialSettings?.interestEnabled && <InterestForm settings={commercialSettings} vehicle={{ slug: vehicle.slug,
-            name: [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" "), status: vehicle.status }} />}
+          {commercialSettings?.interestEnabled && <div id="interesse"><InterestForm settings={commercialSettings} vehicle={{ slug: vehicle.slug,
+            name: [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" "), status: vehicle.status }} /></div>}
           <a class="quiet-link" href="/veiculos/#veiculos"><span aria-hidden="true">←</span> Voltar ao catálogo</a>
         </div>
       </article>
@@ -120,62 +122,27 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
 </BaseLayout>
 
 <style>
-  .detail { padding-block: var(--space-8) var(--space-section); }
-  .detail-breadcrumbs ol {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-8);
-    padding: 0;
-    list-style: none;
-  }
-  .detail-breadcrumbs li + li::before { content: "/"; margin-inline-end: var(--space-2); }
-  .detail-breadcrumbs a { text-decoration: underline; text-underline-offset: 0.16em; }
-  .detail-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
-    grid-template-areas: "media heading" "media copy";
-    grid-template-rows: auto 1fr;
-    align-items: start;
-    column-gap: clamp(var(--space-6), 5vw, var(--space-16));
-    row-gap: var(--space-4);
-  }
-  .detail-heading { grid-area: heading; min-width: 0; }
-  .detail-media { grid-area: media; }
+  .detail-breadcrumbs ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1.25rem; font-size: .875rem; }
+  .detail-breadcrumbs li + li::before { content: "/"; margin-inline-end: .5rem; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); grid-template-areas: "media summary" "copy summary"; gap: 1.25rem; align-items: start; }
+  .detail-media { grid-area: media; padding: .75rem; }
+  .detail-summary { grid-area: summary; }
+  .detail-summary h1 { font-size: clamp(1.8rem,4vw,2.55rem); }
   .detail-copy { grid-area: copy; }
-  .detail-heading h1, .detail-copy h2 {
-    color: var(--color-ink);
-    font-family: var(--font-display);
-    font-weight: var(--font-display-weight);
-    line-height: 1.12;
-    letter-spacing: var(--tracking-display);
-  }
-  .detail-heading h1 { margin: var(--space-2) 0 var(--space-3); font-size: clamp(2.5rem, 6vw, 4.5rem); }
-  .detail-copy h2 { margin: var(--space-6) 0 var(--space-3); font-size: clamp(1.5rem, 3vw, 2rem); }
-  .detail-version { color: var(--color-muted); }
-  .detail-copy :global(.demo-note) { margin-block: var(--space-4); }
-  .detail-summary { border-block: 1px solid var(--color-line); padding-block: var(--space-4); margin-bottom: var(--space-5); }
-  .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
-  .detail-actions a { max-width: 100%; white-space: normal; text-align: center; }
-  .detail-media { min-width: 0; }
-  .detail-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-6); }
-  .detail-specs div { border-top: 1px solid var(--color-line); padding-top: var(--space-2); }
-  .detail-specs dt { color: var(--color-muted); font-size: var(--font-size-body-small); }
-  .detail-specs dd { margin: 0; color: var(--color-ink); }
-  .detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
-  .detail-gallery img { width: 100%; height: auto; }
-  .vehicle-videos article { border-top: 1px solid var(--color-line); padding-block: var(--space-4); }
-  .vehicle-videos h3 { font-size: 1.1rem; }
-  .vehicle-videos video, .video-external img { display: block; width: 100%; max-height: 32rem; aspect-ratio: 16 / 9; object-fit: contain; background: #111; }
-  .video-external { display: block; }
-  .video-external span { display: inline-block; margin-top: .75rem; text-decoration: underline; text-underline-offset: .18em; }
-
+  .detail-copy h2 { margin-block: 1rem .6rem; font-size: 1.35rem; }
+  .detail-summary .vehicle-price-row { margin-block: .85rem; }
+  .detail-summary .vehicle-price-row strong { font-size: clamp(1.65rem,4vw,2.35rem); }
+  .detail-version, dt { color: var(--market-muted); }
+  .detail-actions { display: grid; gap: .6rem; }
+  .detail-actions a { white-space: normal; text-align: center; }
+  .detail-specs, .detail-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+  .detail-specs div { border-bottom: 1px solid var(--market-line); padding-block: .45rem; }
+  .detail-facts div { background: var(--market-elevated); border-radius: 8px; padding: .65rem; }
+  dt { font-size: .8rem; }
+  dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .vehicle-videos article { max-width: 440px; margin-block: .75rem; }
+  .vehicle-videos video, .video-external img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #172434; border-radius: 8px; }
   @media (max-width: 760px) {
-    .detail-actions a { width: 100%; justify-content: center; }
-    .detail-grid {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "heading" "media" "copy";
-      grid-template-rows: auto;
-    }
+    .detail-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "media" "summary" "copy"; }
   }
 </style>

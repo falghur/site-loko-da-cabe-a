@@ -143,8 +143,6 @@ export async function seedMartialArts(client, organizationId, actorId, reference
       preferred_name: null, date_of_birth: birth, phone: syntheticPhone(index + 1),
       email: "aluno-demo-" + String(index + 1).padStart(2, "0") + "@example.com",
       enrollment_date: dateOffset(referenceDate, inactive ? -320 : -240),
-      emergency_contact: child ? "Responsável fictício " + String(localIndex + 1).padStart(2, "0") : null,
-      observations: "DEMO — registro fictício para testes locais; não usar como cadastro real.",
       status: inactive ? "former" : "active",
     });
     students.push(row.id);

@@ -6,6 +6,7 @@ import { navigationGroups } from "./navigation-groups";
 import { Button } from "../components/ui";
 import type { Identity, Organization } from "../lib/auth-api";
 import type { AdminModule } from "../modules/module";
+import { organizationBrand } from "./organization-branding";
 
 export function Shell({ user, choices, modules, inventory, school, busy, onSelect, onLogout, children }: {
   user: Identity; choices: { company: Organization; module: AdminModule }[]; modules: AdminModule[]; inventory: { name: string; path: string }[]; school: { name: string; path: string }[]; busy: boolean;
@@ -32,7 +33,6 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
     return () => { delete document.documentElement.dataset.adminBusiness; };
   }, [business]);
   const [dark, setDark] = useState(() => localStorage.getItem("admin-theme") === "dark");
-
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("admin-theme", dark ? "dark" : "light");
@@ -47,6 +47,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
 
   const activeModule = modules.find(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"));
   const selected = choices.find(({ company }) => company.id === user.organization?.id);
+  const selectedBrand = organizationBrand(selected?.company.name, dark ? "dark" : "light");
   const pages = business === "automotive" ? inventory : school;
   const activePage = pages.filter(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"))
     .sort((a, b) => b.path.length - a.path.length)[0];
@@ -93,7 +94,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
     <div className={collapsed ? "shell collapsed" : "shell"}>
       <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark"><LayoutDashboard size={19} /></span><strong>{selected?.company.name ?? "Administração"}</strong></div>
+        <div className="brand"><span className="brand-mark">{selectedBrand ? <img src={selectedBrand} alt="" width="32" height="32" /> : <LayoutDashboard size={19} />}</span><strong>{selected?.company.name ?? "Administração"}</strong></div>
         {navigation()}
       </aside>
       <dialog ref={drawer} className="drawer" aria-labelledby="drawer-title" onClick={(event) => {
@@ -120,8 +121,13 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
                 </Button>
               </Dropdown.Trigger>
               <Dropdown.Portal><Dropdown.Content className="account-menu" align="start" sideOffset={8}>
-                {choices.map(({ company }) => <Dropdown.Item key={company.id} className="menu-item"
-                  disabled={company.id === selected?.company.id} onSelect={() => onSelect(company.id)}>{company.name}</Dropdown.Item>)}
+                {choices.map(({ company }) => {
+                  const logo = organizationBrand(company.name, dark ? "dark" : "light");
+                  return <Dropdown.Item key={company.id} className="menu-item organization-option"
+                    disabled={company.id === selected?.company.id} onSelect={() => onSelect(company.id)}>
+                    {logo && <img src={logo} alt="" width="24" height="24" />}<span>{company.name}</span>
+                  </Dropdown.Item>;
+                })}
               </Dropdown.Content></Dropdown.Portal>
             </Dropdown.Root>
           </div>

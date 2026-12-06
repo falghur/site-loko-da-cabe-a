@@ -36,6 +36,61 @@ services:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     volumes:
       - ./apps/api/src:/workspace/apps/api/src:ro
+  clamav:
+    image: clamav/clamav:1.5.5-debian13-slim
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_CLAMD: "false"
+      CLAMAV_NO_FRESHCLAMD: "false"
+      FRESHCLAM_CHECKS: "24"
+      CLAMD_CONF_MaxFileSize: 20M
+      CLAMD_CONF_MaxScanSize: 25M
+      CLAMD_CONF_StreamMaxLength: 21M
+      CLAMD_CONF_MaxScanTime: "45000"
+      CLAMD_CONF_MaxThreads: "2"
+      CLAMD_CONF_MaxQueue: "4"
+      CLAMD_CONF_MaxRecursion: "8"
+      CLAMD_CONF_MaxFiles: "1000"
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    networks: [pdf-scanning]
+    cpus: 1.5
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping=1 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 120s
+  pdf-scan-worker:
+    image: platform-workspace-dev:node26.13.1-pnpm10.34.9
+    pull_policy: never
+    init: true
+    command: ["--filter", "@platform/api", "exec", "node", "--import", "tsx", "src/modules/martial-arts/training-library/pdf-scan-worker.ts"]
+    env_file:
+      - ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.runtime
+    environment:
+      NODE_ENV: development
+      MEDIA_STORAGE_ROOT: /var/lib/platform/media
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      CLAMAV_SCAN_TIMEOUT_MS: "45000"
+      CLAMAV_DATABASE_PATH: /var/lib/clamav
+    volumes:
+      - platform-media-data:/var/lib/platform/media
+      - clamav-signatures:/var/lib/clamav:ro
+      - ./apps/api/src:/workspace/apps/api/src:ro
+    networks: [default, pdf-scanning]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    cpus: 0.75
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,mode=1777
   db-tools:
     environment:
       AUTOMOTIVE_PUBLIC_ORGANIZATION_ID: ${AUTOMOTIVE_PUBLIC_ORGANIZATION_ID:-}
@@ -63,5 +118,33 @@ services:
       - ./infra/demo-data:/workspace/infra/demo-data
       - ./apps/api/src:/workspace/apps/api/src:ro
       - ./apps/api/scripts:/workspace/apps/api/scripts:ro
-      - ./apps/api/src:/workspace/apps/api/src:ro
-      - ./apps/api/scripts:/workspace/apps/api/scripts:ro
+  pdf-scan-test:
+    extends:
+      service: db-test
+    profiles: [test]
+    image: platform-workspace-dev:node26.13.1-pnpm10.34.9
+    pull_policy: never
+    env_file:
+      - ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.test
+    environment:
+      NODE_ENV: test
+      PLATFORM_DB_CLUSTER: test
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      CLAMAV_SCAN_TIMEOUT_MS: "45000"
+      CLAMAV_DATABASE_PATH: /var/lib/clamav
+    command: ["--filter", "@platform/api", "exec", "node", "--import", "tsx", "scripts/test-private-pdf-security.mjs"]
+    volumes:
+      - clamav-signatures:/var/lib/clamav:ro
+    networks: [database-test, pdf-scanning]
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+networks:
+  pdf-scanning: {}
+
+volumes:
+  clamav-signatures:

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { publicOrganization } from "./live";
+import { siteIdentity } from "./identity";
 
 export const publicCommercialSettings = z.object({
   commercialName: z.string().min(1).max(120), whatsappNumber: z.string().regex(/^\+[1-9]\d{7,14}$/).nullable(),
@@ -29,6 +30,14 @@ export async function liveContactSettings(): Promise<ContactSettingsResult> {
 
 export function brandingImageUrl(image: PublicBrandingImage | undefined, variant: "main" | "medium" = "main") {
   return image ? `/api/public/branding/${image.id}/${variant}` : undefined;
+}
+
+export function automotiveLogoUrl(image: PublicBrandingImage | undefined, commercialName?: string | null, surface: "light" | "dark" = "light") {
+  const configuredLogo = brandingImageUrl(image, "medium");
+  if (configuredLogo) return configuredLogo;
+  const organizationName = (commercialName ?? siteIdentity.name).trim().toLocaleLowerCase("pt-BR");
+  if (!["guara motors", "automotive smoke"].includes(organizationName)) return undefined;
+  return `/branding/guara-motors-${surface}.webp`;
 }
 
 export function vehicleWhatsAppUrl(settings: PublicCommercialSettings, vehicle: {

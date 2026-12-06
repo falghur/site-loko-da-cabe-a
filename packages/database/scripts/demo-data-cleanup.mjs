@@ -14,6 +14,18 @@ function registryIdentity(table, pk) {
   return table + "|" + normalize(pk);
 }
 
+function summarizeDependencies(issues) {
+  const counts = new Map();
+  for (const issue of issues) {
+    const key = [issue.table, issue.constraint ?? "cross-database", issue.parent ?? ""].join("|");
+    const current = counts.get(key) ?? { table: issue.table, constraint: issue.constraint ?? "cross-database",
+      parent: issue.parent ?? null, count: 0 };
+    current.count++;
+    counts.set(key, current);
+  }
+  return [...counts.values()].sort((a, b) => a.table.localeCompare(b.table) || a.constraint.localeCompare(b.constraint));
+}
+
 async function allRegistry(client) {
   const { rows } = await client.query(
     "SELECT organization_id,table_name,record_key,record_id FROM platform.demo_seed_records WHERE seed_name=$1 ORDER BY table_name,record_key",
@@ -192,7 +204,7 @@ async function buildPlan({ target, openDatabase, organizations }) {
   if (includeMartial) {
     const issues = await openDatabase("core", coreClient =>
       martialCrossDatabaseDependencies(plan.core, plan.martialArts, coreClient, organizations.martialArts));
-    if (issues.length) throw new Error("Acesso de portal não demo referencia aluno/responsável demo; registros preservados: " + JSON.stringify(issues) + ".");
+    if (issues.length) throw new Error("Acesso de portal não demo referencia aluno/responsável demo; registros preservados (contagens agregadas): " + JSON.stringify(summarizeDependencies(issues)) + ".");
   }
   if (plan.automotive.length) {
     plan.media = await openDatabase("automotive", client => mediaObjects(client, plan.automotive, requiredMediaRoot()));
@@ -200,7 +212,7 @@ async function buildPlan({ target, openDatabase, organizations }) {
   for (const [name, rows] of Object.entries({ core: plan.core, automotive: plan.automotive, martialArts: plan.martialArts })) {
     if (!rows.length) continue;
     const issues = await openDatabase(name, client => verifyPlan(client, rows));
-    if (issues.length) throw new Error("Limpeza recusada; dependências não demo encontradas: " + JSON.stringify({ database: name, issues }) + ".");
+    if (issues.length) throw new Error("Limpeza recusada; dependências não demo encontradas (contagens agregadas): " + JSON.stringify({ database: name, dependencies: summarizeDependencies(issues) }) + ".");
   }
   return { plan, actorCanBeRemoved, counts: {
     core: countByTable(plan.core), automotive: countByTable(plan.automotive), martialArts: countByTable(plan.martialArts), mediaFiles: plan.media.length,
@@ -304,7 +316,7 @@ async function cleanOneDatabase(name, rows, openDatabase) {
     try {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 918273))", [demoSeedName + ":" + name]);
       const issues = await verifyPlan(client, rows);
-      if (issues.length) throw new Error("Limpeza recusada por dependência não demo em " + name + ": " + JSON.stringify(issues) + ".");
+      if (issues.length) throw new Error("Limpeza recusada por dependência não demo em " + name + " (contagens agregadas): " + JSON.stringify(summarizeDependencies(issues)) + ".");
       await deleteRows(client, rows);
       await client.query("COMMIT");
     } catch (error) {

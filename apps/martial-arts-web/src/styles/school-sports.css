@@ -1,0 +1,146 @@
+.school-sports {
+  color-scheme: dark;
+  --paper: #0c0c0e;
+  --public-surface: #161619;
+  --soft: #222226;
+  --line: #343438;
+  --ink: #f6f6f6;
+  --public-muted: #b9b9bd;
+  --public-accent: #c61f2b;
+  --accent: #ff5962;
+  --sports-red: #e32a34;
+  --public-gutter: max(1rem, calc((100% - 1192px) / 2));
+  --public-section: clamp(2rem, 3.6vw, 3.3rem);
+  --sports-heading: "Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", Impact, Arial, sans-serif;
+}
+html[data-school-theme="dark"] { background: #0c0c0e; }
+html[data-school-theme="light"] { background: #f6f6f6; }
+[data-school-theme="light"] .school-sports {
+  color-scheme: light;
+  --paper: #f6f6f6;
+  --public-surface: #fff;
+  --line: #dcdce0;
+  --soft: #edeef0;
+  --ink: #161619;
+  --public-muted: #626268;
+  --accent: #aa1924;
+  --sports-red: #c61f2b;
+}
+.school-sports .sports-logo-light, .school-sports .sports-moon { display: none; }
+[data-school-theme="light"] .school-sports .sports-logo-dark,
+[data-school-theme="light"] .school-sports .sports-sun { display: none; }
+[data-school-theme="light"] .school-sports .sports-logo-light,
+[data-school-theme="light"] .school-sports .sports-moon { display: block; }
+.sports-wrap { width: min(calc(100% - 2rem), 1192px); margin-inline: auto; }
+.school-sports .public-header { padding: .55rem var(--public-gutter); gap: .65rem; }
+.school-sports .public-header .brand { margin-inline-end: auto; line-height: 1.15; }
+.school-sports .public-header .brand-logo { width: 44px; height: 44px; }
+.school-sports .public-nav { font-size: .85rem; }
+.school-sports .public-portal-link { border-color: var(--line); color: var(--ink); }
+.sports-theme-toggle:not([hidden]) { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--ink); background: var(--public-surface); border: 1px solid var(--line); cursor: pointer; }
+.school-sports :is(h1,h2,h3,.schedule-card h3) { font-family: var(--sports-heading); text-transform: uppercase; font-weight: 900; line-height: 1.07; margin: 0 0 .75rem; letter-spacing: -.04em; }
+.school-sports h1 { font-size: clamp(2.5rem, 5.6vw, 5rem); }
+.school-sports h2 { font-size: clamp(1.65rem, 3.4vw, 2.9rem); max-width: none; }
+.school-sports h3 { font-size: clamp(1.25rem, 2.1vw, 1.7rem); }
+.school-sports em { color: var(--accent); font-style: normal; }
+.school-sports p { color: var(--public-muted); }
+.school-sports .eyebrow { color: var(--accent); margin-block: 0 .65rem; }
+.school-sports .button { color: white; border-color: var(--public-accent); padding: .65rem .9rem; }
+.school-sports .button:hover { background: #a91c27; }
+.school-sports .button.secondary:hover { background: var(--soft); }
+.sports-hero { border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 78% 54%, #e32a3436, transparent 58%), var(--paper); }
+.sports-hero-grid { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); align-items: center; gap: 1.25rem; padding-block: clamp(1.6rem, 4vw, 3.4rem); }
+.sports-hero h1 { font-size: clamp(2.7rem, 6.6vw, 6rem); }
+.sports-hero-art { display: grid; place-items: center; min-height: 320px; background: radial-gradient(circle, #e32a342e 0 45%, #e32a3410 46% 54%, transparent 55%); }
+.sports-hero-art img { width: min(69%, 310px); height: auto; border-radius: 50%; }
+.sports-hero-photo { background: none; min-height: 0; }
+.sports-hero-photo img { width: 100%; border-radius: 0; aspect-ratio: 4 / 3; object-fit: cover; }
+.school-cards, .sports-services { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+.school-cards { margin-top: 1rem; }
+.school-card, .sports-services article { background: var(--public-surface); border: 1px solid var(--line); border-bottom: 3px solid var(--sports-red); }
+.school-card-art { min-height: 168px; display: grid; place-items: center; background: repeating-linear-gradient(135deg, transparent 0 17px, #8881 18px 20px), var(--soft); }
+.school-card-art--kids { background: linear-gradient(130deg,#e32a3429, transparent), var(--soft); }
+.school-card-art img { display: block; max-width: 100%; height: auto; max-height: 136px; object-fit: contain; }
+.school-card-art img.school-card-photo { max-height: none; width: 100%; height: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.school-card-copy, .sports-services article { padding: clamp(.85rem,1.6vw,1.35rem); }
+.school-card-copy a, .sports-services a { color: var(--accent); font-weight: 700; }
+.sports-about { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 1.8rem; background: var(--public-surface); border-block: 1px solid var(--line); }
+.sports-about-art { display: grid; place-items: center; min-height: 210px; background: linear-gradient(135deg,#e32a3420,transparent), var(--soft); border: 1px solid var(--line); }
+.sports-about-art img { display: block; max-width: 100%; max-height: 290px; object-fit: contain; }
+.sports-about-art :is(.sports-logo-light,.sports-logo-dark) { width: min(62%,220px); }
+.school-sports .public-contact { background: #a71e28; color: white; }
+.school-sports .public-contact p { color: #fff1f2; }
+.school-sports .public-contact .secondary { color: white; border-color: #fff9; }
+.school-sports .public-contact .secondary:hover { background: #82151d; }
+.sports-contact-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; max-width: 32rem; margin-top: 1rem; }
+.sports-contact-button:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 44px; padding: .55rem .7rem; color: var(--ink); background: var(--public-surface); border: 1px solid var(--line); font-weight: 700; text-decoration: none; }
+.sports-contact-button:hover, .sports-theme-toggle:hover { background: var(--soft); }
+.sports-footer { background: var(--public-surface); border-top: 1px solid var(--line); padding-block: 1.25rem; }
+.sports-footer .sports-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.sports-footer span { display: block; color: var(--public-muted); font-size: .85rem; }
+.sports-footer nav { display: flex; flex-wrap: wrap; gap: .6rem 1rem; font-size: .85rem; }
+@media(max-width:700px) {
+  .sports-hero-grid,.sports-about,.school-cards,.sports-services { grid-template-columns: minmax(0,1fr); }
+  .sports-hero-art { min-height: 190px; }
+  .sports-hero-art img { max-width: 175px; }
+  .sports-hero-photo img { max-width: none; }
+  .school-card { display: grid; grid-template-columns: minmax(0,.65fr) minmax(0,1fr); }
+  .school-card-art img { width: min(100%,86px); }
+  .school-card-art img.school-card-photo { width: 100%; aspect-ratio: auto; }
+  .sports-hero .public-actions > a { width: 100%; }
+  .sports-contact-links { grid-template-columns: minmax(0,1fr); }
+}
+
+.school-sports { min-height: 100vh; display: flex; flex-direction: column; }
+.school-sports > main { flex: 1; }
+.school-sports .public-nav [aria-current="page"] { color: var(--accent); box-shadow: inset 0 -2px var(--sports-red); text-decoration: none; }
+.school-sports .school-page-intro {
+  padding-block: clamp(1rem,2.7vw,2.25rem);
+  background: linear-gradient(110deg, var(--public-surface), color-mix(in srgb, var(--sports-red) 9%, var(--public-surface)));
+  border-bottom: 1px solid var(--line);
+}
+.school-sports .school-page-intro h1 { font-size: clamp(2rem, 4vw, 3.7rem); }
+.school-sports .school-page-intro > p:last-child { margin-block: .5rem 0; }
+.school-breadcrumb { display: flex; gap: .65rem; font-size: .8rem; color: var(--public-muted); margin-bottom: .8rem; }
+.school-breadcrumb span::before { content: "/"; margin-right: .65rem; }
+.school-panel, .school-sports .empty, .school-sports .inquiry-form {
+  background: var(--public-surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.school-panel { padding: clamp(.9rem, 2vw, 1.25rem); }
+.school-sports .empty { margin-block: .7rem 0; padding: 1rem; }
+.school-sports .school-panel h2 { font-size: clamp(1.4rem,2.6vw,2rem); }
+.school-two-col, .school-card-grid, .school-week, .school-photo-grid { display: grid; gap: 1rem; align-items: start; }
+.school-two-col { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.school-card-grid, .school-photo-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,18rem),1fr)); }
+.school-week { grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); }
+.school-week .schedule-times li { padding: .6rem; margin-block: .4rem; background: var(--soft); border: 0; border-inline-start: 2px solid var(--sports-red); }
+.school-photo-grid .photo-gallery { width: 100%; max-width: 370px; margin-inline: 0; }
+.school-sports .photo-stage { background: var(--soft); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.school-sports dialog { background: var(--public-surface); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; }
+.school-sports fieldset { border-color: var(--line); }
+.school-sports :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  min-height: 44px;
+}
+.school-sports :is(input, textarea)::placeholder { color: var(--public-muted); }
+.school-sports .inquiry-form { margin: .75rem 0 0; padding: 0; border: 0; max-width: none; }
+.school-sports :is(.store-card,.store-photo-placeholder) { max-width: 370px; }
+.school-sports .store-photo-placeholder { background: var(--soft); color: var(--public-muted); }
+.school-preline { white-space: pre-line; }
+.school-trial-photo { display: block; width: 100%; max-height: 18rem; object-fit: contain; }
+.school-trial-brand { display: grid; place-items: center; padding: .7rem; margin-bottom: 1rem; background: var(--soft); border-radius: 8px; }
+.school-sports .sports-footer nav { flex: 1; justify-content: end; }
+.sports-footer nav div { display: grid; align-content: start; gap: .3rem; }
+.sports-footer nav strong { color: var(--ink); }
+.school-sports [data-kind="error"] { color: var(--accent); }
+.school-sports [data-kind="success"] { color: #a9dfbb; }
+[data-school-theme="light"] .school-sports [data-kind="success"] { color: #28603a; }
+@media(max-width:680px) {
+  .school-two-col { grid-template-columns: minmax(0,1fr); }
+  .school-sports .sports-footer nav { flex-basis: 100%; justify-content: start; }
+}

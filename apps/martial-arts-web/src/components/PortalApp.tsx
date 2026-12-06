@@ -229,10 +229,11 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
 
   if (!auth) return <section className="portal-panel"><h1>Portal do aluno</h1><p role={message ? "alert" : "status"}>{message || "Verificando acesso…"}</p>{message && <a className="button" href="/portal/login/">Ir para entrar</a>}</section>;
 
+  const csrfToken = auth.csrf;
   const activeStudentId = studentId || selectedStudentId;
   async function logout() {
     setBusy(true); setMessage("");
-    try { await api("auth/logout", { method: "POST", headers: { "X-CSRF-Token": auth.csrf } }); window.location.assign("/portal/login/"); }
+    try { await api("auth/logout", { method: "POST", headers: { "X-CSRF-Token": csrfToken } }); window.location.assign("/portal/login/"); }
     catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível sair."); setBusy(false); }
   }
   function changeStudent(nextId: string) {
@@ -289,7 +290,7 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
         <AcademicNavigation studentId={studentId} />
         {studentCard ? <article className="portal-card">
           {studentCard.schoolName && <header className="footer-brand">
-            <img className="brand-logo" src="/images/shen-zhen-logo.webp" alt="" width="64" height="64"/>
+            <img className="brand-logo" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="64" height="64"/>
             <strong>{studentCard.schoolName}</strong>
           </header>}
           <h2>{studentCard.name}</h2>
@@ -328,7 +329,7 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
       <p role="alert">{message}</p></section>);
   }
 
-  return shell(<section className="portal-panel"><PortalHome user={auth.user} dependents={dependents} studentId={selectedStudentId} onSelect={setSelectedStudentId}/>
+  return shell(<section className="portal-panel"><PortalHome user={auth.user} dependents={dependents} studentId={selectedStudentId}/>
     {dependents.some((item) => item.financialAccess) && <p><a className="button" href="/portal/financeiro/">Abrir financeiro autorizado</a></p>}
     <h2>Acessos escolares</h2>
     {dependents.length ? <div className="portal-grid">{dependents.map((item) => <article className="portal-card" key={item.id}>
@@ -417,7 +418,7 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
     <a className="portal-skip-link" href="#portal-content">Pular para o conteúdo</a>
     <header className="portal-app-header">
       <a className="portal-app-brand" href="/portal/">
-        <img src="/images/shen-zhen-logo.webp" alt="" width="46" height="46"/>
+        <img src={`/branding/shen-zhen-tao-symbol-${theme}.webp`} alt="" width="46" height="46"/>
         <span><small>Portal do aluno</small><strong>Shen Zhen Tao</strong></span>
       </a>
       <div className="portal-app-controls">

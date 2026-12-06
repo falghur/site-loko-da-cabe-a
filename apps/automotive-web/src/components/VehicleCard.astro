@@ -6,11 +6,12 @@ import { bodyTypeLabels, formatBrlFromCents, statusLabels, vehiclePath, vehicleS
 import VehicleImagePlaceholder from "./VehicleImagePlaceholder.astro";
 
 interface Props {
+  market?: boolean;
   vehicle: PublicVehicle | LiveVehicle;
   variant?: "featured" | "catalog";
 }
 
-const { vehicle, variant = "catalog" } = Astro.props;
+const { vehicle, market = false, variant = "catalog" } = Astro.props;
 const isCatalogCard = variant === "catalog";
 const live = "cover" in vehicle;
 const cover = live ? vehicle.cover : vehicle.images[0];
@@ -49,6 +50,7 @@ const price = vehicle.price === undefined ? undefined : formatBrlFromCents(price
       <span aria-hidden="true"></span>{statusLabels[vehicle.status]}{vehicle.demonstration && " · demonstrativo"}
     </p>
     {isCatalogCard && <span class="vehicle-body-type">{live ? ({ car: "Carro", motorcycle: "Moto" }[vehicle.category] ?? "Veículo") : bodyTypeLabels[vehicle.bodyType]}</span>}
+    {market && <a class="market-button market-outline market-card-link" href={vehiclePath(vehicle.slug)} aria-label={`Ver detalhes de ${vehicle.brand} ${vehicle.model}`}>Ver detalhes <span aria-hidden="true">↗</span></a>}
   </div>
 </article>
 

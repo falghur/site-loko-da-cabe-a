@@ -21,7 +21,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const pageLink = (number: number) => '/loja/?' + new URLSearchParams({ busca: search, categoria: category, modalidade: discipline, pagina: String(number) });
 ---
 <Base title="Loja" description="Catálogo da escola de artes marciais." schoolName={school?.name} configured={!!school}>
-  <PageIntro label="Loja" title="Produtos da escola." description="Consulte os itens disponíveis para retirada na escola.">
+  <PageIntro label="Loja" title="Equipe-se para o treino." description="Consulte os itens disponíveis para retirada na escola.">
     <a class="button secondary" href="/loja/carrinho/">Abrir carrinho</a>
     <form action="/loja/" class="store-search" role="search">
       <label for="store-search">Buscar produto</label>
@@ -42,7 +42,7 @@ const pageLink = (number: number) => '/loja/?' + new URLSearchParams({ busca: se
       </>}
       <button class="button">Buscar</button>
     </form>
-    {listing?.items.length ? <div class="cards">
+    {listing?.items.length ? <div class="cards school-store-grid">
       {listing.items.map(item => <article class="empty store-card">{item.photos[0] ? <img src={`/loja/fotos/${item.photos[0].id}/medium`}
         alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}<p class="eyebrow">{item.category}{item.disciplines.length ? ` · ${item.disciplines.map(value => value.name).join(', ')}` : ''}</p><h2><a href={`/loja/${item.slug}/`}>{item.name}</a></h2><p>{item.summary}</p><strong class="store-price">{brl(item.priceCents)}</strong><p class="public-status">{item.variations.every(variation => variation.status === 'out') ? 'Indisponível no momento' : 'Disponível para consulta'}</p></article>)}
     </div> : <p class="empty" role="status">{products.status === 'rejected' ? 'Loja temporariamente indisponível.' : 'Nenhum produto encontrado.'}</p>}

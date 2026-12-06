@@ -261,16 +261,19 @@ export function TestimonialManager({ organization, user, canManage }: Omit<Props
   </main>;
 }
 
-const promotionSchema = z.object({ enabled: z.boolean(), eyebrow: z.string(), heading: z.string(), description: z.string().nullable(),
+const martialPromotionSchema = z.object({ enabled: z.boolean(), eyebrow: z.string(), heading: z.string(), description: z.string().nullable(),
   destinationUrl: z.string().url(), ctaLabel: z.string(), videoId: z.string().uuid().nullable(), revision: z.number(),
-  videoTitle: z.string().optional(), videoState: z.string().optional(), videoPublished: z.boolean().optional(), posterUrl: z.string().nullable().optional(), playbackUrl: z.string().nullable().optional() });
-type Promotion = z.infer<typeof promotionSchema>;
+  videoTitle: z.string().nullable().optional(), videoState: z.string().nullable().optional(), videoPublished: z.boolean().nullable().optional(), posterUrl: z.string().nullable().optional(), playbackUrl: z.string().nullable().optional() });
+const automotivePromotionSchema = martialPromotionSchema.extend({
+  videoTitle: z.string().optional(), videoState: z.string().optional(), videoPublished: z.boolean().optional(),
+});
+type Promotion = z.infer<typeof martialPromotionSchema>;
 export function CrossPromotionSettings({ business, organization, user, canManage }: Props) {
   const root = `/admin/${business}/${encodeURIComponent(organization.id)}/cross-promotion`, videosRoot = `/admin/${business}/${encodeURIComponent(organization.id)}/videos`;
   const cache = useQueryClient(), key = ["cross-promotion", business, organization.id], videoKey = ["video-library", business, organization.id];
   const query = useQuery({ queryKey: key, queryFn: async ({ signal }) => {
     const response = await adminRequest(root, { signal }); if (!response.ok) throw new Error("Não foi possível carregar a promoção.");
-    const data: unknown = await response.json(); return data === null ? null : promotionSchema.parse(data);
+    const data: unknown = await response.json(); return data === null ? null : business === "martial-arts" ? martialPromotionSchema.parse(data) : automotivePromotionSchema.parse(data);
   } });
   const videos = useQuery({ queryKey: videoKey, queryFn: async ({ signal }) => itemSchema.array().parse((await (await adminRequest(videosRoot, { signal })).json()).items) });
   const [form, setForm] = useState<Promotion>({ enabled: false, eyebrow: "CONHEÇA TAMBÉM", heading: "", description: null, destinationUrl: "", ctaLabel: "Conheça", videoId: null, revision: 0 });
@@ -280,7 +283,8 @@ export function CrossPromotionSettings({ business, organization, user, canManage
     const response = await adminRequest(root, { method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
       body: JSON.stringify({ revision: form.revision, enabled: form.enabled, eyebrow: form.eyebrow, heading: form.heading,
         description: form.description || null, destinationUrl: form.destinationUrl, ctaLabel: form.ctaLabel, videoId: form.videoId }) });
-    const data = await response.json(); if (!response.ok) throw new Error(data.erro || "Não foi possível salvar."); return promotionSchema.parse(data);
+    const data = await response.json(); if (!response.ok) throw new Error(data.erro || "Não foi possível salvar.");
+    return business === "martial-arts" ? martialPromotionSchema.parse(data) : automotivePromotionSchema.parse(data);
   }
   const mutation = useMutation({ mutationFn: save, onSuccess: async data => { setForm(data); setNotice("Configuração salva."); await cache.invalidateQueries({ queryKey: key }); } });
   const change = <K extends keyof Promotion>(field: K, value: Promotion[K]) => setForm(current => ({ ...current, [field]: value }));

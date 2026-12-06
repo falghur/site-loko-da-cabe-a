@@ -1,0 +1,12 @@
+---
+const { className = "brand-logo", width = 64, height = 64, darkAware = true } = Astro.props as {
+  className?: string;
+  width?: number;
+  height?: number;
+  darkAware?: boolean;
+};
+---
+<picture class="school-brand-mark">
+  {darkAware && <source srcset="/branding/shen-zhen-tao-symbol-dark.webp" media="(prefers-color-scheme: dark)" />}
+  <img class={className} src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width={width} height={height} />
+</picture>

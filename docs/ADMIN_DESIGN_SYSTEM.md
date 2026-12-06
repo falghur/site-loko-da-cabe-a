@@ -16,6 +16,8 @@ O tema claro é o padrão. A chave `admin-theme` é a preferência visual persis
 
 A Visão geral mostra os módulos autorizados. A navegação lateral agrupa as páginas da organização vigente e destaca a rota ativa. No celular, o mesmo menu está no drawer. A sessão continua validando os vínculos no servidor, inclusive quando o usuário escolhe o módulo pelo atalho na Visão geral.
 
+O seletor e a navegação podem exibir o símbolo institucional conforme a organização e o tema, por meio do mapeamento explícito em `apps/admin/src/app/organization-branding.ts`. Guara Motors e Shen Zhen Tao (incluindo os aliases locais Automotive Smoke e Martial Arts Smoke) usam seus próprios arquivos em `apps/admin/public/branding/`. Antes da seleção e para nomes não mapeados, permanece o símbolo genérico da plataforma. Esse mapeamento é apenas apresentação; não altera seleção, autorização ou isolamento entre organizações. Os originais e transformações estão documentados em [`GOAL_18A_BRAND_IDENTITY.md`](qa/GOAL_18A_BRAND_IDENTITY.md).
+
 ## Sessão e cache
 
 O cliente tipado valida as respostas com Zod e usa TanStack Query para a sessão. O navegador envia cookies somente à sua origem. O CSRF fica na memória e acompanha as mutações. A sessão é revalidada ao retornar à aba e a cada 30 segundos. Ao trocar organização, o painel suspende o conteúdo até confirmar a nova sessão e descarta consultas de dados. Logout cancela consultas e substitui a sessão em cache pelo estado anônimo. A chave das consultas de domínio futuras deve incluir usuário e organização.

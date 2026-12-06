@@ -1,0 +1,17 @@
+---
+import type { Content } from '../lib/live';
+import SchoolContactButton from './SchoolContactButton.astro';
+const { school } = Astro.props as { school?: Content['school'] };
+const phone = school?.telephone ? `tel:${school.telephone}` : undefined;
+const email = school?.email ? `mailto:${school.email}` : undefined;
+const whatsapp = school?.whatsapp && /^\+[1-9]\d{7,14}$/.test(school.whatsapp)
+  ? `https://wa.me/${school.whatsapp.slice(1)}?text=${encodeURIComponent(school.whatsappMessage ?? 'Olá, gostaria de saber mais sobre a escola.')}`
+  : undefined;
+const instagram = [...(school?.socialLinks.map(item => item.url) ?? []), school?.socialUrl].find(url => url && /^https:\/\/(www\.)?instagram\.com\//i.test(url)) ?? undefined;
+---
+{(phone || email || whatsapp || instagram) && <div class="sports-contact-links" aria-label="Canais de atendimento">
+  <SchoolContactButton channel="phone" href={phone} />
+  <SchoolContactButton channel="email" href={email} />
+  <SchoolContactButton channel="whatsapp" href={whatsapp} />
+  <SchoolContactButton channel="instagram" href={instagram} />
+</div>}

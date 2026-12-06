@@ -6,7 +6,7 @@ import { SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, SchoolTabs } fro
 
 type Target = { disciplineId: string; graduationId: string; classId: string | null };
 type MaterialTarget = Target & { disciplineName: string; graduationName: string; className: string | null };
-type Asset = { id: string; assetType: "image" | "pdf" | "video"; displayName: string; mimeType: string; byteSize: number; revision: number; state?: string; videoState?: string };
+type Asset = { id: string; assetType: "image" | "pdf" | "video"; displayName: string; mimeType: string; byteSize: number; revision: number; state?: string; videoState?: string; scanErrorMessage?: string | null };
 type Material = { id: string; title: string; description: string; contentMarkdown: string; categoryId: string; categoryName: string; audience: "all" | "adult" | "child"; state: "draft" | "published" | "archived"; displayOrder: number; revision: number; targets: MaterialTarget[]; assets: Asset[] };
 type Preview = { material: Material; students: Array<{ id: string; name: string }>; studentCount: number };
 type Category = { id: string; name: string; active: boolean };
@@ -24,7 +24,11 @@ const stateLabels: Record<Material["state"], string> = { draft: "Rascunho", publ
 const stateTone = (state: Material["state"]) => state === "published" ? "positive" : state === "draft" ? "warning" : "neutral";
 const audienceLabels = { all: "Todas as idades", adult: "Adultos", child: "Crianças" };
 const assetTypeLabels = { image: "Imagem", pdf: "PDF", video: "Vídeo" };
-const assetStateLabels: Record<string, string> = { queued: "Na fila", processing: "Processando", ready: "Disponível", failed: "Falhou" };
+const assetStateLabels: Record<string, string> = {
+  queued: "Na fila", processing: "Processando", ready: "Disponível", failed: "Falhou",
+  pending_scan: "Aguardando verificação", scanning: "Verificando", approved: "Aprovado para acesso",
+  rejected: "Bloqueado", scan_failure: "Falha na verificação",
+};
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await adminRequest(url, init);
@@ -181,10 +185,28 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
       await request(`${root}/materials/${item.id}/assets/${type}?name=${encodeURIComponent(file.name)}`, {
         method: "POST", headers: { "X-CSRF-Token": user.csrf }, body: form,
       });
-      setNotice("Arquivo recebido. O estado de processamento aparece junto ao material.");
+      setNotice(type === "pdf" ? "PDF recebido em quarentena. Ele ficará indisponível até ser aprovado." : "Arquivo recebido. O estado de processamento aparece junto ao material.");
       await client.invalidateQueries({ queryKey: key });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Falha no envio do arquivo."); }
     finally { setUploadingMaterialId(""); }
+  }
+  async function retryPdfScan(item: Material, asset: Asset) {
+    setBusy(true); setNotice("");
+    try {
+      await request(`${root}/materials/${item.id}/assets/${asset.id}/retry-scan`, { method: "POST", headers: csrfHeaders() });
+      setNotice("PDF reenviado para verificação."); await client.invalidateQueries({ queryKey: key });
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível reenviar o PDF para verificação."); }
+    finally { setBusy(false); }
+  }
+  async function removeAsset(item: Material, asset: Asset) {
+    setBusy(true); setNotice("");
+    try {
+      await request(`${root}/materials/${item.id}/assets/${asset.id}/remove`, {
+        method: "POST", headers: csrfHeaders(), body: JSON.stringify({ revision: asset.revision }),
+      });
+      setNotice("Arquivo removido do rascunho."); await client.invalidateQueries({ queryKey: key });
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível remover o arquivo."); }
+    finally { setBusy(false); }
   }
   async function createCategory(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setNotice("");
@@ -223,7 +245,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     { id: "categories", label: "Categorias", count: categories.length },
   ];
   const openNewMaterial = () => { resetEditor(); setEditorOpen(true); setActiveTab("materials"); };
-  const assetState = (asset: Asset) => assetStateLabels[asset.videoState ?? asset.state ?? "ready"] ?? (asset.state ?? "Disponível");
+  const assetState = (asset: Asset) => assetStateLabels[asset.assetType === "pdf" ? asset.state ?? "pending_scan" : asset.videoState ?? asset.state ?? "ready"] ?? (asset.state ?? "Disponível");
 
   return <main className="school-page">
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
@@ -288,7 +310,13 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
             <td><strong>{item.title}</strong><small>{item.categoryName}{item.description ? ` · ${item.description}` : ""}</small></td>
             <td><SchoolStatus tone={stateTone(item.state)}>{stateLabels[item.state]}</SchoolStatus></td>
             <td><span>{audienceLabels[item.audience]}</span><small>{item.targets.map(target => `${target.disciplineName} · ${target.graduationName}${target.className ? ` · ${target.className}` : " · todas as turmas"}`).join("; ")}</small></td>
-            <td>{item.assets.length ? <ul className="school-asset-list">{item.assets.map(asset => <li key={asset.id}><span>{assetTypeLabels[asset.assetType]} · {asset.displayName}</span> <SchoolStatus tone={assetState(asset) === "Falhou" ? "danger" : assetState(asset) === "Disponível" ? "positive" : "warning"}>{assetState(asset)}</SchoolStatus></li>)}</ul> : <span>Texto</span>}
+            <td>{item.assets.length ? <ul className="school-asset-list">{item.assets.map(asset => <li key={asset.id}>
+              <span>{assetTypeLabels[asset.assetType]} · {asset.displayName}
+                {asset.assetType === "pdf" && asset.scanErrorMessage && <small role="status">{asset.scanErrorMessage}</small>}</span>
+              <SchoolStatus tone={["Falhou", "Bloqueado", "Falha na verificação"].includes(assetState(asset)) ? "danger" : ["Disponível", "Aprovado para acesso"].includes(assetState(asset)) ? "positive" : "warning"}>{assetState(asset)}</SchoolStatus>
+              {asset.assetType === "pdf" && asset.state === "scan_failure" && <Button type="button" disabled={busy} onClick={() => void retryPdfScan(item, asset)}>Tentar verificar novamente</Button>}
+              {item.state === "draft" && <Button type="button" disabled={busy} onClick={() => void removeAsset(item, asset)}>Remover arquivo</Button>}
+            </li>)}</ul> : <span>Texto</span>}
               {item.state === "draft" && <label className="school-upload-control">Adicionar arquivo
                 <input aria-label={`Adicionar arquivo ao material ${item.title}`} type="file" accept="image/*,.pdf,video/mp4" disabled={uploadingMaterialId === item.id}
                   onChange={event => { const file = event.currentTarget.files?.[0]; if (file) { const type = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "video"; void upload(item, type, file); event.currentTarget.value = ""; } }} />

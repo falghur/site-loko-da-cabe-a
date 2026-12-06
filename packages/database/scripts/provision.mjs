@@ -90,6 +90,12 @@ async function provisionDatabase(maintenance, target, credentials) {
         ALTER DEFAULT PRIVILEGES FOR ROLE ${migrator} IN SCHEMA platform
           GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${runtime};
       `);
+      const { rows: [demoRegistry] } = await client.query(
+        "SELECT to_regclass('platform.demo_seed_records') AS records, to_regclass('platform.demo_seed_runs') AS runs",
+      );
+      if (demoRegistry.records && demoRegistry.runs) {
+        await client.query(`REVOKE ALL PRIVILEGES ON TABLE platform.demo_seed_records, platform.demo_seed_runs FROM ${runtime}`);
+      }
       if (target.name === "automotive") {
         const legacyRuntime = legacyRuntimeCredentials();
         await client.query(`GRANT CONNECT ON DATABASE ${database} TO ${legacyRuntime.user}`);

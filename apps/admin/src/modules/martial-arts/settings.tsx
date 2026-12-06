@@ -12,13 +12,15 @@ const schema = z.object({
   valuesText: z.string(), homepageText: z.string(), telephone: optional, whatsapp: optional,
   whatsappMessage: optional.default(null), email: optional, address: optional, socialUrl: optional,
   socialLinks: z.array(z.object({name:z.string(),url:z.string()})).default([]),
-  businessHours: z.string(), timezone: z.string(), experimentalEnabled: z.boolean(), published: z.boolean(), revision: z.number(),
+  businessHours: z.string(), timezone: z.string(), experimentalEnabled: z.boolean(), published: z.boolean(),
+  homepageHeroMediaId: z.uuid().nullable(), aboutSchoolMediaId: z.uuid().nullable(), trialClassMediaId: z.uuid().nullable(), revision: z.number(),
 });
 type Settings = z.infer<typeof schema>;
 const blank: Settings = {
   name: "", introduction: "", history: "", philosophy: "", valuesText: "", homepageText: "",
   telephone: null, whatsapp: null, whatsappMessage: null, email: null, address: null, socialUrl: null, socialLinks: [],
-  businessHours: "", timezone: "America/Sao_Paulo", experimentalEnabled: false, published: false, revision: 0,
+  businessHours: "", timezone: "America/Sao_Paulo", experimentalEnabled: false, published: false,
+  homepageHeroMediaId: null, aboutSchoolMediaId: null, trialClassMediaId: null, revision: 0,
 };
 const days = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 type Period = { id: string; day: string; start: string; end: string };
@@ -50,8 +52,35 @@ const timezones = [
   ["America/Boa_Vista", "Boa Vista"], ["America/Rio_Branco", "Rio Branco"], ["America/Noronha", "Fernando de Noronha"],
 ];
 
-function SettingsForm({ initial, save, manage }: { initial: Settings; save: (value: Settings) => Promise<number>; manage: boolean }) {
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm<Settings>({ defaultValues: initial });
+function SectionImagePicker({ org, user, title, value, onChange }: {
+  org: Organization; user: Identity; title: string; value: string | null; onChange: (value: string | null) => void;
+}) {
+  const root = `/admin/martial-arts/${org.id}/media`;
+  const media = useQuery({
+    queryKey: ['school', user.id, org.id, 'media'],
+    queryFn: async ({ signal }) => z.array(z.object({
+      id: z.uuid(), alt: z.string(), displayOrder: z.number(), published: z.boolean(),
+      revision: z.number(), width: z.number(), height: z.number(),
+    })).parse(await (await adminRequest(root, { signal })).json()),
+  });
+  const available = media.data?.filter(item => item.published) ?? [];
+  const selected = available.find(item => item.id === value);
+  return <div className="school-section-image-picker">
+    <label className="field">{title}
+      <select value={value ?? ''} onChange={event => onChange(event.target.value || null)}>
+        <option value="">Sem imagem</option>
+        {value && !selected && <option value={value}>Imagem indisponível — fallback será exibido</option>}
+        {available.map(item => <option key={item.id} value={item.id}>{item.alt}</option>)}
+      </select>
+    </label>
+    {media.isPending && <small>Carregando galeria…</small>}
+    {media.isError && <small role="alert">Não foi possível carregar a galeria.</small>}
+    {selected && <img src={`${root}/${selected.id}/medium`} alt={selected.alt} width={selected.width} height={selected.height} loading="lazy"/>}
+  </div>;
+}
+
+function SettingsForm({ initial, save, manage, org, user }: { initial: Settings; save: (value: Settings) => Promise<number>; manage: boolean; org: Organization; user: Identity }) {
+  const { register, handleSubmit, watch, setValue, formState: { isSubmitting } } = useForm<Settings>({ defaultValues: initial });
   const [revision, setRevision] = useState(initial.revision);
   const [periods, setPeriods] = useState(() => readHours(initial.businessHours));
   const [message, setMessage] = useState("");
@@ -86,6 +115,13 @@ function SettingsForm({ initial, save, manage }: { initial: Settings; save: (val
         <label className="field">Valores<textarea maxLength={4000} {...register("valuesText")} /></label>
         <label className="field">Texto da página inicial<textarea maxLength={4000} {...register("homepageText")} /></label>
       </div>
+    </fieldset>
+    <fieldset className="school-settings-group" disabled={!manage || isSubmitting}>
+      <legend>Imagens institucionais</legend>
+      <p>As imagens vêm da Galeria. Envie e publique a foto lá antes de selecioná-la; remover da galeria também a retira das seções vinculadas.</p>
+      <SectionImagePicker org={org} user={user} title="Hero da página inicial" value={watch("homepageHeroMediaId")} onChange={value=>setValue("homepageHeroMediaId",value,{shouldDirty:true})}/>
+      <SectionImagePicker org={org} user={user} title="Sobre a escola" value={watch("aboutSchoolMediaId")} onChange={value=>setValue("aboutSchoolMediaId",value,{shouldDirty:true})}/>
+      <SectionImagePicker org={org} user={user} title="Aula experimental" value={watch("trialClassMediaId")} onChange={value=>setValue("trialClassMediaId",value,{shouldDirty:true})}/>
     </fieldset>
     <fieldset className="school-settings-group" disabled={!manage || isSubmitting}>
       <legend>Contato e atendimento</legend>
@@ -153,7 +189,7 @@ export function SettingsPage({ org, user }: { org: Organization; user: Identity 
   if (settings.isError) return <Feedback title="Configuração indisponível" error />;
   return <div className="school-page stock-page school-institutional-settings">
     <PageHeading title="Dados da escola" description="Apresentação, contato, horários de atendimento e conteúdo publicado no site." />
-    <SettingsForm key={org.id} initial={settings.data ?? blank} manage={org.permissions.includes("martial_arts.settings.manage")} save={async (value) => {
+    <SettingsForm key={org.id} initial={settings.data ?? blank} manage={org.permissions.includes("martial_arts.settings.manage")} org={org} user={user} save={async (value) => {
       const response = await adminRequest(url, { method: "PUT", body: JSON.stringify(value),
         headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf } });
       const saved = z.object({ revision: z.number() }).parse(await response.json());

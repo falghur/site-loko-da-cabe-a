@@ -1,21 +1,20 @@
 ---
 import { siteIdentity } from "../features/catalog/identity";
-import type { PublicCommercialSettings } from "../features/catalog/contacts";
+import { automotiveLogoUrl, type PublicCommercialSettings } from "../features/catalog/contacts";
 interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string; overPhoto?: boolean }
 const { settings = null, logoUrl, overPhoto = false } = Astro.props;
-const isHome = Astro.url.pathname === "/";
-const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
-const homeHref = isHome ? "#inicio" : "/#inicio";
-const aboutHref = isHome ? "#sobre" : "/#sobre";
-const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
-const isDetailPage = Astro.url.pathname.startsWith("/veiculos/");
-const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/veiculos/#veiculos" : "#veiculos";
+const lightLogo = automotiveLogoUrl(undefined, settings?.commercialName);
+const darkLogo = logoUrl === lightLogo && lightLogo ? automotiveLogoUrl(undefined, settings?.commercialName, "dark") : undefined;
+const homeHref = "/#inicio";
+const aboutHref = "/#sobre";
+const contactHref = "/contato/";
 ---
 
 <header class:list={["site-header", { "site-header--solid": !overPhoto }]}>
   <div class="header-inner">
     <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
-      {logoUrl && <img class="brand-logo" src={logoUrl} alt="" width="120" height="48" />}
+      {logoUrl && <img class:list={["brand-logo", darkLogo ? "brand-logo-light" : "brand-logo-custom"]} src={logoUrl} alt="" width="120" height="48" />}
+      {darkLogo && <img class="brand-logo brand-logo-dark" src={darkLogo} alt="" width="120" height="48" />}
       <span class="brand-copy">
         <span class="brand-name">{settings?.commercialName ?? siteIdentity.name}</span>
         <span class="brand-note">Veículos</span>
@@ -34,14 +33,18 @@ const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/ve
 
     <nav class="site-nav" id="primary-navigation" aria-label="Navegação principal">
       <a href={homeHref}>Início</a>
-      <a href={isHome ? "#veiculos" : isCatalogPage ? catalogAnchor : "/veiculos/"}>Veículos</a>
+      <a href="/veiculos/#veiculos">Veículos</a>
       <a href="/radar/" aria-current={Astro.url.pathname === "/radar/" ? "page" : undefined}>Radar de Veículos</a>
       <a href={aboutHref}>Sobre nós</a>
       <a href="/videos/">Vídeos</a>
       <a href="/agendar-visita/">Agendar visita</a>
-      <a href={contactHref}>Contato</a>
+      <a href={contactHref} aria-current={Astro.url.pathname.replace(/\/$/, "") === "/contato" ? "page" : undefined}>Contato</a>
     </nav>
 
+    <button class="market-theme-toggle" type="button" aria-label="Tema escuro" aria-pressed="false" hidden>
+      <svg class="theme-moon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15.1A8.8 8.8 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z"/></svg>
+      <svg class="theme-sun" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </button>
     <a class="header-cta" href="/agendar-visita/">
       Agende sua visita <span aria-hidden="true">↗</span>
     </a>

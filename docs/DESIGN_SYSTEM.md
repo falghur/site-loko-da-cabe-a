@@ -2,13 +2,19 @@
 
 ## Regra oficial
 
-**A Direção 2 é a identidade visual definitiva e obrigatória do projeto.** As direções 1 e 3 foram descartadas. Não criar propostas ou identidades alternativas sem solicitação explícita da proprietária.
+## GOAL 18C.1 — Direção pública Automotive em revisão
+
+A proprietária selecionou `references/01-automotive.webp` do kit `guia-layout-18c.zip` como referência principal. Os protótipos `automotive/index.html`, `automotive/catalogo.html`, `automotive/style.css` e as capturas desktop e mobile orientam a composição. A home e o catálogo integram navegação compacta, hero moderado, busca, atalhos de carroceria, superfícies claras com azul aço e cards ligados ao estoque publicado. O catálogo mantém filtros no lado esquerdo em desktop e painel recolhível em mobile. As imagens institucionais configuráveis e os logos oficiais permanecem disponíveis.
+
+O adendo `guara-secoes-18c1.zip` define as seções inferiores da homepage. As chegadas usam cards com status, previsão, preço estimado e ação de interesse. A seção Sobre usa composição em duas colunas e prioriza a imagem institucional configurada, com a marca da loja quando não houver foto. Os vídeos usam cards de até 440 px, área de mídia 16:9 e fallback com a marca. As grades usam três colunas no desktop, duas no tablet e uma no celular. A biblioteca de vídeos mantém a apresentação própria.
+
+O adendo `guara-paginas-18c1.zip` estende a direção às páginas públicas Automotive. A ficha usa galeria com ampliação e resumo comercial ao lado, empilhado após a mídia no celular. Agendamento e biblioteca mantêm seus estados e filtros reais. O rodapé compartilha a marca e agrupa estoque, informações institucionais e atendimento. Radar, chegadas, contato e privacidade adotam a mesma base de tipografia, superfícies, botões e espaçamento. Revisão visual manual pendente. A documentação da Direção 2 abaixo é histórica. Huashu Design indisponível nesta sessão.
 
 Toda nova interface deve consultar e seguir este sistema. Huashu Design pode apoiar a execução, mas deve trabalhar dentro destes tokens e padrões. Evite resultados genéricos; preserve personalidade editorial, consistência, confiança comercial, clareza e usabilidade. O futuro painel administrativo deve manter a mesma identidade e adaptar a densidade à sua função.
 
 Prime Motors foi o nome demonstrativo das propostas. A identidade pública usa Guara Motors, com a Direção 2 aprovada. Fotos atmosféricas não representam os veículos do catálogo. Não invente fatos comerciais nem sugira relação com marcas ou estoque reais.
 
-O perfil oficial observado é [@guaramotors](https://www.instagram.com/guaramotors/). Sem arquivo oficial de logo autorizado, cabeçalho e rodapé apresentam o nome tipograficamente; o favicon genérico preexistente não deve ser confundido com a marca. A interface administrativa permite configurar nome e textos e publicar logo, imagem principal e imagem institucional, com confirmação explícita de autorização. Usar os tokens aprovados; não alterar cores da Direção 2 com base apenas no feed social.
+O perfil oficial observado é [@guaramotors](https://www.instagram.com/guaramotors/). Os originais autorizados e variantes preparados no GOAL 18A estão em `docs/assets/brand-originals/` e `apps/automotive-web/public/branding/`. O site mantém a logo configurada pela organização como prioridade; a arte oficial Guara é fallback apenas para Guara Motors e o alias local Automotive Smoke. Organizações não reconhecidas continuam com sua identidade configurada ou tipográfica, sem receber a marca de outra empresa. O Admin usa o mapeamento explícito por organização, mantendo marca genérica antes da seleção. A interface administrativa permite configurar nome e textos e publicar logo, imagem principal e imagem institucional, com confirmação explícita de autorização. Usar os tokens aprovados; não alterar cores da Direção 2 com base apenas no feed social. Transformações e limitações estão em [`GOAL_18A_BRAND_IDENTITY.md`](qa/GOAL_18A_BRAND_IDENTITY.md).
 
 ## Princípios da Direção 2
 
@@ -133,3 +139,11 @@ Capturas Chromium do GOAL 04 em 375, 768, 1024 e 1440 px. As oito imagens compar
 ## Estoque público dinâmico
 
 O GOAL 06C aplica a Direção 2 ao estoque publicado. A homepage mantém a hierarquia editorial e a fotografia atmosférica com crédito. Cards usam fotos verificadas com proporções consistentes. No catálogo, os filtros ficam antes dos resultados e a paginação mantém a consulta. Situações comerciais têm texto explícito. A galeria preserva a foto inteira e oferece miniaturas, botões, teclado e ampliação em diálogo.
+
+### Tema público Automotive — GOAL 18C.1
+
+O tema claro é o padrão. O botão de sol e lua no cabeçalho atualiza `aria-pressed` e salva a preferência em `localStorage` com a chave `guara-public-theme`. O layout lê a chave síncronamente no `head`, antes da renderização, e aplica `data-public-theme="dark"` ao elemento raiz. Se o armazenamento estiver indisponível, o botão ainda alterna o tema na página atual. A infraestrutura pública não lê preferências do Admin.
+
+Use tokens semânticos para superfícies, texto, links, contornos, controles e feedback. A paleta escura usa fundo `#111923`, superfície `#1c2938`, superfície elevada `#243447`, borda `#344457`, primária `#245e87`, acento `#60a5d8` e textos `#f1f5f9` e `#a6b4c4`. Links e contornos de controles usam tons mais claros para contraste. A marca oficial troca de variante conforme o tema. Logos enviados pela organização mantêm a precedência e recebem uma superfície clara no cabeçalho escuro. As fotografias não recebem filtros.
+
+Para GOAL 18C.2, reutilize a leitura antecipada da preferência, o controle acessível e o contrato de tokens. Defina uma chave de armazenamento, paleta e variantes de marca próprias para o site Martial Arts.

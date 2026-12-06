@@ -1,8 +1,9 @@
 ---
+import ContactButton from "../../components/ContactButton.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
-import { liveContactSettings, brandingImageUrl } from "../../features/catalog/contacts";
+import { liveContactSettings, automotiveLogoUrl } from "../../features/catalog/contacts";
 
 export const prerender = false;
 const configuredAppOrigin = process.env.APP_ORIGIN;
@@ -16,7 +17,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 const contact = await liveContactSettings();
 const settings = contact.state === "ready" ? contact.data : null;
-const logoUrl = contact.state === "ready" ? brandingImageUrl(contact.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
+const logoUrl = automotiveLogoUrl(contact.state === "ready" ? contact.images.find(({ slot }) => slot === "logo") : undefined, settings?.commercialName);
 const fields = [
   ["Marca", "brand"], ["Modelo", "model"], ["Versão", "version"], ["Carroceria", "bodyType"],
   ["Ano mínimo", "minYear"], ["Ano máximo", "maxYear"], ["Quilometragem máxima", "maxMileage"],
@@ -27,7 +28,7 @@ const fields = [
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <SiteHeader settings={settings} logoUrl={logoUrl} />
   <main id="conteudo" class="radar">
-    <section class="radar-content">
+    <section class="market-wrap market-page radar-content">
       <h1>Radar de Veículos</h1>
       <p>Cadastre o veículo que você procura e veja as opções disponíveis agora. Os avisos por WhatsApp dependem da ativação do serviço e da verificação do número.</p>
       <form id="radar-form">
@@ -64,7 +65,7 @@ const fields = [
         <button class="button button--primary" type="submit">Cadastrar interesse</button>
       </form>
       <p class="form-message" id="radar-status" role="status" aria-live="polite"></p>
-      <a class="button button--secondary" id="radar-verify" target="_blank" rel="noopener noreferrer" hidden>Confirmar meu número pelo WhatsApp</a>
+      <ContactButton channel="whatsapp" id="radar-verify" label="Confirmar meu número pelo WhatsApp" hidden />
       <a class="button button--secondary" id="radar-link" hidden>Guardar link privado para cancelar</a>
       <ul id="radar-matches"></ul>
       <form id="radar-cancel" hidden>
@@ -79,9 +80,7 @@ const fields = [
   .radar-content {
     max-width: 58rem;
     margin-inline: auto;
-    padding: clamp(2.5rem, 7vw, 5rem) var(--container-gutter) var(--space-section);
   }
-  h1 { font-size: clamp(2.75rem, 7vw, 5.25rem); }
   h1 + p { max-width: 62ch; color: var(--color-muted); }
   form, label { display: grid; gap: var(--space-2); }
   form { gap: var(--space-5); margin-block: var(--space-6); }
@@ -91,6 +90,7 @@ const fields = [
     padding: var(--space-4);
     border: var(--border-width-default) solid var(--color-line);
     background: var(--color-surface);
+    border-radius: 14px;
   }
   legend, summary { font-weight: 700; }
   legend { padding-inline: var(--space-2); }

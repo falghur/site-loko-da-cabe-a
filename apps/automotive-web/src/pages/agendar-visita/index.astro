@@ -1,11 +1,12 @@
 ---
+import ContactButtons from "../../components/ContactButtons.astro";
 import { siteIdentity } from "../../features/catalog/identity";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
 import VisitRequestForm from "../../components/VisitRequestForm.astro";
 import { liveArrivals, liveInventory, liveVisitSchedule } from "../../features/catalog/live";
-import { liveContactSettings, brandingImageUrl } from "../../features/catalog/contacts";
+import { liveContactSettings, automotiveLogoUrl } from "../../features/catalog/contacts";
 export const prerender = false;
 Astro.response.headers.set("Cache-Control", "no-store");
 const [schedule, contact, arrivals] = await Promise.all([liveVisitSchedule(), liveContactSettings(), liveArrivals()]);
@@ -16,16 +17,45 @@ const arrivalId = Astro.url.searchParams.get("chegada");
 const arrival = arrivalId ? arrivals.find(item => item.id === arrivalId) : null;
 const selectedContext = vehicle ? [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ") : arrival?.title;
 const settings = contact.state === "ready" ? contact.data : null;
-const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(item => item.slot === "logo"), "medium") : undefined;
+const logo = automotiveLogoUrl(contact.state === "ready" ? contact.images.find(item => item.slot === "logo") : undefined, settings?.commercialName);
 if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
 ---
 <BaseLayout title="Agende sua visita" siteName={settings?.commercialName ?? siteIdentity.name} description="Solicite uma visita à loja. O horário será confirmado pela equipe." publicPath="/agendar-visita/" noIndex imagePath="/images/hero-city-atmosphere.webp" faviconPath={logo}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><SiteHeader settings={settings} logoUrl={logo}/>
-  <main id="conteudo" class="container visit-page"><p class="eyebrow">Atendimento presencial</p><h1>Uma conversa começa<br/><em>por aqui.</em></h1>
-    {!schedule ? <section class="catalog-empty-state"><h2>Agendamento temporariamente indisponível</h2><p>Entre em contato com a equipe pelos canais do site.</p><a href="/contato/">Ver contato</a></section>
-      : <VisitRequestForm schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined}/ >}
-  </main><SiteFooter settings={settings} logoUrl={logo}/>
+  <main id="conteudo" class="market-wrap market-page">
+    <nav class="market-breadcrumb" aria-label="Localização"><a href="/">Início</a> / Agendar visita</nav>
+    <h1>Agende sua visita</h1>
+    <p class="market-page-intro">Conheça os veículos pessoalmente e converse com nossa equipe.</p>
+    <div class="visit-layout">
+      <section class="market-panel" aria-label="Agendamento">
+        {!schedule ? <>
+          <h2>Agendamento online indisponível</h2>
+          <p>No momento, as visitas não podem ser solicitadas pelo site.</p>
+          <div class="visit-alternatives">
+            <a class="market-button" href="#contato">Ver canais de atendimento →</a>
+            <a class="market-button market-outline" href="/veiculos/">Ver veículos</a>
+          </div>
+          <ContactButtons settings={settings} />
+        </> : <VisitRequestForm schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined} />}
+      </section>
+      <aside class="market-panel">
+        <h2>Como funciona a visita</h2>
+        <ol>
+          <li><strong>Solicite um horário</strong><p>Escolha entre as opções disponíveis quando o agendamento estiver aberto.</p></li>
+          <li><strong>Aguarde a confirmação</strong><p>A equipe confirma a solicitação.</p></li>
+          <li><strong>Conheça os veículos</strong><p>Veja o estoque e tire suas dúvidas.</p></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+  <SiteFooter settings={settings} logoUrl={logo}/>
 </BaseLayout>
 <style>
-  .visit-page{padding-block:clamp(3rem,8vw,7rem)}.visit-page h1{margin-block:1rem 3rem;font-size:clamp(2.7rem,6vw,5rem)}
+  .visit-layout { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,.8fr); align-items: start; gap: 1rem; }
+  .visit-alternatives { display:flex; flex-wrap:wrap; gap:.55rem 1rem; }
+  .visit-layout h2 { font-size: 1.35rem; }
+  .visit-layout ol { padding-inline-start: 1.25rem; }
+  .visit-layout li { padding-block: .55rem; }
+  .visit-layout p { color: var(--market-muted); }
+  @media (max-width: 760px) { .visit-layout { grid-template-columns: minmax(0,1fr); } }
 </style>

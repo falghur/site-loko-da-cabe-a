@@ -134,6 +134,12 @@ export class AdminTrainingLibraryController {
     const revision = raw && typeof raw === "object" && "revision" in raw ? Number((raw as { revision: unknown }).revision) : NaN;
     return this.library.removeAsset(org, actor, material, asset, revision);
   }
+  @Post("materials/:id/assets/:assetId/retry-scan") @Header("Cache-Control", "no-store, private")
+  async retryPdfScan(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) material: string,
+    @Param("assetId", ParseUUIDPipe) asset: string) {
+    await this.authorize(req, org, true);
+    return this.library.retryPdfScan(org, material, asset);
+  }
   @Get("materials/:id/assets/:assetId/:kind") @Header("Cache-Control", "no-store, private")
   async adminAsset(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) material: string,
     @Param("assetId", ParseUUIDPipe) asset: string, @Param("kind") kind: string, @Req() request: AuthRequest, @Res() reply: Reply) {

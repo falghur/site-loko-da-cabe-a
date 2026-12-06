@@ -76,7 +76,9 @@ button:disabled, select:disabled, [data-disabled] { cursor: not-allowed; opacity
 .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: .85rem; }
 .brand, .navigation a { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .55rem; border-radius: var(--radius); }
 .brand { margin-bottom: 1.4rem; }
-.brand-mark { display: inline-flex; }
+.brand-mark { display: inline-flex; align-items:center; justify-content:center; width:2rem; height:2rem; flex:none; }
+.brand-mark img,.organization-option img { display:block; flex:none; object-fit:contain; border-radius:50%; }
+.organization-option img { width:1.5rem; height:1.5rem; }
 .navigation { display: grid; gap: .25rem; }
 .navigation a { font-weight: 550; white-space: nowrap; }
 .navigation a[aria-current="page"] { background: var(--muted); color: var(--primary); }

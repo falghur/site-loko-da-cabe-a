@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import "../styles/inventory-market.css";
 import { configuredPublicOrigin, isIndexablePublicPath } from "../lib/public-seo";
 
 interface Props {
@@ -16,6 +17,10 @@ interface Props {
 }
 
 const { title, siteName, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath, faviconPath, heroImagePath } = Astro.props;
+const publicSite = !/^\/admin(?:\/|$)/.test(Astro.url.pathname);
+const effectiveFaviconPath = faviconPath?.startsWith("/branding/guara-motors-")
+  ? faviconPath.replace("/guara-motors-", "/guara-motors-symbol-")
+  : faviconPath;
 const origin = publicPath ? configuredPublicOrigin() : undefined;
 const canonical = origin && publicPath ? new URL(publicPath, origin).href : undefined;
 const preventIndexing = noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
@@ -32,6 +37,11 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
+    {publicSite && <script is:inline>
+      try {
+        if (localStorage.getItem("guara-public-theme") === "dark") document.documentElement.dataset.publicTheme = "dark";
+      } catch {}
+    </script>}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#24232a" />
     <meta name="description" content={description} />
@@ -50,10 +60,10 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
     )}
     {structuredData && <script is:inline type="application/ld+json" set:html={structuredData} />}
     <title>{title}</title>
-    <link rel="icon" type={faviconPath ? "image/webp" : "image/svg+xml"} href={faviconPath ?? "/images/hero-vehicle.svg"} />
+    <link rel="icon" type={effectiveFaviconPath ? (effectiveFaviconPath.endsWith(".png") ? "image/png" : "image/webp") : "image/svg+xml"} href={effectiveFaviconPath ?? "/images/hero-vehicle.svg"} />
     {preloadHero && <link rel="preload" as="image" href={heroImagePath ?? "/images/hero-city-atmosphere.webp"} fetchpriority="high" />}
   </head>
-  <body>
+  <body class:list={[publicSite && "market"]} id="topo">
     <slot />
     <script>
       import "../scripts/site.ts";

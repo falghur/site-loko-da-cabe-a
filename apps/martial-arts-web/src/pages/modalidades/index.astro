@@ -1,5 +1,19 @@
 ---
-import Base from '../../layouts/Base.astro';import PageIntro from '../../components/PageIntro.astro';import PhotoGallery from '../../components/PhotoGallery.astro';import ContentState from '../../components/ContentState.astro';import {loadContent} from '../../lib/live';
-const result=await loadContent();Astro.response.headers.set('Cache-Control','no-store');if(result.state==='unavailable')Astro.response.status=503;const data=result.state==='ready'?result.data:null;
+import Base from '../../layouts/Base.astro';
+import TrainingCards from '../../components/TrainingCards.astro';
+import ContentState from '../../components/ContentState.astro';
+import { loadContent } from '../../lib/live';
+
+const result = await loadContent();
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (result.state === 'unavailable') Astro.response.status = 503;
+const data = result.state === 'ready' ? result.data : null;
 ---
-<Base title="Modalidades" description="Conheça as modalidades publicadas pela escola." schoolName={data?.school?.name} configured={!!data?.school}><PageIntro label="Modalidades" title="Diferentes caminhos de prática." description="Conheça as modalidades da escola.">{result.state!=='ready' ? <ContentState state={result.state}/> : data?.disciplines.length ? <div class="cards">{data.disciplines.map(item=><article class="empty">{item.photoMediaId&&item.photoWidth&&item.photoHeight&&<PhotoGallery label={`Foto de ${item.name}`} photos={[{id:item.photoMediaId,alt:`Fotografia da modalidade ${item.name}`,width:item.photoWidth,height:item.photoHeight}]}/>}<h2>{item.name}</h2><p>{item.summary}</p><a href={`/modalidades/${item.slug}/`}>Conhecer modalidade +</a></article>)}</div> : <div class="empty" role="status">Nenhuma modalidade publicada.</div>}</PageIntro></Base>
+<Base title="Modalidades" description="Conheça as modalidades publicadas pela escola." schoolName={data?.school?.name} configured={!!data?.school}>
+  <section class="section" aria-labelledby="training-title">
+    <p class="eyebrow">Modalidades</p>
+    <h1 id="training-title">Escolha sua <em>turma.</em></h1>
+    {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.disciplines.length ?
+      <TrainingCards disciplines={data.disciplines} /> : <p role="status">Nenhuma modalidade publicada.</p>}
+  </section>
+</Base>

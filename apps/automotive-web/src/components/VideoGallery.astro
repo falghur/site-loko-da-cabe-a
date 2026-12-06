@@ -2,17 +2,22 @@
 interface Video { id: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null; embedUrl: string | null;
   title: string; description: string | null; category: "testimonials" | "vehicles" | "upcoming_arrivals" | "institutional";
   featured: boolean; displayOrder: number; width: number | null; height: number | null; posterAlt: string | null; posterUrl: string | null; playbackUrl: string | null }
-const { videos, mode = "home", heading = "Vídeos", eyebrow = "Vídeos publicados", emptyMessage = "Ainda não há vídeos publicados nesta categoria." } = Astro.props as {
-  videos: Video[]; mode?: "home" | "gallery"; heading?: string; eyebrow?: string; emptyMessage?: string;
+const { videos, compact = false, brandPoster, brandName, mode = "home", heading = "Vídeos", eyebrow = "Vídeos publicados", emptyMessage = "Ainda não há vídeos publicados nesta categoria." } = Astro.props as {
+  videos: Video[]; compact?: boolean; brandPoster?: string; brandName?: string; mode?: "home" | "gallery"; heading?: string; eyebrow?: string; emptyMessage?: string;
 };
 const categoryNames: Record<Video["category"], string> = { testimonials: "Depoimentos", vehicles: "Veículos", upcoming_arrivals: "O que vem por aí", institutional: "Institucional" };
 const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTube" : "Instagram";
 ---
-{(mode === "gallery" || videos.length > 0) && <section class:list={["video-gallery", { "video-gallery--page": mode === "gallery" }]} aria-labelledby="published-videos-title">
-  <div class="container"><div class="section-heading"><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {eyebrow}</p><h2 id="published-videos-title">{heading}</h2></div>
+{(mode === "gallery" || videos.length > 0) && <section class:list={["video-gallery", { "video-gallery--page": mode === "gallery", "video-gallery--compact": compact }]} aria-labelledby="published-videos-title">
+  <div class={compact ? undefined : "container"}>
+    {compact && mode === "gallery" ? <div class="market-heading"><h2 id="published-videos-title">{heading}</h2><p>{eyebrow}</p></div> : compact ? <div class="market-heading"><div><p class="market-label">Vídeos</p><h2 id="published-videos-title">{heading}</h2></div><a href="/videos/">Todos os vídeos →</a></div> :
+      <div class="section-heading"><p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {eyebrow}</p><h2 id="published-videos-title">{heading}</h2></div>}
     {videos.length > 0 ? <div class="video-grid">{videos.map((video) => <article class="video-card" data-video-id={video.id}>
-      <div class="video-frame" style={`aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
-        {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || undefined} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
+      <div class="video-frame" style={compact ? undefined : `aspect-ratio:${video.width ?? 16}/${video.height ?? 9}`}>
+        {compact && !video.posterUrl && !video.playbackUrl && <div class="video-brand" aria-hidden="true">
+          {brandPoster ? <img src={brandPoster} alt="" loading="lazy" /> : <strong>{brandName}</strong>}
+        </div>}
+        {video.playbackUrl ? <video controls preload="none" poster={video.posterUrl || (compact ? brandPoster : undefined)} aria-label={video.title}><source src={video.playbackUrl} type="video/mp4" />Seu navegador não consegue reproduzir este vídeo.</video>
         : video.embedUrl ? <button class:list={["video-play", { "video-play--plain": !video.posterUrl }]} type="button" data-video-player={video.embedUrl} data-video-title={video.title} aria-label={`Reproduzir ${video.title} no YouTube`}>
           {video.posterUrl && <img src={video.posterUrl} alt={video.posterAlt || `Capa do vídeo ${video.title}`} loading="lazy" />}<span class="play-symbol" aria-hidden="true"></span><span class="video-play-label">Reproduzir vídeo</span>
         </button>
@@ -22,7 +27,7 @@ const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTub
       </div>{video.embedUrl && video.externalUrl && <a class="video-fallback" href={video.externalUrl} target="_blank" rel="noopener noreferrer">Se o player não abrir, assista no YouTube ↗</a>}
       <div class="video-copy"><div class="video-tags"><span>{categoryNames[video.category]}</span>{video.featured && <span>Destaque</span>}</div><h3>{video.title}</h3>{video.description && <p>{video.description}</p>}</div>
     </article>)}</div> : <p class="video-empty">{emptyMessage}</p>}
-    {mode === "home" && <a class="video-all-link" href="/videos/">Ver todos os vídeos <span aria-hidden="true">↗</span></a>}
+    {mode === "home" && !compact && <a class="video-all-link" href="/videos/">Ver todos os vídeos <span aria-hidden="true">↗</span></a>}
   </div>
 </section>}
 <script>
@@ -51,8 +56,24 @@ const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTub
   .play-symbol::after { content: ""; width: 0; height: 0; margin-left: .2rem; border-top: .6rem solid transparent; border-bottom: .6rem solid transparent; border-left: .85rem solid white; }
   .video-play-label { position: absolute; left: .75rem; bottom: .75rem; padding: .35rem .55rem; background: rgb(0 0 0 / .7); }
   .video-external { display: block; width: 100%; height: 100%; }.video-fallback { display: inline-block; margin-top: .65rem; text-decoration: underline; text-underline-offset: .2em; }.video-external span { position: absolute; bottom: .75rem; left: .75rem; z-index: 2; color: white; text-shadow: 0 1px 3px black; text-decoration: underline; }
-  .video-error { position: absolute; inset: auto 0 0; padding: .65rem; background: #fff; color: #7a211b; }.video-copy h3 { margin-block: 1rem .35rem; font-size: 1.15rem; }
+  .video-error { position: absolute; inset: auto 0 0; padding: .65rem; background: var(--color-status-error-soft); color: var(--color-status-error); }.video-copy h3 { margin-block: 1rem .35rem; font-size: 1.15rem; }
   .video-copy p { max-width: 48rem; color: var(--color-ink-soft); }.video-tags { display: flex; gap: .5rem; flex-wrap: wrap; color: var(--color-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
   .video-empty { padding: 2rem; border: 1px solid var(--color-line); color: var(--color-muted); }.video-all-link { display: inline-block; margin-top: 2rem; text-underline-offset: .2em; }
   @media (max-width: 40rem) { .video-grid { grid-template-columns: 1fr; } }
+
+  .video-gallery--compact { border: 0; padding: 0; min-height: 0; }
+  .video-gallery--compact .video-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+  .video-gallery--compact .video-card { background: var(--market-surface); border: 1px solid var(--market-line); border-radius: 14px; padding: 0; overflow: hidden; max-width: 440px; }
+  .video-gallery--compact .video-frame { aspect-ratio: 16 / 9; background: #1c344b; }
+  .video-gallery--compact .video-play--plain, .video-gallery--compact video { background: transparent; }
+  .video-gallery--compact .video-external { position: relative; }
+  .video-gallery--compact .video-copy { padding: 1rem; }
+  .video-gallery--compact .video-copy h3 { margin-top: .45rem; }
+  .video-gallery--compact .video-tags { color: var(--market-link); font-weight: 700; }
+  .video-gallery--compact .video-fallback { margin-inline: 1rem; font-size: .8rem; }
+  .video-gallery--compact .video-play:focus-visible, .video-gallery--compact .video-external:focus-visible { outline-offset: -4px; }
+  .video-brand { position: absolute; inset: 0; display: grid; place-items: center; color: white; }
+  .video-brand img { width: min(55%, 180px); height: auto; }
+  @media (max-width: 800px) { .video-gallery--compact .video-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+  @media (max-width: 580px) { .video-gallery--compact .video-grid { grid-template-columns: minmax(0,1fr); } }
 </style>

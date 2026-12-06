@@ -1,5 +1,29 @@
 # Roadmap
 
+## GOAL 16F — integridade e prontidão de banco (concluído tecnicamente em local/teste)
+
+- [x] Conferir ledgers e checksums; migrations finais locais: Core 020, Automotive 019 e Martial Arts 062.
+- [x] Auditar privilégios diretos, herdados, PUBLIC e default. Revogar privilégios runtime nos registries sem grants substitutos; manter defaults necessários para tabelas operacionais.
+- [x] Adicionar salvaguarda direcionada ao provisionador e validar que reprovisionamento remove um grant indevido reintroduzido no `_test`.
+- [x] Verificar em bancos `_test` limpos: provisionamento/migrations completos e repetidos, 24 operações de mutation negadas, DML normal permitido e tooling DEMO seed/check duas vezes via migrator.
+- [x] Manter preview de cleanup sem apagar dados; validar plano agregado `_test` e recusa fail-closed diante de dependências locais sem ownership.
+- [x] Corrigir seed Martial Arts para não gravar campos plaintext removidos; confirmar que os agregados das registries DEMO locais permanecem inalterados.
+- [x] Documentar cobertura Drizzle incompleta como dívida técnica; migrations SQL são fonte de verdade. Nenhuma expansão Drizzle neste GOAL.
+- [ ] Antes de produção, validar credenciais/provisionamento no ambiente alvo, recuperação de backup com keyring independente e consistência de backup de mídia.
+
+Evidências e limitações em [`GOAL_16F_DATABASE_READINESS.md`](../qa/GOAL_16F_DATABASE_READINESS.md). Produção e cluster compartilhado de teste não foram modificados.
+
+## GOAL 16E.2 — segurança de uploads privados PDF (concluído tecnicamente)
+
+- [x] Adicionar migrations 060/061: atribuir `pending_scan` a PDFs existentes sem apagar/aprovar e tornar remoção de arquivos retomável; aplicar em `martial_arts_test` antes do banco local.
+- [x] Validar estrutura e conteúdo PDF em worker limitado; integrar ClamAV interno com assinaturas persistentes/atualizadas, sem porta publicada nem upload privado externo.
+- [x] Colocar arquivos em quarentena; bloquear acesso/publicação antes de aprovação; fail closed, retry autorizado e remoção resistente a conclusão obsoleta.
+- [x] Passar casos sintéticos isolados de PDF válido, disfarçado/malformado/ativo, EICAR, indisponibilidade/timeout/retry, isolamento, publicação, acesso, remoção repetida/concorrente e retry de limpeza.
+- [x] Aplicar 060/061 localmente após os testes; inventário local permaneceu em zero PDFs; Compose, ClamAV, worker e readiness prontos.
+- [ ] Antes de produção, confirmar armazenamento/recuperação das assinaturas, acesso FreshClam, alertas de frescor/fila/falha e quotas do ambiente.
+
+Limitações e evidências de implementação, testes, recurso e operação em [`GOAL_16E_SECURITY_PRIVACY.md`](../qa/GOAL_16E_SECURITY_PRIVACY.md#goal-16e2--uploads-privados-de-pdf-concluído-tecnicamente-produção-não-validada). Esta conclusão é local; nenhuma implantação externa foi feita.
+
 ## GOAL 16E.1 — proteção de dados sensíveis de alunos (concluído tecnicamente)
 
 - [x] Criptografar contato de emergência e observações com AES-256-GCM/AAD e remover plaintext somente após backfill provado e validado.
@@ -17,7 +41,7 @@ O teste isolado sofreu uma execução inválida anterior; apenas `martial_arts_t
 - [x] Inspecionar dados sensíveis, uploads, endpoints públicos, configuração Docker local e arquivos rastreados.
 - [x] Registrar achados e decisões pendentes em [`GOAL_16E_SECURITY_PRIVACY.md`](../qa/GOAL_16E_SECURITY_PRIVACY.md).
 - [ ] A escola decidir sobre texto livre com possível dado de saúde, avisos, finalidades, direitos, retenção, responsáveis e imagens de menores; isso não é uma política definida por esta auditoria.
-- [ ] Infraestrutura avaliar isolamento do FFmpeg, varredura/quarentena de PDF, gestão de segredos, proxy confiável, TLS, logs e recuperação antes de produção.
+- [ ] Infraestrutura avaliar isolamento do FFmpeg, operação de produção do scanner PDF, gestão de segredos, proxy confiável, TLS, logs e recuperação antes de produção.
 
 Esta conclusão é técnica e restrita ao código/evidência local disponível; não declara conformidade legal nem valida produção.
 
@@ -321,3 +345,56 @@ dos metadados de vídeo idêntico, 6 eventos preservados, zero jobs ativos e zer
 jobs/eventos órfãos. Nenhum conteúdo operacional/DEMO removido. A sessão de teste
 interrompida permanece para expiração normal. Evidências completas e limites em
 GOAL_16C_ACCEPTANCE.md; worker reconstruído e recriado; readiness final HTTP 200 com os três bancos up, serviços locais saudáveis. Push externo permanece desativado. GOAL 16C tecnicamente concluído; aprovação visual é manual. Limitação de recuperação de arquivos sem referência: reconciliação no startup após 24 horas.
+
+## GOAL 16G — Performance, otimização e SEO (tecnicamente concluído)
+
+Separadas por carregamento sob demanda as telas do Admin Martial Arts: rota 499,12 → 163,99 kB (116,21 → 44,98 kB gzip). Corrigida a API Zod depreciada em `martial-arts-web/src/lib/live.ts`. Adendo corrigiu os dois erros de tipos no Portal: prop `onSelect` obsoleta removida e token CSRF capturado após o guard para uso no logout assíncrono. Astro check passou nesta validação local (73 arquivos; zero erros/avisos/hints). A validação nullable da promoção institucional Martial Arts passou com resposta sintética e a homepage local respeitou configuração desativada. Permanecem os avisos Vite deprecatórios e o aviso Admin de chunk inicial >500 kB. Revisão confirmou SEO não indexável enquanto domínio/GOAL 12 estiver pendente e preservação do cache privado do Portal. Métricas de API/sites/recursos e limites em [relatório de validação](../qa/GOAL_16G_PERFORMANCE_SEO.md).
+
+## GOAL 18A — identidade visual oficial (implementação tecnicamente concluída)
+
+- [x] Receber e inspecionar os seis JPEGs originais; preservar arquivos intactos.
+- [x] Produzir variantes otimizadas WebP/PNG, favicon e PWA sem distorção, redesenho ou recorte inseguro.
+- [x] Integrar Shen Zhen Tao como marca escolar primária, Bukan somente na modalidade Krav Maga e Guara Motors por organização, preservando branding genérico e configuração Automotive existente.
+- [x] Validar Admin de promoção Martial Arts sem vídeo associado; regressão real local corrigida e já passou: nullable para Martial Arts, schema Automotive preservado.
+- [x] Capturar Chromium local das interfaces públicas, modalidade, Portal/login e Admin genérico; executar checks/builds focados.
+- [x] Integrar as marcas nos sites públicos, Portal, login, favicon/PWA, modalidade, certificados novos e seletor de organização do Admin, mantendo identidade genérica antes da seleção.
+
+Implementação e checks técnicos estão concluídos; evidências e mapeamento em [`GOAL_18A_BRAND_IDENTITY.md`](../qa/GOAL_18A_BRAND_IDENTITY.md). A validação visual autenticada do Admin e a revisão final da proprietária ficam para GOAL 18C.
+
+## GOAL 18C — revisão visual final e validação autenticada do Admin (pendente)
+
+- [ ] Validar branding Automotive e Martial Arts no Admin autenticado.
+- [ ] Validar troca de organização e confirmar identidade correspondente em cada contexto.
+- [ ] Validar temas claro e escuro.
+- [ ] Validar renderização dos logos em desktop e mobile.
+- [ ] Validar precedência do logo enviado/configurado pela organização.
+- [ ] Registrar aprovação visual manual da proprietária.
+
+Nenhum desses checks autenticados/visuais do Admin foi declarado como passado em GOAL 18A. Os serviços web locais permanecem disponíveis para essa revisão.
+
+## GOAL 18B — imagens institucionais (tecnicamente concluído; revisão Admin pendente)
+
+Auditamos recursos e lacunas antes da implementação. Martial Arts passou a reutilizar a galeria autorizada para imagens opcionais do hero, Sobre e aula experimental; referências são organizacionais, mídia deve estar publicada e fallback existente é preservado. Automotive manteve logo/hero/institucional existentes; não foi criado slot novo para agendamento, atualmente desativado localmente. Migration 063 passou em transação no `_test` e foi aplicada localmente após 062 já estar aplicada. Contrato público e fallback local retornaram HTTP 200; Admin/Astro/API checks e 8 testes focados passaram. Não houve upload nem alteração de imagens existentes. Evidências, dimensão recomendada, ativos autorizados necessários e limites em [`GOAL_18B_INSTITUTIONAL_IMAGE_AUDIT.md`](../qa/GOAL_18B_INSTITUTIONAL_IMAGE_AUDIT.md). Nenhuma inspeção visual autenticada do Admin foi declarada; GOAL 18C continua responsável por essa etapa.
+
+
+## GOAL 18C.1 — Guara Motors público, primeira etapa em revisão
+
+Homepage e catálogo integrados ao Astro e ao estoque publicado, seguindo a referência 01 e os protótipos do kit aprovado. A revisão manual dessas duas páginas é a etapa de aprovação antes de estender a direção a outras rotas Automotive. Capturas em [goal18c1](../screenshots/goal18c1/) e diretrizes em [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md).
+
+**Adendo 18C.1.** As seções Próximas chegadas, Sobre a concessionária e Vídeos seguem o kit `guara-secoes-18c1.zip`. O Chromium local confirmou três chegadas e um vídeo publicado, sem overflow a 1440 e 390 px. A versão com três cards de vídeo foi conferida duplicando o card apenas no DOM do navegador. Capturas da homepage real em [desktop](../screenshots/goal18c1/secoes-1440.png) e [mobile](../screenshots/goal18c1/secoes-390.png). A aprovação manual continua pendente.
+
+**Adendo de páginas internas 18C.1.** A ficha do veículo, o agendamento, a biblioteca e o rodapé seguem o kit `guara-paginas-18c1.zip`. Radar, chegadas, contato e privacidade usam a mesma base comercial. Chromium local passou em 1440 e 390 px para home, catálogo e rotas internas, incluindo ampliação da foto, filtro vazio na biblioteca e veículo inexistente (404). A agenda local desativada manteve HTTP 503 e não apresentou formulário. Astro check, build e diff-check passaram. Capturas da ficha, visita e biblioteca incluem o rodapé compartilhado em [goal18c1](../screenshots/goal18c1/). Revisão visual da proprietária pendente.
+
+**Agendamento 18C.1.** A organização Automotive local não tem registro em `visit_schedule_settings`. O endpoint público responde 200 com `enabled=false` e valores padrão. Para habilitar, use Comercial → Agendamentos → Configurar horários e disponibilidade com permissão `automotive.visits.manage`. Informe o expediente real, ajuste os limites e marque Agendamento público habilitado antes de salvar. A tela pública oferece canais de contato e catálogo quando desativada. Quando habilitada, separa data e horário em Brasília. As opções seguem o expediente e os limites da configuração. A equipe continua responsável por confirmar o horário e a capacidade.
+
+**Revisão final 18C.1.** O agendamento foi aceito e segue desativado até configuração do expediente pela proprietária. Contato do cabeçalho e do rodapé aponta para a página existente. A revisão final alinhou promoção institucional, depoimentos, chegadas, canais de contato e estados vazios e de feedback à base comercial. Chromium passou em dez cenários públicos a 1440 e 390 px, incluindo catálogo sem resultados, ficha inexistente e categoria de vídeo vazia. A aprovação visual manual permanece com a proprietária.
+
+**Temas públicos Automotive.** Alternância clara/escura implementada no GOAL 18C.1. Validação local em dez rotas ou estados, nos dois temas e nas duas larguras. [Capturas](../screenshots/goal18c1/theme/) e [design system](../DESIGN_SYSTEM.md#tema-público-automotive--goal-18c1). Revisão visual com a proprietária.
+
+**GOAL 18C.1 encerrado.** Aprovação visual Automotive registrada pela proprietária e validação técnica concluída.
+
+## GOAL 18C.2 — Martial Arts público em revisão
+
+Primeira etapa pronta para aprovação manual. Home e modalidades seguem a referência 02 do kit. Cabeçalho, rodapé e temas claro/escuro conferidos em 1440 e 390 px, com três turmas em duas modalidades. [Capturas](../screenshots/goal18c2/) e [direção visual](../design/MARTIAL_ARTS_DIRECTIONS.md#goal-18c2). A extensão às demais rotas públicas aguarda aprovação.
+
+**Adendo 18C.2.** A extensão às páginas internas foi implementada com base no kit `shen-paginas-18c2.zip`. Tema público compartilhado, páginas institucionais, modalidades, mídia, contato, aula experimental e loja conferidos nos dois temas. Portal e fluxo privado de inscrição seguem com seus layouts próprios. [Capturas das páginas internas](../screenshots/goal18c2/internas/). Aprovação visual final pendente.

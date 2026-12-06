@@ -1,4 +1,10 @@
 ---
 const { label, title, description } = Astro.props;
 ---
-<section class="section"><span class="eyebrow">{label}</span><h1>{title}</h1><p>{description}</p><slot /></section>
+<section class="section school-page-intro">
+  <nav class="school-breadcrumb" aria-label="Localização"><a href="/">Início</a><span aria-current="page">{label}</span></nav>
+  <p class="eyebrow">{label}</p>
+  <h1>{title}</h1>
+  {description && <p>{description}</p>}
+</section>
+{Astro.slots.has("default") && <div class="section school-page-content"><slot /></div>}

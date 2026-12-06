@@ -1,0 +1,20 @@
+---
+import ContactButton from "./ContactButton.astro";
+import { siteIdentity } from "../features/catalog/identity";
+import { automotiveLogoUrl, genericWhatsAppUrl, type PublicCommercialSettings } from "../features/catalog/contacts";
+
+interface Props { settings?: PublicCommercialSettings | null }
+const { settings } = Astro.props;
+const phone = settings?.telephone ? `tel:${settings.telephone}` : undefined;
+const email = settings?.email ? `mailto:${settings.email}` : undefined;
+const whatsapp = settings ? genericWhatsAppUrl(settings) : undefined;
+// The official profile is also configured in the Guara site identity.
+const instagram = settings?.instagramProfile ??
+  (automotiveLogoUrl(undefined, settings?.commercialName) ? siteIdentity.instagram : undefined);
+---
+{(phone || email || whatsapp || instagram) && <div class="market-contact-grid">
+  <ContactButton channel="phone" href={phone} />
+  <ContactButton channel="email" href={email} />
+  <ContactButton channel="whatsapp" href={whatsapp} />
+  <ContactButton channel="instagram" href={instagram} />
+</div>}

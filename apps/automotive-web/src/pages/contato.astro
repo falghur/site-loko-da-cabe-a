@@ -1,34 +1,35 @@
 ---
+import ContactButtons from "../components/ContactButtons.astro";
 import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import InterestForm from "../components/InterestForm.astro";
-import { brandingImageUrl, liveContactSettings, genericWhatsAppUrl } from "../features/catalog/contacts";
+import { automotiveLogoUrl, liveContactSettings } from "../features/catalog/contacts";
 
 export const prerender = false;
 Astro.response.headers.set("Cache-Control", "no-store");
 const result = await liveContactSettings();
 const settings = result.state === "ready" ? result.data : null;
-const logoUrl = result.state === "ready" ? brandingImageUrl(result.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
+const logoUrl = automotiveLogoUrl(result.state === "ready" ? result.images.find(({ slot }) => slot === "logo") : undefined, settings?.commercialName);
 ---
 
 <BaseLayout title={`Contato | ${settings?.commercialName ?? siteIdentity.name}`} description="Entre em contato com a equipe." noIndex faviconPath={logoUrl}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <SiteHeader settings={settings} logoUrl={logoUrl} />
-  <main id="conteudo" class="container contact-page">
-    <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Atendimento</p>
+  <main id="conteudo" class="market-wrap market-page contact-page">
+    <p class="market-label">Atendimento</p>
     <h1>Como podemos ajudar?</h1>
-    {settings ? <>
-      {settings.interestEnabled && <InterestForm settings={settings} />}
-      {settings.whatsappNumber && <p><a class="button button--secondary" href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp</a></p>}
-      {!settings.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
-    </> : <p>Os canais de atendimento ainda não estão configurados.</p>}
+    <section class="market-panel contact-channels" aria-label="Canais de atendimento">
+      <ContactButtons settings={settings} />
+      {!settings?.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
+    </section>
+    {settings?.interestEnabled && <InterestForm settings={settings} />}
   </main>
   <SiteFooter settings={settings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>
-  .contact-page { min-height: 55vh; padding-block: var(--space-section); }
-  .contact-page h1 { font: var(--font-display-weight) clamp(2.4rem, 6vw, 4.2rem)/1.1 var(--font-display); margin-block: var(--space-4) var(--space-8); }
+  .contact-page { min-height: 45vh; }
+  .contact-page h1 { margin-bottom: 1rem; }
 </style>

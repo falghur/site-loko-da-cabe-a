@@ -38,7 +38,7 @@ type MaterialRecord = {
   audience: string; state: string; displayOrder: number; revision: number; createdAt: Date; updatedAt: Date;
   publishedAt: Date | null; targets: Target[]; assets: Array<{ id: string; assetType: "image" | "pdf" | "video"; displayName: string;
     originalName: string; mimeType: string; byteSize: string | number; displayOrder: number; videoState: string | null;
-    videoDuration: number | null; videoMediaId: string | null }>;
+    videoDuration: number | null; videoMediaId: string | null; state: string; scanErrorMessage: string | null }>;
 };
 const libraryTables = sql`platform.training_materials`;
 
@@ -247,13 +247,36 @@ export class TrainingLibrary {
 
   async changeState(organizationId: string, actor: string, id: string, revision: number, action: "publish" | "unpublish" | "archive") {
     const next = action === "publish" ? "published" : action === "unpublish" ? "draft" : "archived";
-    const { rows: [row] } = await this.db.execute(sql`UPDATE platform.training_materials SET state=${next},
-      published_at=CASE WHEN ${action === "publish"} THEN now() ELSE NULL END,revision=revision+1,updated_at=now(),updated_by=${actor}
-      WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision}
-        AND ((${action === "publish"} AND state='draft') OR (${action === "unpublish"} AND state='published') OR (${action === "archive"} AND state IN ('draft','published')))
-      RETURNING id,state,revision`);
-    if (!row) throw new ConflictException("O material mudou de estado ou revisão. Atualize a página.");
-    return row;
+    return this.db.transaction(async (tx) => {
+      const { rows: [current] } = await tx.execute(sql`SELECT state,revision FROM platform.training_materials
+        WHERE organization_id=${organizationId} AND id=${id} FOR UPDATE`);
+      if (!current || Number(current.revision) !== revision ||
+        !((action === "publish" && current.state === "draft") || (action === "unpublish" && current.state === "published") ||
+          (action === "archive" && ["draft", "published"].includes(String(current.state))))) {
+        throw new ConflictException("O material mudou de estado ou revisão. Atualize a página.");
+      }
+      if (action === "publish") {
+        const { rows: [pending] } = await tx.execute(sql`SELECT count(*)::int AS count FROM platform.training_material_assets
+          WHERE organization_id=${organizationId} AND material_id=${id} AND asset_type='pdf' AND removed_at IS NULL
+            AND pdf_scan_state <> 'approved'`);
+        if (Number(pending.count) > 0) throw new ConflictException("Aguarde a aprovação de todos os PDFs antes de publicar.");
+      }
+      const { rows: [row] } = await tx.execute(sql`UPDATE platform.training_materials SET state=${next},
+        published_at=CASE WHEN ${action === "publish"} THEN now() ELSE NULL END,revision=revision+1,updated_at=now(),updated_by=${actor}
+        WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} RETURNING id,state,revision`);
+      if (!row) throw new ConflictException("O material mudou de estado ou revisão. Atualize a página.");
+      return row;
+    });
+  }
+
+  async retryPdfScan(organizationId: string, materialId: string, assetId: string) {
+    const { rows: [row] } = await this.db.execute(sql`UPDATE platform.training_material_assets
+      SET pdf_scan_state='pending_scan',pdf_scan_attempts=0,pdf_scan_started_at=NULL,pdf_scan_finished_at=NULL,
+        pdf_scan_lease_until=NULL,pdf_scan_job_token=NULL,pdf_scan_error_code=NULL
+      WHERE organization_id=${organizationId} AND material_id=${materialId} AND id=${assetId} AND asset_type='pdf'
+        AND removed_at IS NULL AND pdf_scan_state='scan_failure' RETURNING id`);
+    if (!row) throw new ConflictException("Somente PDFs com falha de verificação podem ser reenviados para análise.");
+    return { id: String(row.id), state: "pending_scan" };
   }
 
   async reorder(organizationId: string, actor: string, ids: string[]) {
@@ -319,12 +342,23 @@ export class TrainingLibrary {
         WHERE t.organization_id=m.organization_id AND t.material_id=m.id),'[]'::jsonb) AS targets,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'assetType',a.asset_type,'displayName',a.display_name,
         'originalName',a.original_name,'mimeType',a.mime_type,'byteSize',a.byte_size,'displayOrder',a.display_order,
-        'state',CASE WHEN a.video_media_id IS NULL THEN 'ready' ELSE video.state END,
+        'state',CASE WHEN a.asset_type='pdf' THEN a.pdf_scan_state WHEN a.video_media_id IS NULL THEN 'ready' ELSE video.state END,
+        'scanErrorMessage',CASE a.pdf_scan_error_code
+          WHEN 'malformed_pdf' THEN 'O arquivo está danificado ou não é um PDF válido.'
+          WHEN 'unsupported_pdf_content' THEN 'Este PDF contém formulários, scripts ou anexos não aceitos.'
+          WHEN 'encrypted_pdf' THEN 'PDFs protegidos por senha não podem ser verificados.'
+          WHEN 'malware_detected' THEN 'A verificação encontrou conteúdo suspeito; o arquivo foi bloqueado.'
+          WHEN 'scanner_unavailable' THEN 'O serviço de verificação está indisponível. Tente novamente mais tarde.'
+          WHEN 'scanner_timeout' THEN 'A verificação excedeu o tempo limite. Tente novamente.'
+          WHEN 'signature_database_stale' THEN 'As assinaturas do verificador estão desatualizadas. Tente novamente mais tarde.'
+          WHEN 'storage_missing' THEN 'O arquivo armazenado não está disponível.'
+          WHEN 'scan_internal' THEN 'Não foi possível verificar o arquivo. Tente novamente.' ELSE NULL END,
         'videoState',CASE WHEN a.video_media_id IS NULL THEN 'ready' ELSE video.state END,
         'durationSeconds',video.duration_seconds,'videoDuration',video.duration_seconds,'videoMediaId',a.video_media_id)
         ORDER BY a.display_order,a.id) FROM platform.training_material_assets a
         LEFT JOIN platform.video_media video ON video.organization_id=a.organization_id AND video.id=a.video_media_id
-        WHERE a.organization_id=m.organization_id AND a.material_id=m.id AND a.removed_at IS NULL),'[]'::jsonb) AS assets
+        WHERE a.organization_id=m.organization_id AND a.material_id=m.id AND a.removed_at IS NULL
+          AND (${!publishedOnly} OR a.asset_type<>'pdf' OR a.pdf_scan_state='approved')),'[]'::jsonb) AS assets
       FROM platform.training_materials m JOIN platform.training_library_categories category
         ON category.organization_id=m.organization_id AND category.id=m.category_id
       WHERE m.organization_id=${organizationId} AND (${!publishedOnly} OR m.state='published')
@@ -427,9 +461,10 @@ export class TrainingLibrary {
   async assetData(organizationId: string, materialId: string, id: string) {
     const { rows: [row] } = await this.db.execute<{ id: string; materialId: string; assetType: "image" | "pdf" | "video";
       displayName: string; originalName: string; storageKey: string | null; thumbnailKey: string | null; videoMediaId: string | null;
-      mimeType: string; byteSize: string | number; state: string | null }>(sql`SELECT a.id,a.material_id AS "materialId",a.asset_type AS "assetType",
+      mimeType: string; byteSize: string | number; state: string | null; scanErrorCode: string | null }>(sql`SELECT a.id,a.material_id AS "materialId",a.asset_type AS "assetType",
         a.display_name AS "displayName",a.original_name AS "originalName",a.storage_key AS "storageKey",a.thumbnail_key AS "thumbnailKey",
-        a.video_media_id AS "videoMediaId",a.mime_type AS "mimeType",a.byte_size AS "byteSize",video.state
+        a.video_media_id AS "videoMediaId",a.mime_type AS "mimeType",a.byte_size AS "byteSize",
+        CASE WHEN a.asset_type='pdf' THEN a.pdf_scan_state ELSE video.state END AS state,a.pdf_scan_error_code AS "scanErrorCode"
         FROM platform.training_material_assets a LEFT JOIN platform.video_media video
           ON video.organization_id=a.organization_id AND video.id=a.video_media_id
         WHERE a.organization_id=${organizationId} AND a.material_id=${materialId} AND a.id=${id} AND a.removed_at IS NULL`);
@@ -461,17 +496,22 @@ export class TrainingLibrary {
   async uploadPdf(organizationId: string, actor: string, materialId: string, name: string, originalName: string, input: Buffer) {
     const maximum = 20 * 1024 * 1024;
     if (!input.length || input.length > maximum) throw new BadRequestException("O PDF deve ter até 20 MiB.");
-    if (input.subarray(0, 5).toString("ascii") !== "%PDF-") throw new BadRequestException("O arquivo não contém um cabeçalho PDF válido.");
+    const head = input.subarray(0, Math.min(input.length, 1024)).toString("latin1");
+    if (!/%PDF-(?:1\.[0-7]|2\.0)(?:\s|$)/.test(head)) throw new BadRequestException("O conteúdo não tem uma assinatura PDF reconhecida.");
     const key = `${randomUUID().replaceAll("-", "")}-training.pdf`;
     await this.storage.write(key, input);
     try {
-      const { rows: [row] } = await this.db.execute(sql`INSERT INTO platform.training_material_assets
-        (organization_id,material_id,asset_type,display_name,original_name,storage_key,mime_type,byte_size,created_by)
-        SELECT ${organizationId},m.id,'pdf',${name},${safeFilename(originalName)},${key},'application/pdf',${input.length},${actor}
-        FROM platform.training_materials m WHERE m.organization_id=${organizationId} AND m.id=${materialId} AND m.state='draft'
-        RETURNING id,asset_type AS "assetType",display_name AS "displayName",mime_type AS "mimeType",byte_size AS "byteSize",revision`);
-      if (!row) throw new ConflictException("Arquivos só podem ser adicionados a um rascunho.");
-      return row;
+      return await this.db.transaction(async (tx) => {
+        const { rows: [material] } = await tx.execute(sql`SELECT id FROM platform.training_materials
+          WHERE organization_id=${organizationId} AND id=${materialId} AND state='draft' FOR UPDATE`);
+        if (!material) throw new ConflictException("Arquivos só podem ser adicionados a um rascunho.");
+        const { rows: [row] } = await tx.execute(sql`INSERT INTO platform.training_material_assets
+          (organization_id,material_id,asset_type,display_name,original_name,storage_key,mime_type,byte_size,created_by,pdf_scan_state)
+          VALUES (${organizationId},${materialId},'pdf',${name},${safeFilename(originalName)},${key},'application/pdf',${input.length},${actor},'pending_scan')
+          RETURNING id,asset_type AS "assetType",display_name AS "displayName",mime_type AS "mimeType",byte_size AS "byteSize",revision,
+            pdf_scan_state AS state,pdf_scan_error_code AS "scanErrorCode"`);
+        return row;
+      });
     } catch (error) { await this.storage.delete(key).catch(() => undefined); throw error; }
   }
 
@@ -492,11 +532,20 @@ export class TrainingLibrary {
   }
 
   async removeAsset(organizationId: string, actor: string, materialId: string, id: string, revision: number) {
-    const { rows: [row] } = await this.db.execute<{ storageKey: string | null; thumbnailKey: string | null; videoMediaId: string | null }>(sql`UPDATE platform.training_material_assets
-      SET removed_at=now(),revision=revision+1 WHERE organization_id=${organizationId} AND material_id=${materialId} AND id=${id}
+    const { rows: [row] } = await this.db.execute<{ assetType: "image" | "pdf" | "video"; storageKey: string | null;
+      thumbnailKey: string | null; videoMediaId: string | null }>(sql`UPDATE platform.training_material_assets
+      SET removed_at=now(),revision=revision+1,pdf_cleanup_pending=(asset_type='pdf')
+      WHERE organization_id=${organizationId} AND material_id=${materialId} AND id=${id}
         AND revision=${revision} AND removed_at IS NULL AND EXISTS (SELECT 1 FROM platform.training_materials m WHERE m.organization_id=training_material_assets.organization_id AND m.id=training_material_assets.material_id AND m.state='draft')
-      RETURNING storage_key AS "storageKey",thumbnail_key AS "thumbnailKey",video_media_id AS "videoMediaId"`);
-    if (!row) throw new ConflictException("Arquivo indisponível ou o material não está em rascunho.");
+      RETURNING asset_type AS "assetType",storage_key AS "storageKey",thumbnail_key AS "thumbnailKey",video_media_id AS "videoMediaId"`);
+    if (!row) {
+      const { rows: [removedPdf] } = await this.db.execute<{ cleanupPending: boolean }>(sql`SELECT pdf_cleanup_pending AS "cleanupPending"
+        FROM platform.training_material_assets WHERE organization_id=${organizationId} AND material_id=${materialId}
+          AND id=${id} AND asset_type='pdf' AND removed_at IS NOT NULL`);
+      if (removedPdf) return { removed: true, cleanupPending: removedPdf.cleanupPending };
+      throw new ConflictException("Arquivo indisponível ou o material não está em rascunho.");
+    }
+    if (row.assetType === "pdf") return { removed: true, cleanupPending: true };
     if (row.videoMediaId) {
       const { rows: [video] } = await this.db.execute<{ revision: number }>(sql`SELECT revision FROM platform.video_media
         WHERE organization_id=${organizationId} AND id=${row.videoMediaId} AND visibility='training_library'`);
@@ -505,7 +554,7 @@ export class TrainingLibrary {
       await Promise.all([row.storageKey, row.thumbnailKey].filter((key): key is string => Boolean(key))
         .map((key) => this.storage.delete(key).catch(() => undefined)));
     }
-    return { removed: true };
+    return { removed: true, cleanupPending: false };
   }
 
   async studentAsset(organizationId: string, studentId: string, materialId: string, id: string,
@@ -530,6 +579,7 @@ export class TrainingLibrary {
         ? this.videos.poster("martial-arts", organizationId, asset.videoMediaId, false, "training_library")
         : this.videos.playback("martial-arts", organizationId, asset.videoMediaId, range, false, "training_library");
     }
+    if (asset.assetType === "pdf" && asset.state !== "approved") throw new NotFoundException("Arquivo não encontrado.");
     const key = thumbnail ? asset.thumbnailKey : asset.storageKey;
     if (!key || !await this.storage.exists(key)) throw new NotFoundException("Arquivo indisponível.");
     const size = await this.storage.size(key);

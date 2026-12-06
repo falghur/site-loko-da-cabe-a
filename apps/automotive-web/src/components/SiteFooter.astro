@@ -1,57 +1,45 @@
 ---
+import ContactButtons from "./ContactButtons.astro";
 import { siteIdentity } from "../features/catalog/identity";
-import type { PublicCommercialSettings } from "../features/catalog/contacts";
-import { genericWhatsAppUrl } from "../features/catalog/contacts";
+import { automotiveLogoUrl, type PublicCommercialSettings } from "../features/catalog/contacts";
+
 interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string }
 const { settings = null, logoUrl } = Astro.props;
-const isHome = Astro.url.pathname === "/";
-const instagram = settings?.instagramProfile ?? siteIdentity.instagram;
-const homeHref = isHome ? "#inicio" : "/#inicio";
-const aboutHref = isHome ? "#sobre" : "/#sobre";
-const vehiclesHref = isHome ? "#veiculos" : "/veiculos/";
-const contactHref = settings?.interestEnabled ? "/contato/" : "#contato";
+const name = settings?.commercialName ?? siteIdentity.name;
+const logo = !logoUrl || logoUrl === automotiveLogoUrl(undefined, settings?.commercialName)
+  ? automotiveLogoUrl(undefined, settings?.commercialName, "dark")
+  : logoUrl;
 ---
-
-<footer class="site-footer" id="contato">
-  <div class="container">
-    <div class="footer-top">
-      <div class="footer-brand-column">
-        <a class="brand brand--footer" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
-          {logoUrl && <img class="brand-logo" src={logoUrl} alt="" width="120" height="48" />}
-          <span class="brand-copy">
-            <span class="brand-name">{settings?.commercialName ?? siteIdentity.name}</span>
-            <span class="brand-note">Veículos</span>
-          </span>
-        </a>
+<footer class="market-footer" id="contato">
+  <div class="market-wrap">
+    <div class="market-footer-grid">
+      <div class="market-footer-brand">
+        <a href="/" aria-label={`${name}, início`}>{logo ? <img src={logo} alt={name} width="142" height="69" loading="lazy" /> : <strong>{name}</strong>}</a>
         {settings?.businessHours && <p>{settings.businessHours}</p>}
       </div>
-
-      <div class="footer-column">
-        <h2>Navegação</h2>
-        <nav class="footer-nav" aria-label="Navegação do rodapé">
-          <a href={homeHref}>Início</a>
-          <a href={vehiclesHref}>Veículos</a>
-          <a href={aboutHref}>Sobre nós</a>
-          <a href={settings?.interestEnabled ? "/contato/" : contactHref}>Contato</a>
-        </nav>
-      </div>
-
-      <div class="footer-column footer-contact">
-        <h2>Contato</h2>
-        {settings?.email && <p><span>E-mail</span><a href={`mailto:${settings.email}`}>{settings.email}</a></p>}
-        {settings?.telephone && <p><span>Telefone</span><a href={`tel:${settings.telephone}`}>{settings.telephone}</a></p>}
-        {settings?.whatsappNumber && <p><span>WhatsApp</span><a href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Fale com a equipe</a></p>}
-        {settings?.address && <p><span>Endereço</span><strong>{settings.address}</strong></p>}
-        <p><span>Instagram</span><a href={instagram} target="_blank" rel="noopener noreferrer">Perfil oficial</a></p>
-        {!settings && <p>Os dados de atendimento direto ainda não foram configurados.</p>}
+      <nav aria-label="Encontre seu veículo">
+        <h2>Encontre seu veículo</h2>
+        <a href="/veiculos/">Ver veículos</a>
+        <a href="/radar/">Radar de Veículos</a>
+        <a href="/o-que-vem-por-ai/">Próximas chegadas</a>
+      </nav>
+      <nav aria-label="Conheça a concessionária">
+        <h2>Conheça a loja</h2>
+        <a href="/#sobre">Sobre a concessionária</a>
+        <a href="/videos/">Vídeos</a>
+        <a href="/agendar-visita/">Agendar visita</a>
+      </nav>
+      <div>
+        <h2>Atendimento</h2>
+        <ContactButtons settings={settings} />
+        {settings?.address && <p>{settings.address}</p>}
+        <a href="/contato/">Contato</a>
       </div>
     </div>
-
-    <div class="footer-bottom">
-      <p>
-        © <span id="current-year">2026</span> {settings?.commercialName ?? siteIdentity.name}. Todos os direitos reservados.
-      </p>
-      <a href={homeHref}>Voltar ao topo <span aria-hidden="true">↑</span></a>
+    <div class="market-footer-bottom">
+      <span>© <span id="current-year">{new Date().getFullYear()}</span> {name}</span>
+      <a href="/privacidade/">Privacidade</a>
+      <a href="#topo">Voltar ao topo ↑</a>
     </div>
   </div>
 </footer>

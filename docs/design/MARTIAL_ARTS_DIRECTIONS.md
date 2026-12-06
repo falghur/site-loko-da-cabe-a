@@ -1,6 +1,6 @@
 # Artes marciais — propostas visuais
 
-Estudo local para escolha da proprietária. Nenhuma direção está aprovada. Conteúdo, marca, modalidades e figuras são provisórios; as formas gráficas foram criadas em CSS, sem fotografias ou alegação de representar a escola. A avaliação de fotografia real dependerá de imagens autorizadas e informações sobre a escola.
+Registro histórico das propostas visuais. A Direção 3 — Tradição contemporânea foi aprovada no GOAL 09 e permanece vigente; este documento conserva as alternativas descartadas para referência histórica. Conteúdo, marca, modalidades e figuras provisórias das propostas não representam informação comercial confirmada. As logos oficiais Shen Zhen Tao e Krav Maga Bukan foram integradas posteriormente no GOAL 18A sem redesenho da direção aprovada; o mapeamento e os arquivos estão em [`GOAL_18A_BRAND_IDENTITY.md`](../qa/GOAL_18A_BRAND_IDENTITY.md).
 
 ## Referências e ferramentas
 
@@ -34,3 +34,13 @@ A proprietária aprovou a Direção 3. A homepage e as páginas institucionais u
 ## Aplicação no site público
 
 A fundação pública usa marfim, carvão, terracota, títulos em Georgia e texto em Arial. Cabeçalho amplo, menu móvel nativo e rodapé oferecem acesso ao Portal do Aluno. A homepage usa o nome e o texto configurados. Fotografias publicadas aparecem com o contexto da galeria, da modalidade ou do perfil. A agenda agrupa os horários publicados por turma, com modalidade identificada e horário legível no celular. Campanhas de matrícula continuam acessíveis apenas pelo link controlado. O portal autenticado conserva sua apresentação.
+
+## GOAL 18C.2
+
+A primeira etapa usa a referência `references/02-martial-arts.webp`, o HTML e CSS Shen Zhen e as capturas desktop e mobile de `guia-layout-18c (1).zip`. A direção editorial anterior permanece como histórico. A direção em revisão usa preto, carvão, vermelho e branco, tipografia sem serifa condensada, gradiente no hero e cartões com acentos vermelhos. Logos vêm do GOAL 18A. Imagens autorizadas e textos vêm das configurações existentes, com arte institucional na ausência de fotos.
+
+O tema padrão é escuro. A chave `shen-zhen-public-theme` é lida no cabeçalho do documento antes da renderização. Os tokens em `school-sports.css` trocam fundo, superfícies, bordas, texto e acentos. O escopo inicial compreende home e índice de modalidades. A aprovação manual precede o uso da direção nas demais páginas. Huashu Design indisponível nesta sessão.
+
+### Páginas públicas internas
+
+O kit `shen-paginas-18c2.zip` orienta o cabeçalho interno compacto, painéis institucionais, cartões de sessões por dia, mídia em grade e contato em duas colunas. As rotas públicas reutilizam a preferência `shen-zhen-public-theme` e os tokens de `school-sports.css`. O rodapé usa navegação agrupada e ocupa a base da janela em páginas curtas. A galeria preserva o enquadramento na ampliação, e os vídeos usam proporção 16:9 e fallback institucional. O Portal, o formulário privado de inscrição e as prévias isoladas preservam seus layouts.

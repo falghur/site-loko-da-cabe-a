@@ -9,6 +9,8 @@ const result = await loadContent();
 Astro.response.headers.set('Cache-Control', 'no-store');
 const data = result.state === 'ready' ? result.data : null;
 const item = data?.disciplines.find(value => value.slug === Astro.params.slug);
+const modalityIdentity = `${item?.slug ?? ''} ${item?.name ?? ''}`.toLocaleLowerCase('pt-BR');
+const isKravMagaBukan = /krav[\s_-]*maga|bukan/.test(modalityIdentity);
 const schedule = data?.schedule.filter(slot => slot.disciplineId === item?.id) ?? [];
 if (result.state !== 'ready') Astro.response.status = 503;
 else if (!item) Astro.response.status = 404;
@@ -26,12 +28,13 @@ const sections = item ? [
     {item && <>
       <div class="modality-detail">
         <div>
+          {isKravMagaBukan && <img class="bukan-modality-logo" src="/branding/krav-maga-bukan-vertical.webp" alt="Emblema oficial da modalidade Krav Maga Bukan" width="420" height="540" decoding="async" />}
           {item.description && <p>{item.description}</p>}
           {sections.map(section => <section><h2>{section.title}</h2><p>{section.copy}</p></section>)}
         </div>
         {item.photoMediaId && item.photoWidth && item.photoHeight && <picture>
           <source media="(max-width: 700px)" srcset={`/media/${item.photoMediaId}/medium`} />
-          <img src={`/media/${item.photoMediaId}/main`} alt={`Fotografia da modalidade ${item.name}`} width={item.photoWidth} height={item.photoHeight} />
+          <img src={`/media/${item.photoMediaId}/main`} alt={item.photoAlt ?? `Fotografia da modalidade ${item.name}`} width={item.photoWidth} height={item.photoHeight} />
         </picture>}
       </div>
       <section aria-labelledby="modality-schedule">
@@ -52,6 +55,7 @@ const sections = item ? [
   .modality-detail h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
   .modality-detail p { white-space: pre-line; }
   .modality-detail img { display: block; width: 100%; height: auto; }
+  .modality-detail .bukan-modality-logo { width: min(100%, 16rem); max-height: 24rem; margin-block: 0 1.25rem; object-fit: contain; background: #171717; }
   .public-actions { margin-top: 1.5rem; }
   @media (max-width: 700px) { .modality-detail:has(picture) { grid-template-columns: 1fr; } }
 </style>

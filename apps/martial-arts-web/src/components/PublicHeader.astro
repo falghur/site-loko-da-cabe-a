@@ -1,7 +1,9 @@
 ---
-const { name, configured, links } = Astro.props as {
+import SchoolBrandMark from './SchoolBrandMark.astro';
+const { name, configured, links, sports = false } = Astro.props as {
   name: string;
   configured: boolean;
+  sports?: boolean;
   links: [string, string][];
 };
 const primary = links.filter(([href]) => href !== '/portal/');
@@ -10,13 +12,18 @@ const current = (href: string) => Astro.url.pathname.startsWith(href) ? 'page' :
 <a class="public-skip" href="#conteudo">Pular para o conteúdo</a>
 <header class="public-header">
   <a class="brand" href="/" aria-current={Astro.url.pathname === '/' ? 'page' : undefined}>
-    {configured && <img class="brand-logo" src="/images/shen-zhen-logo.webp" alt="" width="64" height="64"/>}
+    {configured && sports && <><img class="brand-logo sports-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" width="48" height="48" /><img class="brand-logo sports-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="48" height="48" /></>}
+    {configured && !sports && <SchoolBrandMark className="brand-logo" width={64} height={64} darkAware={false} />}
     <span>{name}</span>
   </a>
   <nav class="public-nav" aria-label="Navegação principal">
     {primary.map(([href, label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
     <a class="public-portal-link" href="/portal/">Portal do Aluno</a>
   </nav>
+  {sports && <button class="sports-theme-toggle" type="button" aria-label="Tema claro" aria-pressed="false" hidden>
+    <svg class="sports-sun" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    <svg class="sports-moon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15.1A8.8 8.8 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z"/></svg>
+  </button>}
   <details class="public-menu">
     <summary>Menu</summary>
     <nav aria-label="Navegação principal">
@@ -25,3 +32,19 @@ const current = (href: string) => Astro.url.pathname.startsWith(href) ? 'page' :
     </nav>
   </details>
 </header>
+
+<script>
+const toggle = document.querySelector<HTMLButtonElement>('.sports-theme-toggle');
+if (toggle) {
+  const root = document.documentElement;
+  const update = () => toggle.setAttribute('aria-pressed', String(root.dataset.schoolTheme === 'light'));
+  update();
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => {
+    const preference = root.dataset.schoolTheme === 'light' ? 'dark' : 'light';
+    root.dataset.schoolTheme = preference;
+    update();
+    try { localStorage.setItem('shen-zhen-public-theme', preference); } catch {}
+  });
+}
+</script>

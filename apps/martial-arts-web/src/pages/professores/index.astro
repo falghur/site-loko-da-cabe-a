@@ -11,24 +11,31 @@ const data = result.state === 'ready' ? result.data : null;
 ---
 
 <Base title="Professores" description="Conheça os professores da escola." schoolName={data?.school?.name} configured={!!data?.school}>
-  <PageIntro label="Professores" title="Equipe de professores." description="Perfis publicados pela escola.">
-    {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.instructors.length ? <div class="cards">
-      {data.instructors.map(person => <article class="empty instructor-profile">
-        {person.photoMediaId && person.photoWidth && person.photoHeight && <img src={`/media/${person.photoMediaId}/medium`}
-          alt={`Fotografia de ${person.name}`} width={person.photoWidth} height={person.photoHeight} loading="lazy" decoding="async" />}
+  <PageIntro label="Professores" title="Quem orienta seu caminho." description="Perfis publicados pela escola.">
+    {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.instructors.length ? <div class="school-profile-grid">
+      {data.instructors.map(person => <article class="school-panel instructor-profile">
+        {person.photoMediaId && person.photoWidth && person.photoHeight ? <img src={`/media/${person.photoMediaId}/medium`}
+          alt={person.photoAlt ?? `Fotografia de ${person.name}`} width={person.photoWidth} height={person.photoHeight} loading="lazy" decoding="async" /> :
+          <div class="instructor-fallback"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></div>}
+        <div>
         <h2>{person.name}</h2>
         {person.biography && <p>{person.biography}</p>}
         {(person.qualifications || person.graduation) && <dl>
           {person.qualifications && <><dt>Qualificações</dt><dd>{person.qualifications}</dd></>}
           {person.graduation && <><dt>Graduação</dt><dd>{person.graduation}</dd></>}
         </dl>}
+        </div>
       </article>)}
     </div> : <p class="empty" role="status">Nenhum professor publicado.</p>}
   </PageIntro>
 </Base>
 
 <style>
-  .instructor-profile { max-width: 42rem; }
+  .school-profile-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,32rem),1fr)); gap: 1rem; }
+  .instructor-profile { max-width: 42rem; display: grid; grid-template-columns: minmax(0,.6fr) minmax(0,1fr); gap: 1rem; align-items: start; }
+  .instructor-profile > img, .instructor-fallback { width: 100%; aspect-ratio: 4 / 5; border-radius: 8px; object-fit: cover; }
+  .instructor-fallback { display: grid; place-items: center; color: var(--public-muted); background: var(--soft); }
+  @media(max-width:520px) { .instructor-profile { grid-template-columns: 1fr; }.instructor-profile > img,.instructor-fallback { aspect-ratio: 4 / 3; max-height: 15rem; } }
   .instructor-profile h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
   .instructor-profile dt { font-weight: 700; }
   .instructor-profile dd { margin: 0 0 .75rem; white-space: pre-line; }

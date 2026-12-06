@@ -1,4 +1,5 @@
 ---
+import InventoryShortcuts from "../../components/InventoryShortcuts.astro";
 import { siteIdentity } from "../../features/catalog/identity";
 import SiteFooter from "../../components/SiteFooter.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
@@ -6,7 +7,7 @@ import VehicleCard from "../../components/VehicleCard.astro";
 import { liveInventory } from "../../features/catalog/live";
 import { bodyTypeOptions, catalogFilters, sortOptions, statusOptions } from "../../features/catalog/filters";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { brandingImageUrl, liveContactSettings } from "../../features/catalog/contacts";
+import { automotiveLogoUrl, liveContactSettings } from "../../features/catalog/contacts";
 
 export const prerender = false;
 
@@ -18,7 +19,7 @@ const [inventory, brandResult, contactResult] = await Promise.all([
 ]);
 const brands = brandResult.state === "ready" ? brandResult.data : [];
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
-const logoUrl = contactResult.state === "ready" ? brandingImageUrl(contactResult.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
+const logoUrl = automotiveLogoUrl(contactResult.state === "ready" ? contactResult.images.find(({ slot }) => slot === "logo") : undefined, contactResult.state === "ready" ? contactResult.data?.commercialName : null);
 if (filters.invalid) Astro.response.status = 400;
 if (inventory?.state === "unavailable") Astro.response.status = 503;
 const result = inventory?.state === "ready" ? inventory.data : undefined;
@@ -38,49 +39,23 @@ const pageLink = (number: number) => {
   siteName={commercialSettings?.commercialName ?? siteIdentity.name}
   description="Consulte veículos publicados, fotografias, especificações e valores."
   publicPath="/veiculos/"
-  preloadHero={true}
   faviconPath={logoUrl}
 >
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
-  <main id="conteudo" class="catalog-page">
-    <section class="catalog-hero" id="inicio" aria-labelledby="catalog-title">
-      <img
-        class="catalog-hero-image"
-        src="/images/hero-city-atmosphere.webp"
-        width="1440"
-        height="1920"
-        alt="Foto ilustrativa de um carro em movimento ao entardecer, sem relação com o estoque."
-        fetchpriority="high"
-      />
-      <div class="catalog-hero-shade" aria-hidden="true"></div>
-      <SiteHeader overPhoto settings={commercialSettings} logoUrl={logoUrl} />
-
-      <div class="container catalog-hero-copy">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Catálogo de veículos</p>
-          <h1 id="catalog-title">Seu próximo<br /><em>caminho.</em></h1>
-        <p>
-          Explore o estoque e encontre veículos por categoria, marca e faixa de preço.
-        </p>
-        <a class="button button--light" href="#veiculos">
-          Ver os veículos <span aria-hidden="true">↓</span>
-        </a>
-      </div>
-    </section>
-
-    <section class="section catalog-section" id="veiculos" aria-labelledby="vehicles-title">
-      <div class="container">
-        <div class="catalog-section-heading">
-          <div>
-            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {commercialSettings?.commercialName ?? "Catálogo"} · Veículos</p>
-            <h2 id="vehicles-title">Uma seleção<br /><em>para cada caminho.</em></h2>
-          </div>
-          <p class="section-intro">
-            Use os filtros para encontrar veículos e consulte a situação de cada um.
-          </p>
-        </div>
-
-        <form class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
+  <SiteHeader settings={commercialSettings} logoUrl={logoUrl} />
+  <main id="conteudo" class="market-wrap market-catalog">
+    <nav class="market-breadcrumb" aria-label="Localização"><a href="/">Início</a> / Veículos</nav>
+    <div class="market-heading">
+      <div><p class="market-label">Estoque · {commercialSettings?.commercialName ?? siteIdentity.name}</p>
+      <h1>Encontre seu veículo</h1><p>Consulte fotos, especificações e preços do estoque publicado.</p></div>
+      <a class="market-button market-outline" href="/radar/">Conhecer o Radar ↗</a>
+    </div>
+    <InventoryShortcuts selected={values.bodyType} />
+    <div class="market-layout" id="veiculos">
+      <details class="market-filters" open={filters.invalid || undefined}>
+        <summary>Filtros</summary>
+        <form id="inventory-filters" class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
           <label>Busca<input class="form-control" type="search" name="search" placeholder="Marca, modelo ou versão" value={values.search} maxlength="100" /></label>
           <label>Categoria<select class="form-control" name="category">
             <option value="">Todas</option>
@@ -101,19 +76,24 @@ const pageLink = (number: number) => {
             <option value="">Todas</option>
             {Object.entries(statusOptions).map(([value, label]) => <option value={value} selected={values.status === value}>{label}</option>)}
           </select></label>
-          <label>Ordenar por<select class="form-control" name="sort">
-            {Object.entries(sortOptions).map(([value, label]) => <option value={value} selected={values.sort === value}>{label}</option>)}
-          </select></label>
           <div class="catalog-filter-actions">
-            <button class="button button--primary" type="submit">Aplicar filtros</button>
+            <button class="market-button" type="submit">Aplicar filtros</button>
             <a href="/veiculos/#veiculos">Limpar filtros</a>
           </div>
         </form>
 
-        {result && <p class="catalog-count" role="status">{vehicleCount}</p>}
+      </details>
+      <section aria-label="Resultados">
+        <div class="market-results">
+          {result && <p role="status">{vehicleCount}</p>}
+          <label>Ordenar por<select class="form-control" name="sort" form="inventory-filters">
+            {Object.entries(sortOptions).map(([value, label]) => <option value={value} selected={values.sort === value}>{label}</option>)}
+          </select></label>
+          <button class="market-button market-outline" form="inventory-filters" type="submit">Ordenar</button>
+        </div>
         {vehicles.length ? (
-          <div class="vehicle-grid catalog-grid">
-            {vehicles.map((vehicle) => <VehicleCard vehicle={vehicle} variant="catalog" />)}
+          <div class="market-grid market-results-grid">
+            {vehicles.map((vehicle) => <VehicleCard vehicle={vehicle} market />)}
           </div>
         ) : (
           <div class="catalog-empty-state" role="status">
@@ -122,7 +102,7 @@ const pageLink = (number: number) => {
               : inventory?.state === "unavailable" ? "O catálogo está temporariamente indisponível."
               : filters.active || filters.page > 1 ? "Nenhum veículo encontrado." : "Nenhum veículo publicado no momento."}</h3>
             {!filters.invalid && inventory?.state === "ready" && <div class="catalog-filter-actions">
-              <a class="button button--primary" href="/radar/">Cadastrar busca no Radar</a>
+              <a class="market-button" href="/radar/">Cadastrar busca no Radar</a>
               {(filters.active || filters.page > 1) && <a href="/veiculos/#veiculos">Limpar filtros</a>}
             </div>}
           </div>
@@ -134,31 +114,16 @@ const pageLink = (number: number) => {
             {result.hasMore && result.page < 10000 && <a href={pageLink(result.page + 1)}>Próxima página</a>}
           </nav>
         )}
-      </div>
-    </section>
-    <p class="radar-catalog-link"><a href="/radar/">Não encontrou o veículo que procura?</a></p>
+      </section>
+    </div>
   </main>
-
   <SiteFooter settings={commercialSettings} logoUrl={logoUrl} />
 </BaseLayout>
 
-<style>
-  .catalog-filters {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: var(--space-4);
-    padding: var(--space-4);
-    margin-block-end: var(--space-5);
-    border: var(--border-width-default) solid var(--color-line);
-    background: var(--color-surface);
-  }
-  .catalog-filters label { display: grid; gap: var(--space-2); min-width: 0; font-weight: 650; }
-  .catalog-filter-actions, .catalog-pagination {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-  }
-  .catalog-filter-actions { grid-column: 1 / -1; }
-  .catalog-pagination { margin-top: 2rem; }
-</style>
+<script>
+  const panel = document.querySelector<HTMLDetailsElement>(".market-filters");
+  const desktop = matchMedia("(min-width: 761px)");
+  const syncPanel = () => { if (panel && desktop.matches) panel.open = true; };
+  syncPanel();
+  desktop.addEventListener("change", syncPanel);
+</script>
