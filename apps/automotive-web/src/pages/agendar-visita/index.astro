@@ -20,12 +20,12 @@ const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(it
 if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
 ---
 <BaseLayout title="Agende sua visita" siteName={settings?.commercialName ?? siteIdentity.name} description="Solicite uma visita à loja. O horário será confirmado pela equipe." publicPath="/agendar-visita/" noIndex imagePath="/images/hero-city-atmosphere.webp" faviconPath={logo}>
-  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logo}/></div>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><SiteHeader settings={settings} logoUrl={logo}/>
   <main id="conteudo" class="container visit-page"><p class="eyebrow">Atendimento presencial</p><h1>Uma conversa começa<br/><em>por aqui.</em></h1>
     {!schedule ? <section class="catalog-empty-state"><h2>Agendamento temporariamente indisponível</h2><p>Entre em contato com a equipe pelos canais do site.</p><a href="/contato/">Ver contato</a></section>
       : <VisitRequestForm schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined}/ >}
   </main><SiteFooter settings={settings} logoUrl={logo}/>
 </BaseLayout>
 <style>
-  .detail-navigation{background:var(--color-night)}.visit-page{padding-block:clamp(3rem,8vw,7rem)}.visit-page h1{margin-block:1rem 3rem;font-size:clamp(2.7rem,6vw,5rem)}
+  .visit-page{padding-block:clamp(3rem,8vw,7rem)}.visit-page h1{margin-block:1rem 3rem;font-size:clamp(2.7rem,6vw,5rem)}
 </style>

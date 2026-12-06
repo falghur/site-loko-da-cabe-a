@@ -4,7 +4,7 @@ Monorepo pnpm/Turborepo para dois produtos independentes. Automotive mantém o s
 
 | Aplicação | Estado | Endereço local padrão |
 | --- | --- | --- |
-| `apps/automotive-web` | Astro/Node. Homepage, catálogo e detalhes SSR; login e rotas administrativas existentes. | `http://localhost:4321` |
+| `apps/automotive-web` | Astro/Node. Homepage, catálogo e detalhes SSR; login e rotas administrativas existentes. | `http://automotive.localhost:4321` |
 | `apps/martial-arts-web` | Fundação Astro + React, com página provisória. | `http://localhost:4322` |
 | `apps/admin` | Painel compartilhado React + Vite com sessão central, organizações e navegação por permissão. | `http://admin.localhost:5173` |
 | `apps/api` | Fundação NestJS + Fastify, com liveness e readiness dos três bancos. | `http://localhost:3000/health` |
@@ -33,6 +33,10 @@ dc() { bash infra/scripts/compose-local.sh "$@"; }
 A imagem de Automotive é compartilhada pelos quatro serviços. O banco responde apenas na rede Docker. As portas de aplicações são publicadas em loopback e podem ser trocadas pelas variáveis declaradas no exemplo. Ao alterar a porta Automotive, atualize também `APP_ORIGIN` e use essa origem exata no navegador.
 
 ## Operação diária
+
+### Dados locais de demonstração
+
+O seed sintético para o painel, Automotive, Martial Arts e portal pode ser pré-visualizado, aplicado com confirmação, verificado e limpo com proteção contra referências externas. Consulte os [comandos e cenários de demonstração](docs/DEMO_DATA.md). O arquivo de senhas local é `infra/demo-data/credentials.local.json` e não deve ser compartilhado.
 
 Links sociais de um veículo podem ser associados pelo painel na ficha do veículo quando o usuário tem `automotive.vehicles.update`. Informe uma URL direta HTTPS de publicação `/p/` ou Reel `/reel/`, adicione um título opcional e use os controles de ordenação. A API normaliza query/fragmento, rejeita duplicatas e limita a 20 links. Eles só aparecem no detalhe público enquanto o veículo estiver publicado e visível. A migração Automotive 005 cria a tabela; aplique pelo procedimento normal do banco. Esse recurso não verifica a existência/autoria da publicação e não solicita dados ao Instagram.
 
@@ -95,16 +99,13 @@ dc run --rm db-tools --filter @platform/database migrate core
 dc run --rm db-tools --filter @platform/database migrate automotive
 ```
 
-As permissões `automotive.settings.read/manage` e `automotive.leads.read/manage` não são atribuídas automaticamente a usuários ou papéis existentes. Após revisar o papel e obter autorização do responsável, conceda cada permissão necessária de modo explícito:
+As permissões comerciais e do Radar não são atribuídas aos papéis de estoque. Para gestão completa Automotive, o template dedicado `automotive_owner` inclui somente permissões Automotive, inclusive configurações, interessados, Radar, WhatsApp e notificações. Atribua-o apenas a uma pessoa autorizada; evite acrescentá-las ao papel compartilhado de gestor de estoque, pois isso amplia o acesso de todas as contas que o usam.
 
 ```bash
-dc run --rm db-tools --filter @platform/database auth:provision role-permission automotive_inventory_manager automotive.settings.read
-dc run --rm db-tools --filter @platform/database auth:provision role-permission automotive_inventory_manager automotive.settings.manage
-dc run --rm db-tools --filter @platform/database auth:provision role-permission automotive_inventory_manager automotive.leads.read
-dc run --rm db-tools --filter @platform/database auth:provision role-permission automotive_inventory_manager automotive.leads.manage
+dc run --rm -it db-tools --filter @platform/database auth:provision automotive-role owner
 ```
 
-Use somente as permissões necessárias. Em seguida, abra o painel, escolha a organização, configure os dados comerciais, habilite o formulário se aprovado e teste com contato descartável. O roteiro completo, política de privacidade, exportação e exclusão autorizada estão em [Contatos Automotive](docs/architecture/AUTOMOTIVE_CONTACTS.md). Os valores pessoais de teste não devem ser usados com visitantes reais.
+Para uma conta já vinculada, use **Usuários e acessos** para trocar apenas o perfil dessa pessoa na empresa escolhida; a alteração é auditada e revoga a sessão desse vínculo. `automotive-role owner` prepara o template de forma idempotente, mas não atribui acesso. O formulário e o WhatsApp continuam sujeitos às configurações e controles próprios. O roteiro, política de privacidade, exportação e exclusão autorizada estão em [Contatos Automotive](docs/architecture/AUTOMOTIVE_CONTACTS.md). Contatos sintéticos não devem ser usados com visitantes reais.
 
 ### Primeiro veículo autorizado
 
@@ -119,7 +120,7 @@ dc run --rm db-tools --filter @platform/database auth:provision inventory-role m
 dc run --rm db-tools --filter @platform/database auth:provision user "$ORG" automotive_inventory_manager
 ```
 
-Preencha `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID` com esse UUID em `.env` e execute `dc up -d --wait automotive-web`. Acesse o painel em `http://admin.localhost:5173/automotive/vehicles`, selecione a organização, cadastre marca e modelo se necessário e salve o rascunho. Complete os campos obrigatórios, envie fotos autorizadas, escolha a capa e publique. Confira o resultado em `http://localhost:4321/veiculos/`.
+Preencha `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID` com esse UUID em `.env` e execute `dc up -d --wait automotive-web`. Acesse o painel em `http://admin.localhost:5173/automotive/vehicles`, selecione a organização, cadastre marca e modelo se necessário e salve o rascunho. Complete os campos obrigatórios, envie fotos autorizadas, escolha a capa e publique. Confira o resultado em `http://automotive.localhost:4321/veiculos/`.
 
 ## Autenticação central
 
@@ -142,7 +143,7 @@ Acesse `http://admin.localhost:5173`. Se trocar `ADMIN_PORT`, use a nova porta n
 
 Na tela, selecione a empresa. Você pode criar uma conta com senha inicial, vincular uma conta existente pelo e-mail, trocar o perfil e desativar ou reativar o acesso à empresa. Para conceder acesso aos dois módulos, crie a conta em uma empresa e vincule o mesmo e-mail na outra. As alterações são auditadas e mudanças no vínculo revogam sessões que utilizam aquele acesso.
 
-No Automotive, **Cadastro de veículos** cria rascunhos, e **Links do Instagram** permite atualizar esses links consultando os veículos. Perfis de estoque já existentes preservam suas permissões. No Martial Arts, estão disponíveis os perfis da escola provisionados pela CLI (`school-role owner|staff|instructor|finance`). O template owner inclui acesso à loja; para atualizar um papel owner existente após módulos novos, execute `dc --profile tools run --rm -it db-tools --filter @platform/database auth:provision school-role owner`. A operação é aditiva e idempotente, não atribui o papel a usuários e não concede permissões de loja a instrutores. Papéis são globais, então confira os vínculos ativos do papel antes de atualizá-lo. O histórico do veículo mostra a ação, a data e quem a realizou. [Decisão de gestão de acessos](docs/decisions/panel-access-management.md)
+No Automotive, os perfis de estoque existentes permanecem restritos às tarefas operacionais. Para proprietários com acesso a todos os módulos Automotive, use `automotive-role owner`; não concede acesso a Martial Arts ou à plataforma. No Martial Arts, continuam disponíveis os perfis escolares (`school-role owner|staff|instructor|finance`); o template owner inclui acesso à loja e não concede essas permissões a instrutores. A atualização de templates é aditiva e idempotente, não atribui papéis por si só e papéis são globais; confira os vínculos antes de ampliar um perfil compartilhado. O histórico do veículo mostra a ação, a data e quem a realizou. [Decisão de gestão de acessos](docs/decisions/panel-access-management.md)
 
 Para repetir o ensaio completo de autenticação e gravar as capturas, prepare os bancos isolados conforme a seção de integração e rode:
 

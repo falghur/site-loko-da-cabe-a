@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { uuid } from "../content/contracts.js";
+import { agreementInput } from "../enrollments/contracts.js";
 
 const username = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,39}$/).nullable();
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254)).nullable();
@@ -11,6 +12,7 @@ export const portalAccessGrant = z.strictObject({
   personalAccess: z.boolean(),
   academicAccess: z.boolean(),
   financialAccess: z.boolean(),
+  contractAccess: z.boolean().default(false),
   childAccountAuthorized: z.boolean(),
   relationshipVerified: z.boolean(),
 }).superRefine((grant, context) => {
@@ -21,10 +23,10 @@ export const portalAccessGrant = z.strictObject({
     }
   } else if (grant.kind === "guardian") {
     if (grant.studentId === null) {
-      if (grant.personalAccess || grant.academicAccess || grant.financialAccess || grant.relationshipVerified || grant.childAccountAuthorized) {
+      if (grant.personalAccess || grant.academicAccess || grant.financialAccess || grant.contractAccess || grant.relationshipVerified || grant.childAccountAuthorized) {
         issue("studentId", "Acesso de responsável sem dependente não pode liberar dados de aluno.");
       }
-    } else if (!grant.guardianId || (!grant.personalAccess && !grant.academicAccess && !grant.financialAccess) || !grant.relationshipVerified || grant.childAccountAuthorized) {
+    } else if (!grant.guardianId || (!grant.personalAccess && !grant.academicAccess && !grant.financialAccess && !grant.contractAccess) || !grant.relationshipVerified || grant.childAccountAuthorized) {
       issue("relationshipVerified", "Confirme o vínculo do responsável e selecione somente os acessos necessários.");
     }
   } else if (grant.studentId === null) {
@@ -36,6 +38,7 @@ export const portalAccessGrant = z.strictObject({
   }
   if (grant.childAccountAuthorized && grant.kind !== "student") issue("childAccountAuthorized", "A autorização individual se aplica somente a uma conta do aluno.");
   if (grant.childAccountAuthorized && grant.financialAccess) issue("financialAccess", "Contas individuais de menores não podem acessar dados financeiros.");
+  if (grant.contractAccess && (grant.kind === "payer" || !grant.studentId || grant.childAccountAuthorized)) issue("contractAccess", "Gestão contratual exige aluno adulto ou responsável com vínculo confirmado.");
 });
 
 export const createPortalInvitation = z.strictObject({
@@ -66,4 +69,13 @@ export const portalActivation = portalInvitationToken.extend({
 }).refine((input) => input.password || input.existingPassword, "Informe a senha da conta.");
 export const portalRecovery = portalInvitationToken.extend({ password: z.string().min(1).max(1024) });
 export const portalPasswordChange = z.strictObject({ currentPassword: z.string().min(1).max(1024), newPassword: z.string().min(1).max(1024) });
+export const portalContractRequest = z.strictObject({
+  type: z.enum(["plan", "modalities", "schedule"]),
+  description: z.string().trim().min(1).max(2000),
+});
+export const approvePortalContractRequest = z.strictObject({
+  revision: z.number().int().min(1).max(2147483646),
+  agreement: agreementInput,
+});
+export const rejectPortalContractRequest = z.strictObject({ revision: z.number().int().min(1).max(2147483646) });
 

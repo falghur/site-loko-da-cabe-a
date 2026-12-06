@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { Feedback, Loading } from "../../components/ui";
+import { Feedback, Loading, PageHeading } from "../../components/ui";
 import { adminRequest, type Identity, type Organization } from "../../lib/auth-api";
 import { SchoolBack, SchoolTable } from "./school-ui";
 import { buildSafeCsv, cellText, fieldLabels, importFields, normalizeBrazilianPhone, normalizeHeader, normalizeStudentStatus, parseDateCell, parseMoneyCents, suggestField, type ImportCell, type StudentImportField } from "./student-import-data";
 import { MAX_IMPORT_ROWS, parseStudentImportFile, type ImportFileData, type ParsedWorksheet } from "./student-import-file";
+import { agreementOptionsSchema } from "./agreement-creator";
 
 const optionsSchema = z.object({
   modalities: z.array(z.object({ id: z.string(), slug: z.string(), name: z.string() })),
-  classes: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), capacity: z.number() })),
+  classes: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), capacity: z.number().nullable() })),
   graduations: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), displayOrder: z.number() })),
   plans: z.array(z.object({ id: z.string(), name: z.string(), priceCents: z.string(), intervalMonths: z.number(), disciplineIds: z.array(z.string()) })),
+  membershipPlans: agreementOptionsSchema.shape.plans,
+  membershipSlots: agreementOptionsSchema.shape.slots,
 });
 const candidateSchema = z.object({
   id: z.string(), fullName: z.string(), preferredName: z.string().nullable(), dateOfBirth: z.string(), phone: z.string().nullable(),
@@ -34,12 +37,14 @@ type DraftAssociation = {
   warnings: Partial<Record<AssociationWarning, string>>;
 };
 type DraftGuardian = { name: string; phone: string | null; email: string | null; relationship: string; responsiblePayer: boolean };
+type MembershipDraft = { planId: string; planRevision: number; agreedCents: number; priceOverrideReason: string | null; startsOn: string; dueDay: number; modalities: Array<{ disciplineId: string; weeklyLessons: number; slots: Array<{ weeklySessionId: string; classRevision: number }> }> };
 type DraftData = {
   fullName: string; preferredName: string | null; dateOfBirth: string | null; phone: string | null; email: string | null;
   address: string | null; externalStudentIdentifier: string | null; enrollmentDate: string | null;
   status: "active" | "inactive" | "suspended" | "former"; statusError: boolean;
   modalities: DraftAssociation[]; modalityError: boolean; guardian: DraftGuardian | null; guardianError: boolean;
   emailError: boolean; phoneError: boolean;
+  membershipAgreement: MembershipDraft | null; membershipIssue: string;
 };
 type DraftRow = {
   rowKey: string; rowNumber: number; source: ImportCell[]; included: boolean; data: DraftData;
@@ -165,8 +170,31 @@ export function StudentImportPage({ org, user }: { org: Organization; user: Iden
         guardianError: false,
         emailError: Boolean(emailRaw && !validEmail(emailRaw)),
         phoneError: Boolean(phoneRaw && !normalizeBrazilianPhone(phoneRaw)),
+        membershipAgreement: null,
+        membershipIssue: "",
       };
-      for (const disciplineId of assocIds) studentData.modalities.push(buildAssociation(source, disciplineId, get, options, rawStudentEnrollment, defaultEnrollmentDate, defaultPlanStart, defaultDueDay));
+      const membershipName = cellText(get("membershipPlan"));
+      const associationValue = (field: StudentImportField) => membershipName && ["agreedMonthlyPrice", "planStartDate", "dueDay"].includes(field) ? null : get(field);
+      for (const disciplineId of assocIds) studentData.modalities.push(buildAssociation(source, disciplineId, associationValue, options, rawStudentEnrollment, defaultEnrollmentDate, membershipName ? "" : defaultPlanStart, membershipName ? "" : defaultDueDay));
+      if (membershipName) {
+        const matches = options.membershipPlans.filter((plan) => normalizeHeader(plan.name) === normalizeHeader(membershipName));
+        if (matches.length !== 1) studentData.membershipIssue = "Plano de matrícula desconhecido ou ambíguo; selecione um plano existente.";
+        else {
+          const plan = matches[0];
+          const price = cellText(get("agreedMonthlyPrice")) ? parseMoneyCents(get("agreedMonthlyPrice")) : String(plan.priceCents);
+          const rawDays = cellText(get("contractedDays"));
+          const rawLessons = cellText(get("weeklyLessons"));
+          const selectedSlots = rawDays.split(/[;|\n]+/).map((part) => part.trim()).filter(Boolean).flatMap((part) => {
+            const matches = options.membershipSlots.filter((slot) => normalizeHeader(`${slot.className} ${slot.weekday} ${slot.startsAt}`) === normalizeHeader(part));
+            return matches.length === 1 ? matches : [];
+          });
+          studentData.membershipAgreement = { planId: plan.id, planRevision: plan.revision, agreedCents: Number(price ?? -1), priceOverrideReason: null,
+            startsOn: parseDateCell(get("planStartDate")) || defaultPlanStart, dueDay: Number(cellText(get("dueDay")) || defaultDueDay),
+            modalities: plan.modalities.map((item) => ({ disciplineId: item.disciplineId, weeklyLessons: item.weeklyLessons, slots: selectedSlots.filter((slot) => slot.disciplineId === item.disciplineId).map((slot) => ({ weeklySessionId: slot.weeklySessionId, classRevision: slot.classRevision })) })) };
+          const expected = plan.modalities.reduce((sum, item) => sum + item.weeklyLessons, 0);
+          if ((rawLessons && Number(rawLessons) !== expected) || (rawDays && selectedSlots.length !== rawDays.split(/[;|\n]+/).filter((part) => part.trim()).length)) studentData.membershipIssue = "Quantidade semanal ou horários da planilha precisam de revisão.";
+        }
+      } else if (cellText(get("weeklyLessons")) || cellText(get("contractedDays"))) studentData.membershipIssue = "Selecione um plano para os horários e aulas semanais informados.";
       const guardianName = cellText(get("guardianName"));
       const guardianPhoneRaw = cellText(get("guardianPhone"));
       const guardianEmail = cellText(get("guardianEmail"));
@@ -337,7 +365,7 @@ export function StudentImportPage({ org, user }: { org: Organization; user: Iden
 
   return <div className="stock-page">
     <SchoolBack onClick={closeWizard}>Voltar aos alunos</SchoolBack>
-    <h1>Importar alunos</h1>
+    <PageHeading title="Importar alunos" description="Conferência dos dados e importação controlada de cadastros." />
     <p>Selecione uma aba por lote. Para importar outra aba, reabra o mesmo arquivo e faça uma revisão separada.</p>
     <p>O arquivo original fica neste navegador; o servidor recebe somente campos mapeados e linhas selecionadas após a prévia. Fechar ou concluir limpa os dados temporários.</p>
     <div className="stock-actions"><button type="button" onClick={downloadTemplate}>Baixar modelo opcional (CSV fictício)</button><span>Etapa {Math.min(step + 1, 6)} de 6</span></div>
@@ -361,7 +389,8 @@ export function StudentImportPage({ org, user }: { org: Organization; user: Iden
       <div className="stock-actions"><input aria-label="Nome do mapeamento" placeholder="Nome do mapeamento" maxLength={60} value={presetName} onChange={(event) => setPresetName(event.target.value)}/><button type="button" onClick={() => saveMappingPreset(presetName)}>Salvar mapeamento</button></div>
       <details open><summary>Dados do aluno</summary>{(importFields.slice(0, 9)).map((field) => <MappingSelect key={field} field={field} headers={headers} mapping={mapping} onChange={setMappingField} required={field === "fullName" || field === "dateOfBirth"}/>)}</details>
       <details><summary>Modalidade, turma, graduação e plano</summary>{(importFields.slice(9, 18)).map((field) => <MappingSelect key={field} field={field} headers={headers} mapping={mapping} onChange={setMappingField}/>)}</details>
-      <details><summary>Responsável legal e pagamento</summary>{importFields.slice(18).map((field) => <MappingSelect key={field} field={field} headers={headers} mapping={mapping} onChange={setMappingField}/>)}</details>
+      <details><summary>Responsável legal e pagamento</summary>{importFields.slice(18, 23).map((field) => <MappingSelect key={field} field={field} headers={headers} mapping={mapping} onChange={setMappingField}/>)}</details>
+      <details><summary>Contrato de matrícula</summary>{importFields.slice(23).map((field) => <MappingSelect key={field} field={field} headers={headers} mapping={mapping} onChange={setMappingField}/>)}<p>Para horários, use itens separados por ponto e vírgula no formato nome da turma, número do dia (0 a 6) e hora inicial; confira as escolhas na prévia.</p></details>
       <fieldset><legend>Modalidade padrão opcional para linhas sem valor</legend>{options.modalities.map((item) => <label key={item.id}><input type="checkbox" checked={defaultModalities.includes(item.id)} onChange={(event) => setDefaultModalities((current) => event.target.checked ? [...new Set([...current, item.id])] : current.filter((id) => id !== item.id))}/> {item.name}</label>)}<p>Use uma ou ambas. Se a planilha trouxer modalidade, variações só são reconhecidas pelos aliases abaixo.</p></fieldset>
       {options.modalities.map((item) => <label key={item.id}>Variações aceitas para {item.name}<input value={aliases[item.id] ?? item.name} onChange={(event) => setAliases((current) => ({ ...current, [item.id]: event.target.value }))}/></label>)}
       <fieldset><legend>Valores padrão opcionais para associações</legend><label>Data de início da matrícula<input type="date" value={defaultEnrollmentDate} onChange={(event) => setDefaultEnrollmentDate(event.target.value)}/></label><label>Início do plano<input type="date" value={defaultPlanStart} onChange={(event) => setDefaultPlanStart(event.target.value)}/></label><label>Dia de vencimento<input type="number" min={1} max={28} value={defaultDueDay} onChange={(event) => setDefaultDueDay(event.target.value)}/></label><p>São aplicados somente quando você seleciona explicitamente um plano/modalidade.</p></fieldset>
@@ -445,6 +474,29 @@ function DraftRowEditor({ row, options, onInclude, onData, onModality, onAssocia
         </div>;
       })}
         {row.data.modalityError && <p role="alert">Modalidade da planilha não reconhecida. Escolha as modalidades acima ou desmarque todas para ignorar esse valor.</p>}
+      </fieldset>
+      <fieldset><legend>Contrato de matrícula (opcional)</legend>
+        {row.data.membershipIssue && <p role="alert">{row.data.membershipIssue}</p>}
+        <label>Plano existente<select value={row.data.membershipAgreement?.planId ?? ""} onChange={(event) => {
+          const plan = options.membershipPlans.find((item) => item.id === event.target.value);
+          onData(row.rowKey, { membershipIssue: "", membershipAgreement: plan ? { planId: plan.id, planRevision: plan.revision, agreedCents: Number(plan.priceCents), priceOverrideReason: null,
+            startsOn: row.data.membershipAgreement?.startsOn ?? "", dueDay: row.data.membershipAgreement?.dueDay ?? 0,
+            modalities: plan.modalities.map((item) => ({ disciplineId: item.disciplineId, weeklyLessons: item.weeklyLessons, slots: [] })) } : null });
+        }}><option value="">Sem contrato de matrícula</option>{options.membershipPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
+        {row.data.membershipAgreement && (() => {
+          const agreement = row.data.membershipAgreement;
+          const plan = options.membershipPlans.find((item) => item.id === agreement.planId);
+          const update = (patch: Partial<MembershipDraft>) => onData(row.rowKey, { membershipAgreement: { ...agreement, ...patch } });
+          return <><label>Vigência<input type="date" value={agreement.startsOn} onChange={(event) => update({ startsOn: event.target.value })}/></label>
+            <label>Vencimento<input type="number" min={1} max={28} value={agreement.dueDay || ""} onChange={(event) => update({ dueDay: Number(event.target.value) })}/></label>
+            <label>Valor acordado em reais<input inputMode="decimal" defaultValue={agreement.agreedCents >= 0 ? (agreement.agreedCents / 100).toFixed(2).replace(".", ",") : ""} key={agreement.planId} onBlur={(event) => update({ agreedCents: Number(parseMoneyCents(event.target.value) ?? -1) })}/></label>
+            <label>Motivo de preço diferente<input value={agreement.priceOverrideReason ?? ""} maxLength={500} onChange={(event) => update({ priceOverrideReason: event.target.value || null })}/></label>
+            {agreement.modalities.map((modality) => <fieldset key={modality.disciplineId}><legend>{plan?.modalities.find((item) => item.disciplineId === modality.disciplineId)?.name} · {modality.weeklyLessons} aula(s) por semana</legend>
+              {options.membershipSlots.filter((slot) => slot.disciplineId === modality.disciplineId).map((slot) => <label key={slot.weeklySessionId}><input type="checkbox" checked={modality.slots.some((item) => item.weeklySessionId === slot.weeklySessionId)} onChange={(event) => update({ modalities: agreement.modalities.map((item) => item.disciplineId !== modality.disciplineId ? item : { ...item, slots: event.target.checked ? [...item.slots, { weeklySessionId: slot.weeklySessionId, classRevision: slot.classRevision }] : item.slots.filter((entry) => entry.weeklySessionId !== slot.weeklySessionId) }) })}/>{slot.className} · {slot.weekday} · {slot.startsAt}–{slot.endsAt}</label>)}
+            </fieldset>)}
+            {row.data.membershipIssue && <button type="button" onClick={() => onData(row.rowKey, { membershipIssue: "" })}>Confirmei a revisão dos dados da planilha</button>}
+          </>;
+        })()}
       </fieldset>
       <fieldset><legend>Responsável legal (opcional)</legend>
         <label>Nome<input maxLength={150} value={row.data.guardian?.name ?? ""} onChange={(event) => onData(row.rowKey, { guardian: guardianWith(row.data.guardian, { name: event.target.value }) })}/></label>
@@ -548,6 +600,15 @@ function rowErrors(row: DraftRow): string[] {
   if (data.modalities.length > 10 || new Set(data.modalities.map((item) => item.disciplineId)).size !== data.modalities.length) errors.push("Revise as modalidades repetidas.");
   for (const association of data.modalities) for (const warning of Object.values(association.warnings)) if (warning) errors.push(warning);
   if (data.modalities.length && data.status !== "active") errors.push("Somente aluno ativo pode receber matrícula nesta importação.");
+  if (data.membershipIssue) errors.push(data.membershipIssue);
+  if (data.membershipAgreement) {
+    const agreement = data.membershipAgreement;
+    if (!parseDateCell(agreement.startsOn) || agreement.dueDay < 1 || agreement.dueDay > 28 || !Number.isInteger(agreement.dueDay)) errors.push("Informe vigência e vencimento válidos para o contrato.");
+    if (!Number.isSafeInteger(agreement.agreedCents) || agreement.agreedCents < 0) errors.push("Informe um valor acordado válido.");
+    if (agreement.modalities.some((item) => item.slots.length !== item.weeklyLessons)) errors.push("Selecione a quantidade de horários de cada modalidade do contrato.");
+    if (agreement.modalities.length !== data.modalities.length || agreement.modalities.some((item) => !data.modalities.some((association) => association.disciplineId === item.disciplineId))) errors.push("As modalidades do aluno devem coincidir com as do contrato.");
+    if (data.modalities.some((item) => item.planId || item.classId)) errors.push("Remova plano e turma legados das modalidades ao usar um contrato de matrícula.");
+  }
   if (data.guardianError) errors.push("Responsável incompleto ou inválido; corrija-o ou limpe os campos.");
   if (data.guardian) {
     if (!data.guardian.name.trim() || data.guardian.name.length > 150) errors.push("Nome do responsável inválido.");
@@ -565,6 +626,7 @@ function toServerRecord(data: DraftData) {
     address: data.address?.trim() || null, externalStudentIdentifier: data.externalStudentIdentifier?.trim() || null,
     enrollmentDate: data.enrollmentDate, status: data.status,
     modalities: data.modalities.map(({ warnings: _warnings, ...association }) => association),
+    membershipAgreement: data.membershipAgreement,
     guardian: data.guardian ? { ...data.guardian, phone: data.guardian.phone ? normalizeBrazilianPhone(data.guardian.phone) : null, email: data.guardian.email?.trim() || null } : null,
   };
 }

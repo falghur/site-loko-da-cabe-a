@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {DatabaseService} from '../src/core/database/database.service.ts';
+import {Students} from '../src/modules/martial-arts/students/service.ts';
+import {Finance} from '../src/modules/martial-arts/finance/service.ts';
+import {SchoolContent} from '../src/modules/martial-arts/content/service.ts';
+import {Enrollments} from '../src/modules/martial-arts/enrollments/service.ts';
+import {SchoolEvents} from '../src/modules/martial-arts/events/service.ts';
+import {SchoolCertificates} from '../src/modules/martial-arts/certificates/service.ts';
+if(process.env.NODE_ENV!=='test'||process.env.PLATFORM_DB_CLUSTER!=='test')throw Error('Only isolated test cluster');
+const {Client}=createRequire('/workspace/packages/database/package.json')('pg');
+const client=new Client({host:'postgres-test',database:'martial_arts_test',user:'platform_martial_arts_migrator_test',password:process.env.PLATFORM_MARTIAL_ARTS_MIGRATOR_PASSWORD});
+await client.connect();assert.equal((await client.query("SELECT current_setting('platform.cluster_kind') AS kind")).rows[0].kind,'test');
+const db=new DatabaseService(),finance=new Finance(db),events=new SchoolEvents(db,new SchoolCertificates(db));
+const org=randomUUID(),actor=randomUUID(),registration=randomUUID();
+const date=(days)=>new Date(Date.now()+days*86400000).toISOString();
+try {
+ const student=await new Students(db).save(org,null,actor,{revision:0,fullName:'SYNTHETIC 16C event',preferredName:null,dateOfBirth:'2000-01-01',phone:null,email:null,enrollmentDate:null,emergencyContact:null,observations:null,status:'active'});
+ const discipline=await new SchoolContent(db).createDiscipline(org,actor,{revision:0,slug:'synthetic-16c',name:'Synthetic discipline',summary:'',description:'',history:'',benefits:'',audience:'',displayOrder:0,active:true,published:false});
+ await new Enrollments(db).save(org,null,actor,{revision:0,studentId:student.id,disciplineId:discipline.id,startDate:'2026-01-01',endDate:null,status:'active',observations:null,classIds:[]});
+ const input={revision:0,name:'SYNTHETIC 16C workshop',description:'Isolated acceptance',eventType:'workshop',startsAt:date(3),endsAt:date(4),location:'Synthetic',capacity:2,registrationOpensAt:date(-1),registrationClosesAt:date(2),paid:true,priceCents:12500,disciplineId:null,graduationLevelId:null,audience:'all',classId:null,state:'published'};
+ const event=await events.save(org,actor,null,input);
+ await events.register(org,event.id,actor,{studentId:student.id},'admin',actor);
+ let registrations=await events.adminRegistrations(org,event.id);assert.equal(registrations.length,1);
+ const id=registrations[0].id;
+ await events.decide(org,id,actor,{revision:1,action:'confirm'});
+ registrations=await events.adminRegistrations(org,event.id);const charge=registrations[0].chargeId;assert.ok(charge);
+ const monthly=await finance.issue(org,actor,{studentId:student.id,kind:'other',description:'Independent control charge',originalCents:5000,discountCents:0,discountReason:null,dueDate:date(3).slice(0,10)});
+ const payment=await finance.pay(org,charge,actor,{revision:1,amountCents:12500,date:date(0).slice(0,10),method:'cash',reference:null,notes:'Synthetic manual payment'});
+ await events.save(org,actor,event.id,{...input,revision:1,state:'canceled'});
+ assert.equal((await events.adminRegistrations(org,event.id))[0].chargeId,charge);
+ let detail=await finance.chargeDetail(org,charge);assert.equal(detail.payments.length,1);assert.equal(detail.payments[0].reversedAt,null);
+ await finance.reverse(org,payment.id,actor,{revision:2,reason:'Synthetic event cancellation reversal'});
+ await assert.rejects(()=>finance.reverse(org,payment.id,actor,{revision:3,reason:'Repeated synthetic reversal'}));
+ detail=await finance.chargeDetail(org,charge);assert.ok(detail.payments[0].reversedAt);assert.equal(detail.charge.originalCents,'12500');
+ assert.equal((await finance.chargeDetail(org,monthly.id)).charge.revision,1);
+ const audit=await client.query("SELECT count(*)::int AS n FROM platform.finance_events WHERE organization_id=$1 AND resource_id=$2 AND event_type='reversed'",[org,payment.id]);assert.equal(audit.rows[0].n,1);
+ const balance=await client.query('SELECT coalesce(sum(amount_cents) FILTER (WHERE reversed_at IS NULL),0)::text AS paid FROM platform.payments WHERE organization_id=$1 AND charge_id=$2',[org,charge]);assert.equal(balance.rows[0].paid,'0');
+ console.log('PASS event approval, full manual payment, cancellation preserving charge/history, reversal, duplicate rejection, audit and independent charge');
+} finally {
+ for(const table of ['school_event_registration_events','school_event_registrations','school_events','finance_events','payments','charges','student_events','enrollment_status_history','enrollment_classes','enrollments','students','disciplines']) await client.query(`DELETE FROM platform.${table} WHERE organization_id=$1`,[org]);
+ assert.equal((await client.query('SELECT count(*)::int AS n FROM platform.students WHERE organization_id=$1',[org])).rows[0].n,0);
+ await db.onApplicationShutdown();await client.end();console.log('Synthetic fixtures cleaned');
+}

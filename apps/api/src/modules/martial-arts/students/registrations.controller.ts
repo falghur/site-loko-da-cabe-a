@@ -73,7 +73,9 @@ export class StudentRegistrationsController {
   async requestDetail(@Req() req: AuthRequest, @Param("organizationId") raw: string, @Param("id") rawId: string) {
     const org = parse(uuid, raw);
     await this.access.authorize(req, org, "martial_arts.students.read");
-    return this.registrations.requestDetail(org, parse(uuid, rawId));
+    const result = await this.registrations.requestDetail(org, parse(uuid, rawId));
+    if ("requestedAgreement" in result && result.requestedAgreement) await this.access.authorize(req, org, "martial_arts.charges.read");
+    return result;
   }
 
   @Put("registrations/requests/:id") @Header("Cache-Control", "no-store, private")
@@ -101,7 +103,12 @@ export class StudentRegistrationsController {
   async approve(@Req() req: AuthRequest, @Param("organizationId") raw: string, @Param("id") rawId: string, @Body() body: unknown) {
     const org = parse(uuid, raw);
     const actor = await this.access.authorize(req, org, "martial_arts.students.manage", true);
-    return this.registrations.approve(org, parse(uuid, rawId), actor, parse(approveRegistrationRequest, body));
+    const input = parse(approveRegistrationRequest, body);
+    if (input.agreement) {
+      await this.access.authorize(req, org, "martial_arts.enrollments.manage", true);
+      await this.access.authorize(req, org, "martial_arts.charges.manage", true);
+    }
+    return this.registrations.approve(org, parse(uuid, rawId), actor, input);
   }
 
   @Post("registrations/requests/:id/reject") @Header("Cache-Control", "no-store, private")

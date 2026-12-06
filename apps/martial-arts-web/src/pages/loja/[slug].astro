@@ -19,14 +19,17 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <Base title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? 'Catálogo da escola.'} schoolName={school?.name} configured={!!school}>
   <PageIntro label={item?.category ?? 'Loja'} title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? ''}>
-    <p><a href="/loja/">Voltar para a loja</a> · <a href="/loja/carrinho/">Abrir carrinho</a></p>
-    {item && <>
+    <div class="public-actions"><a class="button secondary" href="/loja/">Voltar para a loja</a><a class="button secondary" href="/loja/carrinho/">Abrir carrinho</a></div>
+    {item && <div class="store-detail">
+      <div>
       {item.photos.length ? <PhotoGallery mediaRoot="/loja/fotos" label={`Fotos de ${item.name}`} photos={item.photos.map(photo=>({id:photo.id,alt:photo.alt,width:photo.width,height:photo.height,caption:photo.sellableId?Object.values(item.variations.find(v=>v.id===photo.sellableId)?.attributes??{}).join(' · '):undefined}))}/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}
+      </div>
+      <div class="store-detail-copy">
       {!!item.disciplines.length && <p>Modalidades: {item.disciplines.map((discipline, index) => <>
         {index > 0 && ', '}<a href={`/loja/?modalidade=${discipline.id}`}>{discipline.name}</a>
       </>)}</p>}
       <p>{item.description}</p>
-      {item.variations.length ? <ul>
+      {item.variations.length ? <ul class="store-variants">
         {item.variations.map(variation => <li>
           {Object.entries(variation.attributes).map(([name, value]) => `${name}: ${value}`).join(' · ') || item.name}
           {' · '}{brl(variation.priceCents)}{' · '}
@@ -65,7 +68,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         <p role="status"></p>
       </form>}
       {!item.publicOrderable && <p>Atendimento presencial na escola.</p>}
-    </>}
+      </div>
+    </div>}
   </PageIntro>
 </Base>
 

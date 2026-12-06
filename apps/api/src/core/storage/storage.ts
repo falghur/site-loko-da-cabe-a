@@ -30,7 +30,9 @@ export class LocalStorage implements Storage {
 
   private path(key: string): string {
     if (!/^[a-f0-9]{32}-(main|medium|thumb|poster)\.webp$/.test(key) &&
-        !/^[a-f0-9]{32}-(source|optimized)\.mp4$/.test(key)) {
+        !/^[a-f0-9]{32}-(source|optimized)\.mp4$/.test(key) &&
+        !/^[a-f0-9]{32}-certificate\.pdf$/.test(key) &&
+        !/^[a-f0-9]{32}-training(?:-(main|thumb))?\.(?:webp|pdf)$/.test(key)) {
       throw new Error("Chave de mídia inválida.");
     }
     return join(this.root, key);
@@ -142,6 +144,6 @@ export class LocalStorage implements Storage {
   async listKeys(): Promise<string[]> {
     await this.verifyRoot();
     const names = await readdir(this.root);
-    return names.filter((name) => /^[a-f0-9]{32}-(?:main|medium|thumb|poster|source|optimized)\.(?:webp|mp4)$/.test(name));
+    return names.filter((name) => /^[a-f0-9]{32}-(?:(?:main|medium|thumb|poster)\.webp|(?:source|optimized)\.mp4|certificate\.pdf|training(?:-(?:main|thumb))?\.(?:webp|pdf))$/.test(name));
   }
 }

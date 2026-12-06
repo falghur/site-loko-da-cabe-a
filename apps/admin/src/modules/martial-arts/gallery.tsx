@@ -1,4 +1,110 @@
-import {useState} from 'react';import {useForm} from 'react-hook-form';import {useQuery,useQueryClient} from '@tanstack/react-query';import {z} from 'zod';import {Feedback,Loading} from '../../components/ui';import {adminRequest,type Identity,type Organization} from '../../lib/auth-api';
-const schema=z.array(z.object({id:z.uuid(),alt:z.string(),displayOrder:z.number(),published:z.boolean(),revision:z.number(),width:z.number(),height:z.number()}));type Photo=z.infer<typeof schema>[number];
-function PhotoEdit({photo,org,user,refresh}:{photo:Photo;org:Organization;user:Identity;refresh:()=>Promise<unknown>}){const [message,setMessage]=useState('');const {register,handleSubmit,formState:{isSubmitting}}=useForm<{alt:string;displayOrder:number;published:boolean}>({defaultValues:{alt:photo.alt,displayOrder:photo.displayOrder,published:photo.published}});const root=`/admin/martial-arts/${org.id}/media`;const manage=org.permissions.includes('martial_arts.content.manage');async function change(v:{alt:string;displayOrder:number;published:boolean},remove:boolean){try{await adminRequest(`${root}/${photo.id}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({...v,revision:photo.revision,remove})});await refresh();setMessage(remove?'Imagem removida da galeria.':'Imagem atualizada.');}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível salvar.');}}return <article className="stock-card"><img src={`${root}/${photo.id}/thumb`} alt={photo.alt} width={photo.width} height={photo.height} style={{maxWidth:'240px',height:'auto'}}/><form className="stock-form" onSubmit={handleSubmit(v=>change(v,false))}><label>Texto alternativo<input required maxLength={240} {...register('alt')}/></label><label>Ordem<input type="number" min="0" {...register('displayOrder',{valueAsNumber:true})}/></label><label><input type="checkbox" {...register('published')}/> Publicar imagem autorizada</label><p role="status">{message}</p>{manage&&<div className="stock-actions"><button className="button" disabled={isSubmitting}>Salvar</button><button type="button" disabled={isSubmitting} onClick={handleSubmit(v=>{if(window.confirm('Remover esta imagem da galeria?'))return change(v,true);})}>Remover</button></div>}</form></article>}
-export function GalleryPage({org,user}:{org:Organization;user:Identity}){const cache=useQueryClient(),key=['school',user.id,org.id,'media'],root=`/admin/martial-arts/${org.id}/media`,[file,setFile]=useState<File|null>(null),[alt,setAlt]=useState(''),[authorized,setAuthorized]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);const q=useQuery({queryKey:key,queryFn:async({signal})=>schema.parse(await(await adminRequest(root,{signal})).json())});const refresh=()=>cache.invalidateQueries({queryKey:key});if(q.isPending)return <Loading>Carregando…</Loading>;if(q.isError)return <Feedback title="Galeria indisponível" error/>;return <div className="stock-page"><h1>Galeria da escola</h1><p>Publique somente imagens cujo uso público esteja autorizado, especialmente quando houver menores.</p>{org.permissions.includes('martial_arts.content.manage')&&<form className="stock-form" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;if(!file||!authorized||busy)return;setBusy(true);setMessage('Enviando imagem…');try{const body=new FormData();body.append('photo',file);await adminRequest(`${root}?${new URLSearchParams({alt})}`,{method:'POST',headers:{'X-CSRF-Token':user.csrf},body});setFile(null);setAlt('');setAuthorized(false);form.reset();await refresh();setMessage('Imagem enviada como não publicada.');}catch(error){setMessage(error instanceof Error?error.message:'Não foi possível enviar.');}finally{setBusy(false);}}}><label>Imagem JPEG, PNG ou WebP<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label><label>Texto alternativo<input required maxLength={240} value={alt} onChange={e=>setAlt(e.target.value)}/></label><label><input type="checkbox" required checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/> Confirmei autorização para uso público desta imagem.</label><button className="button" disabled={busy}>Enviar imagem</button><p role="status">{message}</p></form>}{q.data.length?q.data.map(photo=><PhotoEdit key={photo.id} photo={photo} org={org} user={user} refresh={refresh}/>):<p>Nenhuma imagem cadastrada.</p>}</div>}
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { Feedback, Loading, PageHeading } from '../../components/ui';
+import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
+import { SchoolStatus } from './school-ui';
+
+const schema = z.array(z.object({
+  id: z.uuid(), alt: z.string(), displayOrder: z.number(), published: z.boolean(),
+  revision: z.number(), width: z.number(), height: z.number(),
+}));
+type Photo = z.infer<typeof schema>[number];
+
+function PhotoEdit({ photo, org, user, refresh }: {
+  photo: Photo; org: Organization; user: Identity; refresh: () => Promise<unknown>;
+}) {
+  const [message, setMessage] = useState('');
+  const { register, handleSubmit, formState: { isSubmitting } } = useForm<{
+    alt: string; displayOrder: number; published: boolean;
+  }>({ defaultValues: { alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published } });
+  const root = `/admin/martial-arts/${org.id}/media`;
+  const manage = org.permissions.includes('martial_arts.content.manage');
+
+  async function change(value: { alt: string; displayOrder: number; published: boolean }, remove: boolean) {
+    try {
+      await adminRequest(`${root}/${photo.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': user.csrf },
+        body: JSON.stringify({ ...value, revision: photo.revision, remove }),
+      });
+      await refresh();
+      setMessage(remove ? 'Imagem removida da galeria.' : 'Imagem atualizada.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Não foi possível salvar.');
+    }
+  }
+
+  return <article className="school-panel school-gallery-card">
+    <img src={`${root}/${photo.id}/thumb`} alt={photo.alt} width={photo.width} height={photo.height}/>
+    <div className="school-gallery-card-heading">
+      <strong>Imagem {photo.displayOrder + 1}</strong>
+      <SchoolStatus tone={photo.published ? 'positive' : 'neutral'}>{photo.published ? 'Publicada' : 'Rascunho'}</SchoolStatus>
+    </div>
+    <form className="stock-form" onSubmit={handleSubmit(value => change(value, false))}>
+      <label>Texto alternativo<input required maxLength={240} {...register('alt')}/></label>
+      <label>Ordem<input type="number" min="0" {...register('displayOrder', { valueAsNumber: true })}/></label>
+      <label><input type="checkbox" {...register('published')}/> Publicar imagem autorizada</label>
+      {message && <p role="status">{message}</p>}
+      {manage && <div className="stock-actions">
+        <button className="button" disabled={isSubmitting}>Salvar</button>
+        <button type="button" disabled={isSubmitting} onClick={handleSubmit(value => {
+          if (window.confirm('Remover esta imagem da galeria?')) return change(value, true);
+        })}>Remover</button>
+      </div>}
+    </form>
+  </article>;
+}
+
+export function GalleryPage({ org, user }: { org: Organization; user: Identity }) {
+  const cache = useQueryClient();
+  const key = ['school', user.id, org.id, 'media'];
+  const root = `/admin/martial-arts/${org.id}/media`;
+  const [file, setFile] = useState<File | null>(null);
+  const [alt, setAlt] = useState('');
+  const [authorized, setAuthorized] = useState(false);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }) => schema.parse(await (await adminRequest(root, { signal })).json()),
+  });
+  const refresh = () => cache.invalidateQueries({ queryKey: key });
+
+  if (query.isPending) return <Loading>Carregando galeria…</Loading>;
+  if (query.isError) return <Feedback title="Galeria indisponível" error/>;
+
+  return <div className="school-page stock-page school-gallery-page">
+    <PageHeading title="Galeria da escola" description="Gerencie imagens e sua publicação no site institucional." />
+    <p className="school-inline-note">Publique somente imagens cujo uso público esteja autorizado, especialmente quando houver menores.</p>
+    {org.permissions.includes('martial_arts.content.manage') && <section className="school-panel">
+      <h2>Adicionar imagem</h2>
+      <form className="stock-form" onSubmit={async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        if (!file || !authorized || busy) return;
+        setBusy(true); setMessage('Enviando imagem…');
+        try {
+          const body = new FormData();
+          body.append('photo', file);
+          await adminRequest(`${root}?${new URLSearchParams({ alt })}`, {
+            method: 'POST', headers: { 'X-CSRF-Token': user.csrf }, body,
+          });
+          setFile(null); setAlt(''); setAuthorized(false); form.reset(); await refresh();
+          setMessage('Imagem enviada como não publicada.');
+        } catch (error) {
+          setMessage(error instanceof Error ? error.message : 'Não foi possível enviar.');
+        } finally { setBusy(false); }
+      }}>
+        <label>Imagem JPEG, PNG ou WebP<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
+        <label>Texto alternativo<input required maxLength={240} value={alt} onChange={event => setAlt(event.target.value)}/></label>
+        <label className="school-check-label"><input type="checkbox" required checked={authorized} onChange={event => setAuthorized(event.target.checked)}/> Confirmei autorização para uso público desta imagem.</label>
+        <button className="button primary" disabled={busy}>{busy ? 'Enviando…' : 'Enviar imagem'}</button>
+        {message && <p role="status">{message}</p>}
+      </form>
+    </section>}
+    {query.data.length ? <div className="school-gallery-grid">{query.data.map(photo =>
+      <PhotoEdit key={photo.id} photo={photo} org={org} user={user} refresh={refresh}/>)}
+    </div> : <p className="school-empty-state">Nenhuma imagem cadastrada.</p>}
+  </div>;
+}

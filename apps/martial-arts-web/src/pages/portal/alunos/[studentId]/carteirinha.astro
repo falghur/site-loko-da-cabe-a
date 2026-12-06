@@ -1,0 +1,9 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { PortalApp } from "../../../../components/PortalApp";
+const { studentId } = Astro.params;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+<Base title="Minha Carteirinha" description="Identificação acadêmica do aluno." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="card" studentId={studentId} /></section>
+</Base>

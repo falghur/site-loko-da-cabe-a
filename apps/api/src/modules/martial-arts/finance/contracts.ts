@@ -1,6 +1,20 @@
 import {z} from 'zod';import {uuid} from '../content/contracts.js';
 const amount=z.number().int().min(0).max(1000000000);const revision=z.number().int().min(0).max(2147483646);
-export const planInput=z.strictObject({revision,name:z.string().trim().min(1).max(120),description:z.string().trim().max(4000),priceCents:amount,intervalMonths:z.number().int().min(1).max(120),active:z.boolean(),disciplineIds:z.array(uuid).max(50).refine(v=>new Set(v).size===v.length)});
+const planAudience=z.enum(['adult','children','both']);
+const planStatus=z.enum(['draft','active']);
+export const planInput=z.strictObject({
+ revision,name:z.string().trim().min(1).max(120),description:z.string().trim().max(4000),priceCents:amount,
+ intervalMonths:z.number().int().min(1).max(120),audience:planAudience,status:planStatus,availableForEnrollment:z.boolean(),
+ modalities:z.array(z.strictObject({disciplineId:uuid,weeklyLessons:z.number().int().min(1).max(2147483647)})).min(1).max(50)
+  .refine(v=>new Set(v.map(item=>item.disciplineId)).size===v.length),
+}).refine(v=>v.status==='active'||!v.availableForEnrollment,{path:['availableForEnrollment'],message:'Um rascunho não pode ficar disponível para novas matrículas.'});
+export const planQuery=z.strictObject({
+ page:z.coerce.number().int().min(1).max(10000).default(1),
+ kind:z.enum(['all','individual','combined']).default('all'),
+ audience:z.enum(['all','adult','children','both']).default('all'),
+ status:z.enum(['all','draft','active','archived']).default('all'),
+ availability:z.enum(['all','available','unavailable']).default('all'),
+});
 export const assignmentInput=z.strictObject({studentId:uuid,planId:uuid,agreedCents:amount,startsOn:z.iso.date(),endsOn:z.iso.date().nullable(),dueDay:z.number().int().min(1).max(28)}).refine(v=>v.endsOn===null||v.endsOn>=v.startsOn);
 export const chargeInput=z.strictObject({studentId:uuid,kind:z.enum(['enrollment','exam','other']),description:z.string().trim().min(1).max(300),originalCents:amount,discountCents:amount,discountReason:z.string().trim().min(1).max(500).nullable(),dueDate:z.iso.date()}).refine(v=>v.discountCents<=v.originalCents&&(v.discountCents===0||v.discountReason!==null));
 export const generateInput=z.strictObject({studentPlanId:uuid,periodStart:z.iso.date(),discountCents:amount,discountReason:z.string().trim().min(1).max(500).nullable()}).refine(v=>v.periodStart.endsWith('-01')&&(v.discountCents===0||v.discountReason!==null));

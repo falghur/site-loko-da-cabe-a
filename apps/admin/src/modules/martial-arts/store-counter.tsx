@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
 import { SchoolBack } from './school-ui';
 import { formatStoreMoneyInput, parseStoreMoney } from './store-money';
@@ -109,14 +110,14 @@ export function StoreCounter({ org, user }: { org: Organization; user: Identity 
     }
   }
 
-  return <section className="stock-page">
-    <h1>Nova venda presencial</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Nova venda presencial" description="Registre a venda com os itens disponíveis no estoque da organização." />
     <SchoolBack to="/martial-arts/store/sales">Voltar às vendas</SchoolBack>
-    <label>Buscar por produto ou SKU
+    <label className="field school-search">Buscar por produto ou SKU
       <input value={search} maxLength={160} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
     </label>
     {result.isPending ? <p role="status">Carregando estoque…</p> : result.isError ? <p role="alert">Estoque indisponível.</p> :
-      <ul>{result.data.items.filter(row => row.active && row.available > 0).map(row => <li key={row.id}>
+      <ul className="stock-catalog">{result.data.items.filter(row => row.active && row.available > 0).map(row => <li key={row.id}>
         <button type="button" disabled={pending || lines.length >= 50 || lines.some(line => line.id === row.id)}
           onClick={() => setLines(current => [...current, { ...row, quantity: 1, discountInput: '' }])}>
           Adicionar {row.name} · {row.sku} · {money(BigInt(row.priceCents))}
@@ -126,7 +127,7 @@ export function StoreCounter({ org, user }: { org: Organization; user: Identity 
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
       <button disabled={!result.data?.hasNext} onClick={() => setPage(page + 1)}>Próxima</button>
     </div>
-    <form className="stock-form" onSubmit={submit}>
+    <form className="stock-form school-panel" onSubmit={submit}>
       <fieldset disabled={pending}>
         <legend>Itens e pagamento</legend>
         {!lines.length && <p>Selecione um item do estoque.</p>}

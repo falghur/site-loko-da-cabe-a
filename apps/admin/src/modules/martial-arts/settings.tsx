@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { Button, Feedback, Loading } from "../../components/ui";
+import { Button, Feedback, Loading, PageHeading } from "../../components/ui";
 import { adminRequest, type Identity, type Organization } from "../../lib/auth-api";
 
 const optional = z.string().nullable();
@@ -61,7 +61,7 @@ function SettingsForm({ initial, save, manage }: { initial: Settings; save: (val
     setPeriods((current) => current?.map((row) => row.id === id ? { ...row, [field]: value } : row) ?? []);
   }
 
-  return <form className="stock-form" onSubmit={handleSubmit(async (value) => {
+  return <form className="stock-form school-panel" onSubmit={handleSubmit(async (value) => {
     setError(""); setMessage("");
     try {
       if (!value.name.trim()) throw new Error("Informe o nome da escola.");
@@ -151,7 +151,8 @@ export function SettingsPage({ org, user }: { org: Organization; user: Identity 
   } });
   if (settings.isPending) return <Loading>Carregando configurações…</Loading>;
   if (settings.isError) return <Feedback title="Configuração indisponível" error />;
-  return <div className="stock-page"><h1>Dados da escola</h1>
+  return <div className="school-page stock-page school-institutional-settings">
+    <PageHeading title="Dados da escola" description="Apresentação, contato, horários de atendimento e conteúdo publicado no site." />
     <SettingsForm key={org.id} initial={settings.data ?? blank} manage={org.permissions.includes("martial_arts.settings.manage")} save={async (value) => {
       const response = await adminRequest(url, { method: "PUT", body: JSON.stringify(value),
         headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf } });

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { Feedback, Loading } from "../../components/ui";
+import { Feedback, Loading, PageHeading } from "../../components/ui";
 import { adminRequest, type Identity, type Organization } from "../../lib/auth-api";
 import { SchoolBack, SchoolTable } from "./school-ui";
+import { RegistrationAgreementReview, requestedAgreementSchema } from "./registration-agreement-review";
 
 const campaign = z.object({
   id: z.string(), name: z.string(), expiresOn: z.string(), maximumSubmissions: z.number(), submissionCount: z.number(),
@@ -17,6 +18,7 @@ const requestRow = z.object({
   email: z.string().nullable(), status: z.enum(["pending", "approved", "rejected"]), revision: z.number(), reviewedAt: z.string().nullable(),
   identityVerifiedAt: z.string().nullable(), studentId: z.string().nullable(), createdAt: z.string(), anonymizedAt: z.string().nullable(),
   modalities: z.array(z.object({ disciplineId: z.string(), slug: z.string(), name: z.string(), declaredGraduation: z.string().nullable() })),
+  hasRequestedAgreement: z.boolean().optional(),
 });
 const requestList = z.object({ items: z.array(requestRow), hasNext: z.boolean(), page: z.number() });
 const candidate = z.object({
@@ -26,7 +28,7 @@ const candidate = z.object({
 });
 const detailSchema = requestRow.extend({
   approximateStartDate: z.string().nullable(), guardianName: z.string().nullable(), guardianPhone: z.string().nullable(),
-  guardianEmail: z.string().nullable(), candidates: z.array(candidate),
+  guardianEmail: z.string().nullable(), candidates: z.array(candidate), requestedAgreement: requestedAgreementSchema.nullable(),
 });
 type RequestDetail = z.infer<typeof detailSchema>;
 type Draft = {
@@ -150,13 +152,13 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
       setNotice("Revisão salva. Confira os possíveis cadastros correspondentes antes de aprovar."); await refresh();
     } catch (error) { setNotice(messageOf(error, "Não foi possível salvar a revisão.")); }
   };
-  const approve = async (studentId: string | null) => {
+  const approve = async (studentId: string | null, agreement: unknown = null, confirmChangedTerms = false) => {
     if (!detail.data) return;
     setNotice("");
     try {
-      const response = await write(`/registrations/requests/${detail.data.id}/approve`, "POST", { revision: detail.data.revision, existingStudentId: studentId });
+      const response = await write(`/registrations/requests/${detail.data.id}/approve`, "POST", { revision: detail.data.revision, existingStudentId: studentId, agreement, confirmChangedTerms });
       const result = z.object({ studentId: z.string(), created: z.boolean() }).parse(await response.json());
-      setNotice(result.created ? "Aprovação concluída. Aluno criado, sem matrícula, graduação, cobrança ou responsável associado." : "Solicitação vinculada ao aluno existente. O cadastro existente não foi alterado.");
+      setNotice(agreement ? "Inscrição e contrato aprovados." : result.created ? "Aprovação concluída. Aluno criado, sem matrícula, graduação, cobrança ou responsável associado." : "Solicitação vinculada ao aluno existente. O cadastro existente não foi alterado.");
       await refresh();
     } catch (error) { setNotice(messageOf(error, "Não foi possível aprovar.")); }
   };
@@ -189,7 +191,7 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
 
   return <div className="stock-page">
     <SchoolBack to="/martial-arts/students">Voltar aos alunos</SchoolBack>
-    <h1>Inscrições por campanha</h1>
+    <PageHeading title="Inscrições por campanha" description="Campanhas e solicitações de cadastro recebidas pela escola." />
     <p>Links públicos recebem solicitações. Aprovar cria ou vincula um aluno, sem matrícula, graduação, responsável ou cobrança automáticas.</p>
 
     {canManage && <section className="stock-section">
@@ -236,7 +238,7 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
         {canManage && statusFilter !== "approved" && <div className="stock-actions"><button className="button" disabled={!selectedForBatch.length} onClick={() => void approveBatch()}>Aprovar selecionadas ({selectedForBatch.length})</button></div>}
         <SchoolTable label="Solicitações de inscrição" columns={[...(canManage && statusFilter !== "approved" ? ["Selecionar"] : []), "Pessoa", "Nascimento", "WhatsApp", "Modalidade(s)", "Campanha", "Situação", "Revisão"]}>
           {requests.data.items.map((item) => {
-            const eligible = item.status === "pending" && item.reviewedAt && item.identityVerifiedAt;
+            const eligible = item.status === "pending" && item.reviewedAt && item.identityVerifiedAt && !item.hasRequestedAgreement;
             return <tr key={item.id}>
               {canManage && statusFilter !== "approved" && <td><input type="checkbox" aria-label={`Selecionar ${item.fullName} para aprovação em lote`} disabled={!eligible} checked={selectedForBatch.includes(item.id)} onChange={(event) => setSelectedForBatch((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))}/></td>}
               <td>{item.anonymizedAt ? "Dados anonimizados" : item.fullName ?? "—"}</td><td>{item.dateOfBirth ? day(item.dateOfBirth) : "—"}</td><td>{item.anonymizedAt ? "—" : item.phone ?? "—"}</td><td>{item.modalities.map((modality) => modality.name).join(", ") || "—"}</td><td>{item.campaignName}</td><td>{item.anonymizedAt ? "Anonimizada" : statusNames[item.status]}</td>
@@ -279,12 +281,12 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
             <div className="stock-actions"><button className="button" onClick={() => void saveReview()}>Salvar revisão</button><button className="button" onClick={() => void reject()}>Rejeitar solicitação</button></div>
             {detail.data.reviewedAt && detail.data.identityVerifiedAt && <>
               <h3>Possíveis cadastros existentes</h3>
-              {detail.data.candidates.length ? <ul className="registration-candidates">{detail.data.candidates.map((item) => <li key={item.id}>
+              {detail.data.requestedAgreement ? <RegistrationAgreementReview key={detail.data.id} org={org} user={user} requested={detail.data.requestedAgreement} candidates={detail.data.candidates} onApprove={approve}/> : detail.data.candidates.length ? <ul className="registration-candidates">{detail.data.candidates.map((item) => <li key={item.id}>
                 <div><strong>{item.fullName}</strong> · nascimento {day(item.dateOfBirth)} · {item.phone ?? "sem telefone"} · {item.email ?? "sem e-mail"}
                   <small> Correspondência por: {item.reasons.map((reason) => reasonNames[reason] ?? reason).join(", ")}</small></div>
                 <button className="button" disabled={!draft.identityVerified || !detail.data.reviewedAt} onClick={() => void approve(item.id)}>Vincular e aprovar este cadastro</button>
               </li>)}</ul> : <p>Nenhuma correspondência encontrada. A aprovação criará apenas o cadastro básico do aluno.</p>}
-              {!detail.data.candidates.length && <button className="button" disabled={!draft.identityVerified} onClick={() => void approve(null)}>Aprovar e criar aluno</button>}
+              {!detail.data.requestedAgreement && !detail.data.candidates.length && <button className="button" disabled={!draft.identityVerified} onClick={() => void approve(null)}>Aprovar e criar aluno</button>}
             </>}
           </> : <>
             <p>WhatsApp: {detail.data.anonymizedAt ? "removido" : detail.data.phone ?? "não informado"} · E-mail: {detail.data.anonymizedAt ? "removido" : detail.data.email ?? "não informado"}</p>

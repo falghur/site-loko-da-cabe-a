@@ -23,6 +23,7 @@ services:
     volumes:
       - ./apps/martial-arts-web/astro.config.mjs:/workspace/apps/martial-arts-web/astro.config.mjs:ro
       - ./apps/martial-arts-web/src:/workspace/apps/martial-arts-web/src:ro
+      - ./apps/martial-arts-web/public:/workspace/apps/martial-arts-web/public:ro
   admin:
     ports:
       - "127.0.0.1:${ADMIN_PORT:-5173}:5173"
@@ -36,6 +37,31 @@ services:
     volumes:
       - ./apps/api/src:/workspace/apps/api/src:ro
   db-tools:
+    environment:
+      AUTOMOTIVE_PUBLIC_ORGANIZATION_ID: ${AUTOMOTIVE_PUBLIC_ORGANIZATION_ID:-}
+      MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
+      MEDIA_STORAGE_ROOT: /var/lib/platform/media
+      DEMO_DATA_CREDENTIALS_PATH: /workspace/infra/demo-data/credentials.local.json
     volumes:
+      - ./packages/database/package.json:/workspace/packages/database/package.json:ro
       - ./packages/database/scripts:/workspace/packages/database/scripts:ro
       - ./packages/database/migrations:/workspace/packages/database/migrations:ro
+      - ./infra/demo-data:/workspace/infra/demo-data
+      - ./apps/api/src:/workspace/apps/api/src:ro
+      - ./apps/api/scripts:/workspace/apps/api/scripts:ro
+      - platform-media-data:/var/lib/platform/media
+  db-test:
+    environment:
+      AUTOMOTIVE_PUBLIC_ORGANIZATION_ID: ${AUTOMOTIVE_PUBLIC_ORGANIZATION_ID:-}
+      MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
+      MEDIA_STORAGE_ROOT: /tmp/platform-demo-media
+      DEMO_DATA_CREDENTIALS_PATH: /workspace/infra/demo-data/credentials.test.local.json
+    volumes:
+      - ./packages/database/package.json:/workspace/packages/database/package.json:ro
+      - ./packages/database/scripts:/workspace/packages/database/scripts:ro
+      - ./packages/database/migrations:/workspace/packages/database/migrations:ro
+      - ./infra/demo-data:/workspace/infra/demo-data
+      - ./apps/api/src:/workspace/apps/api/src:ro
+      - ./apps/api/scripts:/workspace/apps/api/scripts:ro
+      - ./apps/api/src:/workspace/apps/api/src:ro
+      - ./apps/api/scripts:/workspace/apps/api/scripts:ro

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { adminRequest, type Identity, type Organization } from "../lib/auth-api";
-import { Button, Loading } from "../components/ui";
+import { Button, Loading, PageHeading } from "../components/ui";
 
 const itemSchema = z.object({ id: z.string().uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.string().nullable(),
   title: z.string(), description: z.string().nullable(), transcript: z.string().nullable(), posterAlt: z.string().nullable(), state: z.string(),
@@ -140,9 +140,10 @@ export function VideoManager({ business, organization, user, canManage }: Props)
     await multipart(`/${item.id}/poster?${params}`, "poster", posterFile);
   }, onSuccess: async () => { setPosterFile(null); setPosterAlt(""); setNotice("Capa personalizada salva."); await cache.invalidateQueries({ queryKey: key }); } });
   function submit(event: FormEvent) { event.preventDefault(); setNotice(""); mutation.mutate(); }
-  return <main className="stock-page">
-    <header className="stock-header"><div><h1>Vídeos</h1><p>Arquivos MP4 são otimizados em segundo plano; links aceitos do YouTube e Instagram.</p></div></header>
-    {canManage && <form className="stock-form" onSubmit={submit}>
+  return <main className={business === "automotive" ? "stock-page automotive-media" : "school-page stock-page school-media-page"}>
+    {business === "automotive" ? <header className="stock-header"><div><h1>Vídeos</h1><p>Arquivos MP4 são otimizados em segundo plano; links aceitos do YouTube e Instagram.</p></div></header>
+      : <PageHeading title="Vídeos da escola" description="Arquivos enviados são processados em segundo plano; links aceitos do YouTube e Instagram." />}
+    {canManage && <form className={`stock-form${business === "martial-arts" ? " school-panel" : ""}`} onSubmit={submit}>
       <fieldset><legend>Adicionar vídeo</legend>
         <label className="field">Título<input className="input" required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
         <label className="field">Descrição (opcional)<textarea className="input" maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></label>
@@ -159,12 +160,13 @@ export function VideoManager({ business, organization, user, canManage }: Props)
     {notice && <p role="status">{notice}</p>}{mutation.isError && <p role="alert">{mutation.error.message}</p>}{external.isError && <p role="alert">{external.error.message}</p>}
     {itemAction.isError && <p role="alert">{itemAction.error.message}</p>}{remove.isError && <p role="alert">{remove.error.message}</p>}
     {list.isPending ? <Loading>Carregando vídeos…</Loading> : list.isError ? <p role="alert">Não foi possível carregar a biblioteca de vídeos.</p> : list.data.length === 0 ? <p>Nenhum vídeo cadastrado.</p> :
-      <section className="commercial-cards" aria-label="Biblioteca de vídeos">{list.data.map(item => <article className="stock-card" key={item.id}>
+      <section className="commercial-cards" aria-label="Biblioteca de vídeos">{list.data.map(item => <article className={business === "martial-arts" ? "stock-card school-panel" : "stock-card"} key={item.id}>
         {item.posterUrl && <img src={`${item.posterUrl}?revision=${item.revision}`} alt={item.posterAlt || "Capa do vídeo"} loading="lazy" />}
         {item.playbackUrl && <video controls preload="none" poster={item.posterUrl || undefined} src={item.playbackUrl} />}
         {item.embedUrl && <a href={item.externalUrl || undefined} target="_blank" rel="noopener noreferrer">Abrir vídeo externo</a>}
         <h2>{item.title}</h2><p>{item.description || "Sem descrição."}</p>
-        <p>Status: {item.state === "queued" || item.state === "processing" ? "Processando" : item.state === "failed" ? "Falha" : item.published ? "Publicado" : "Rascunho"}</p>
+        {business === "martial-arts" ? <p>Status: <span className="school-status" data-tone={item.state === "failed" ? "danger" : item.state === "queued" || item.state === "processing" ? "warning" : item.published ? "positive" : "neutral"}>{item.state === "queued" || item.state === "processing" ? "Processando" : item.state === "failed" ? "Falha" : item.published ? "Publicado" : "Rascunho"}</span></p>
+          : <p>Status: {item.state === "queued" || item.state === "processing" ? "Processando" : item.state === "failed" ? "Falha" : item.published ? "Publicado" : "Rascunho"}</p>}
         <p>Galeria: {item.galleryVisible ? "habilitada" : "oculta"} · Página inicial: {item.homepageVisible || item.featured ? "habilitada" : "oculta"} · Categoria: {categoryOptions.find(option => option.id === item.category)?.label ?? item.category}</p>
         {item.state === "failed" ? <small>O processamento falhou. Confira a mensagem e tente novamente antes de exibir este vídeo.</small>
           : item.state !== "ready" ? <small>Este vídeo só poderá aparecer depois que o processamento terminar com sucesso.</small>
@@ -231,7 +233,7 @@ export function TestimonialManager({ organization, user, canManage }: Omit<Props
     onSuccess: refresh });
   const remove = useMutation({ mutationFn: (item: Testimonial) => send(`/testimonials/${item.id}?revision=${item.revision}`, "DELETE"), onSuccess: refresh });
   const reorder = useMutation({ mutationFn: (ids: string[]) => send("/testimonials/order", "PUT", { ids }), onSuccess: refresh });
-  return <main className="stock-page">
+  return <main className="stock-page automotive-media">
     <header className="stock-header"><div><h1>Depoimentos</h1><p>Use somente relatos reais. A autorização é exigida antes de publicar pessoas identificáveis.</p></div></header>
     {canManage && <form className="stock-form" onSubmit={event => { event.preventDefault(); create.mutate(); }}><fieldset><legend>Novo depoimento</legend>
       <label className="field">Vídeo<select className="input" required value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">Selecione um vídeo pronto</option>
@@ -282,9 +284,10 @@ export function CrossPromotionSettings({ business, organization, user, canManage
   }
   const mutation = useMutation({ mutationFn: save, onSuccess: async data => { setForm(data); setNotice("Configuração salva."); await cache.invalidateQueries({ queryKey: key }); } });
   const change = <K extends keyof Promotion>(field: K, value: Promotion[K]) => setForm(current => ({ ...current, [field]: value }));
-  return <main className="stock-page">
-    <header className="stock-header"><div><h1>Promoção institucional</h1><p>A seção fica desativada até você configurar e habilitar conteúdo autorizado.</p></div></header>
-    {query.isPending ? <Loading>Carregando configuração…</Loading> : query.isError ? <p role="alert">{query.error.message}</p> : <form className="stock-form" onSubmit={event => { event.preventDefault(); mutation.mutate(); }}>
+  return <main className={business === "automotive" ? "stock-page automotive-media" : "school-page stock-page school-cross-promotion"}>
+    {business === "automotive" ? <header className="stock-header"><div><h1>Promoção institucional</h1><p>A seção fica desativada até você configurar e habilitar conteúdo autorizado.</p></div></header>
+      : <PageHeading title="Promoção institucional" description="Configure a seção de conteúdo autorizado com a organização parceira." />}
+    {query.isPending ? <Loading>Carregando configuração…</Loading> : query.isError ? <p role="alert">{query.error.message}</p> : <form className={`stock-form${business === "martial-arts" ? " school-panel" : ""}`} onSubmit={event => { event.preventDefault(); mutation.mutate(); }}>
       <label className="stock-checks"><input type="checkbox" checked={form.enabled} onChange={event => change("enabled", event.target.checked)} disabled={!canManage} /> Exibir esta seção no site</label>
       <label className="field">Texto de abertura<input className="input" maxLength={80} required value={form.eyebrow} onChange={e => change("eyebrow", e.target.value)} disabled={!canManage} /></label>
       <label className="field">Título<input className="input" maxLength={160} required value={form.heading} onChange={e => change("heading", e.target.value)} disabled={!canManage} /></label>

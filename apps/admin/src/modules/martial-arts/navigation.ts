@@ -1,6 +1,21 @@
 import type {Organization} from '../../lib/auth-api';
-const items=[['Configurações','settings','settings.read'],['Portal do aluno','portal-access','portal.manage'],['Galeria','gallery','content.read'],['Vídeos','videos','content.read'],['Divulgação automotiva','cross-promotion','settings.read'],['Modalidades','disciplines','disciplines.read'],['Professores','instructors','instructors.read'],['Alunos','students','students.read'],['Turmas','classes','classes.read'],['Matrículas','enrollments','enrollments.read'],['Presenças','attendance','attendance.read'],['Graduações','graduation','graduation.read'],['Exames','exams','exams.read'],['Aulas experimentais','inquiries','inquiries.read'],['Planos','plans','plans.read'],['Financeiro','finance','charges.read'],['Relatórios','reports','reports.read']] as const;
-export function schoolLinks(org:Organization|null){if(org?.kind!=='martial_arts')return [];const links:{name:string;path:string}[]=items.filter(([, ,permission])=>org.permissions.includes('martial_arts.'+permission)).map(([name,path])=>({name,path:'/martial-arts/'+path}));if(!org.permissions.includes('martial_arts.attendance.read')&&org.permissions.includes('martial_arts.attendance.assigned.read'))links.push({name:'Presenças',path:'/martial-arts/attendance'});if(storeLinks(org).length)links.push({name:'Loja',path:'/martial-arts/store'});return links;}
+const items=[['Eventos','events','events.read'],['Certificados','certificates','certificates.read'],['Conquistas verificadas','achievements','graduation.manage'],['Avaliações e evolução','academic-assessments','graduation.manage'],['Configurações','settings','settings.read'],['Portal do aluno','portal-access','portal.manage'],['Avisos do portal','announcements','portal.manage'],['Biblioteca de graduação','training-library','content.manage'],['Rotinas de treino','training-routines','content.manage'],['Galeria','gallery','content.read'],['Vídeos','videos','content.read'],['Divulgação automotiva','cross-promotion','settings.read'],['Modalidades','disciplines','disciplines.read'],['Professores','instructors','instructors.read'],['Alunos','students','students.read'],['Turmas','classes','classes.read'],['Matrículas','enrollments','enrollments.read'],['Presenças','attendance','attendance.read'],['Graduações','graduation','graduation.read'],['Exames','exams','exams.read'],['Aulas experimentais','inquiries','inquiries.read'],['Planos','plans','plans.read'],['Financeiro','finance','charges.read'],['Relatórios','reports','reports.read']] as const;
+export function schoolLinks(org: Organization | null) {
+  if (org?.kind !== "martial_arts") return [];
+  const has = (permission: string) => org.permissions.includes("martial_arts." + permission);
+  const links: { name: string; path: string }[] = items.filter(([, path, permission]) => {
+    if (path === "students") return has("students.read") && has("guardians.read");
+    if (path === "attendance") return has("attendance.read") || has("attendance.assigned.read");
+    if (path === "videos") return has("content.read") || has("content.manage");
+    if (path === "cross-promotion") return has("settings.read") || has("settings.manage");
+    return has(permission);
+  }).map(([name, path]) => ({ name, path: "/martial-arts/" + path }));
+  if (has("students.read")) links.push({ name: "Cadastros de alunos", path: "/martial-arts/students/registrations" });
+  if (has("students.manage") && has("students.read")) links.push({ name: "Importar alunos", path: "/martial-arts/students/import" });
+  if (storeLinks(org).length) links.push(...storeLinks(org));
+  return links;
+}
+
 
 const storeItems = [
   ['Produtos', 'products', 'products.read'],

@@ -17,8 +17,9 @@ import VideoGallery from "../components/VideoGallery.astro";
 export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
-const [inventory, contactResult, testimonials, promotion, arrivals, videos] = await Promise.all([
+const [inventory, contactResult, testimonials, promotion, arrivals, videos, recent] = await Promise.all([
   liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos({ placement: "homepage" }),
+  liveInventory.list({ sort: "recent", status: "available", pageSize: "6" }),
 ]);
 const contextualVideoIds = new Set([
   ...testimonials.map(({ videoId }) => videoId),
@@ -38,6 +39,8 @@ const branding = commercialSettings?.branding;
 const name = commercialSettings?.commercialName ?? siteIdentity.name;
 const instagram = commercialSettings?.instagramProfile ?? siteIdentity.instagram;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
+const recentVehicles = recent.state === "ready" ? recent.data.items
+  .filter(({ slug, status }) => status !== "sold" && !featuredVehicles.some(vehicle => vehicle.slug === slug)).slice(0, 3) : [];
 if (inventory.state === "unavailable") Astro.response.status = 503;
 ---
 
@@ -64,7 +67,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         fetchpriority="high"
       />
       <div class="hero-shade" aria-hidden="true"></div>
-      <SiteHeader settings={commercialSettings} logoUrl={logoImageUrl} />
+      <SiteHeader overPhoto settings={commercialSettings} logoUrl={logoImageUrl} />
 
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> {name}</p>
@@ -112,6 +115,18 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
       </div>
     </section>
 
+    {recentVehicles.length > 0 && <section class="section" aria-labelledby="recent-title">
+      <div class="container">
+        <div class="section-heading section-heading--split">
+          <h2 id="recent-title">Recém-publicados</h2>
+          <a class="vehicle-catalog-link" href="/veiculos/?sort=recent#veiculos">Ver mais veículos ↗</a>
+        </div>
+        <div class="vehicle-grid">
+          {recentVehicles.map(vehicle => <VehicleCard vehicle={vehicle} variant="catalog" />)}
+        </div>
+      </div>
+    </section>}
+
     <section class="section benefits-section" id="diferenciais" aria-labelledby="benefits-title">
       <div class="container benefits-grid">
         <div class="section-heading">
@@ -156,7 +171,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         <p>
           {branding?.institutionalDescription ?? "Conheça os veículos publicados no catálogo e acompanhe o perfil oficial da loja."}
         </p>
-        <a class="quiet-link" href="#contato">Fale com a equipe <span aria-hidden="true">↗</span></a>
+        <a class="quiet-link" href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe <span aria-hidden="true">↗</span></a>
         <a class="quiet-link" href={instagram} target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
         {!institutionalImage && <small>Foto ilustrativa · German Korb / Pexels</small>}
       </div>
@@ -176,6 +191,15 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
         </article>)}</div>
       </div>
     </section>}
+    <section class="section" aria-labelledby="home-radar-title">
+      <div class="container section-heading section-heading--split">
+        <div>
+          <h2 id="home-radar-title">Radar de Veículos</h2>
+          <p class="section-intro">Informe o que procura e consulte as opções que correspondem à sua busca.</p>
+        </div>
+        <div><a class="button button--primary" href="/radar/">Cadastrar minha busca</a></div>
+      </div>
+    </section>
     <VideoGallery videos={homepageVideos} />
     <CrossPromotion promotion={promotion} />
   </main>

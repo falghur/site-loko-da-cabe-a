@@ -1,8 +1,8 @@
 ---
 import { siteIdentity } from "../features/catalog/identity";
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
-interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string }
-const { settings = null, logoUrl } = Astro.props;
+interface Props { settings?: PublicCommercialSettings | null; logoUrl?: string; overPhoto?: boolean }
+const { settings = null, logoUrl, overPhoto = false } = Astro.props;
 const isHome = Astro.url.pathname === "/";
 const isCatalogPage = Astro.url.pathname.startsWith("/veiculos");
 const homeHref = isHome ? "#inicio" : "/#inicio";
@@ -12,7 +12,7 @@ const isDetailPage = Astro.url.pathname.startsWith("/veiculos/");
 const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/veiculos/#veiculos" : "#veiculos";
 ---
 
-<header class="site-header">
+<header class:list={["site-header", { "site-header--solid": !overPhoto }]}>
   <div class="header-inner">
     <a class="brand" href={homeHref} aria-label={`${settings?.commercialName ?? siteIdentity.name}, início`}>
       {logoUrl && <img class="brand-logo" src={logoUrl} alt="" width="120" height="48" />}
@@ -35,6 +35,7 @@ const catalogAnchor = isDetailPage && Astro.url.pathname !== "/veiculos/" ? "/ve
     <nav class="site-nav" id="primary-navigation" aria-label="Navegação principal">
       <a href={homeHref}>Início</a>
       <a href={isHome ? "#veiculos" : isCatalogPage ? catalogAnchor : "/veiculos/"}>Veículos</a>
+      <a href="/radar/" aria-current={Astro.url.pathname === "/radar/" ? "page" : undefined}>Radar de Veículos</a>
       <a href={aboutHref}>Sobre nós</a>
       <a href="/videos/">Vídeos</a>
       <a href="/agendar-visita/">Agendar visita</a>

@@ -14,13 +14,14 @@ const logoUrl = result.state === "ready" ? brandingImageUrl(result.images.find((
 ---
 
 <BaseLayout title={`Contato | ${settings?.commercialName ?? siteIdentity.name}`} description="Entre em contato com a equipe." noIndex faviconPath={logoUrl}>
-  <div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logoUrl} /></div>
-  <main class="container contact-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <SiteHeader settings={settings} logoUrl={logoUrl} />
+  <main id="conteudo" class="container contact-page">
     <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Atendimento</p>
     <h1>Como podemos ajudar?</h1>
     {settings ? <>
       {settings.interestEnabled && <InterestForm settings={settings} />}
-      {settings.whatsappNumber && <p><a class="button" href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp</a></p>}
+      {settings.whatsappNumber && <p><a class="button button--secondary" href={genericWhatsAppUrl(settings)} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp</a></p>}
       {!settings.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
     </> : <p>Os canais de atendimento ainda não estão configurados.</p>}
   </main>

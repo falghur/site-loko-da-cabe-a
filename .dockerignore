@@ -12,7 +12,9 @@
 !apps/admin/vite.config.ts
 !apps/admin/scripts/*.mjs
 !apps/**/src/**
+!apps/api/assets/certificate-fonts/**
 !apps/automotive-web/public/**
+!apps/martial-arts-web/public/images/shen-zhen-logo.webp
 !apps/automotive-web/db/migrations/*.sql
 !apps/automotive-web/scripts/**
 !packages/

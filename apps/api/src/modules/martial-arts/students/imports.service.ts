@@ -8,6 +8,7 @@ import { Progression } from "../progression/service.js";
 import type { MartialTransaction } from "../database-types.js";
 import { Students } from "./service.js";
 import { importStudent, type importConfirmRequest } from "./imports.contracts.js";
+import { agreementInput } from "../enrollments/contracts.js";
 
 type ImportRecord = z.infer<typeof importStudent>;
 type ConfirmRequest = z.infer<typeof importConfirmRequest>;
@@ -59,6 +60,7 @@ export class StudentImports {
       status: "active",
       modalities: [],
       guardian: null,
+      membershipAgreement: null,
     }, tx);
   }
 
@@ -97,7 +99,10 @@ export class StudentImports {
       FROM platform.financial_plans p WHERE p.organization_id=${org} AND p.active AND p.archived_at IS NULL
       ORDER BY p.name,p.id LIMIT 500
     `) : { rows: [] };
-    return { modalities, classes, graduations, plans };
+    const agreementOptions = scopes.plans && scopes.classes && scopes.modalities
+      ? await this.enrollments.agreementOptions(org, null)
+      : { plans: [], slots: [] };
+    return { modalities, classes, graduations, plans, membershipPlans: agreementOptions.plans, membershipSlots: agreementOptions.slots };
   }
 
   async preview(org: string, actor: string, rows: Array<{ rowKey: string; rowNumber: number; record: unknown }>) {
@@ -185,6 +190,28 @@ export class StudentImports {
     const ids = record.modalities.map((item) => item.disciplineId);
     if (new Set(ids).size !== ids.length) issues.push("Modalidade repetida.");
     if (ids.length && record.status !== "active") issues.push("Só é possível criar matrículas para aluno com situação ativa.");
+    if (record.membershipAgreement) {
+      const agreement = record.membershipAgreement;
+      if (record.modalities.some((item) => item.planId || item.classId)) issues.push("Contrato não pode ser combinado com plano ou turma legados por modalidade.");
+      const configuredIds = agreement.modalities.map((item) => item.disciplineId);
+      if (configuredIds.length !== ids.length || new Set(configuredIds).size !== configuredIds.length || configuredIds.some((id) => !ids.includes(id))) issues.push("As modalidades do contrato devem coincidir com as modalidades importadas.");
+      const { rows: [plan] } = await query.execute(sql`SELECT revision,price_cents::text AS price,target_audience AS audience,
+        extract(year FROM age(${agreement.startsOn}::date,${record.dateOfBirth}::date))::int AS age
+        FROM platform.financial_plans WHERE organization_id=${org} AND id=${agreement.planId} AND active AND available_for_enrollment AND archived_at IS NULL`);
+      if (!plan || Number(plan.revision) !== agreement.planRevision) issues.push("Plano indisponível ou alterado. Revise a linha.");
+      if (plan && ((plan.audience === "adult" && Number(plan.age) < 18) || (plan.audience === "children" && Number(plan.age) >= 18))) issues.push("O plano não é destinado à idade do aluno na data de vigência.");
+      if (plan && BigInt(String(plan.price)) !== BigInt(agreement.agreedCents) && !agreement.priceOverrideReason) issues.push("Informe o motivo do valor diferente do preço atual do plano.");
+      if (plan && BigInt(String(plan.price)) === BigInt(agreement.agreedCents) && agreement.priceOverrideReason) issues.push("Remova o motivo de preço especial quando o valor for igual ao preço do plano.");
+      const { rows: limits } = await query.execute(sql`SELECT discipline_id AS "disciplineId",weekly_lessons AS "weeklyLessons" FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${agreement.planId}`);
+      if (limits.length !== agreement.modalities.length || agreement.modalities.some((item) => !limits.some((limit) => limit.disciplineId === item.disciplineId && Number(limit.weeklyLessons) === item.weeklyLessons) || item.slots.length !== item.weeklyLessons)) issues.push("Modalidades ou quantidade semanal divergem da configuração atual do plano.");
+      const slots = agreement.modalities.flatMap((item) => item.slots.map((slot) => ({ ...slot, disciplineId: item.disciplineId })));
+      if (new Set(slots.map((slot) => slot.weeklySessionId)).size !== slots.length) issues.push("Horário repetido no contrato.");
+      for (const slot of slots) {
+        const { rows: [current] } = await query.execute(sql`SELECT c.revision,c.min_age AS "minAge",c.max_age AS "maxAge" FROM platform.class_weekly_sessions w JOIN platform.classes c ON c.organization_id=w.organization_id AND c.id=w.class_id
+          WHERE w.organization_id=${org} AND w.id=${slot.weeklySessionId} AND c.discipline_id=${slot.disciplineId} AND c.active`);
+        if (!current || Number(current.revision) !== slot.classRevision || (plan && ((current.minAge !== null && Number(plan.age) < Number(current.minAge)) || (current.maxAge !== null && Number(plan.age) > Number(current.maxAge))))) issues.push("Horário indisponível, alterado ou incompatível com a idade.");
+      }
+    }
     for (const association of record.modalities) {
       const [discipline] = (await query.execute(sql`
         SELECT d.id FROM platform.disciplines d WHERE d.organization_id=${org} AND d.id=${association.disciplineId} AND d.active
@@ -263,7 +290,7 @@ export class StudentImports {
       if (issues.length) throw new ConflictException(issues[0]);
       let studentId: string;
       if (row.action === "update") {
-        if (record.modalities.length || record.guardian) throw new ConflictException("Associações e responsáveis exigem revisão em operação separada para um cadastro existente.");
+        if (record.modalities.length || record.guardian || record.membershipAgreement) throw new ConflictException("Associações e responsáveis exigem revisão em operação separada para um cadastro existente.");
         studentId = await this.updateExisting(tx, org, actor, row, record);
       } else {
         const candidates = await this.findCandidates(org, record, tx);
@@ -293,8 +320,6 @@ export class StudentImports {
           address: record.address,
           externalStudentIdentifier: record.externalStudentIdentifier,
           enrollmentDate: record.enrollmentDate,
-          emergencyContact: null,
-          observations: null,
           status: record.status,
         });
         studentId = created.id;
@@ -312,8 +337,8 @@ export class StudentImports {
     }
     const { rows: [current] } = await tx.execute(sql`
       SELECT id,full_name AS "fullName",preferred_name AS "preferredName",date_of_birth::text AS "dateOfBirth",phone,email,address,
-        external_student_identifier AS "externalStudentIdentifier",enrollment_date::text AS "enrollmentDate",emergency_contact AS "emergencyContact",
-        observations,status,revision FROM platform.students WHERE organization_id=${org} AND id=${row.existingStudentId} FOR UPDATE
+        external_student_identifier AS "externalStudentIdentifier",enrollment_date::text AS "enrollmentDate",
+        status,revision FROM platform.students WHERE organization_id=${org} AND id=${row.existingStudentId} FOR UPDATE
     `);
     if (!current || Number(current.revision) !== row.expectedRevision) throw new ConflictException("Cadastro existente ausente ou alterado. Faça a revisão novamente.");
     const candidates = await this.findCandidates(org, record, tx);
@@ -330,8 +355,6 @@ export class StudentImports {
       address: (merged.address as string | null) ?? null,
       externalStudentIdentifier: (merged.externalStudentIdentifier as string | null) ?? null,
       enrollmentDate: (merged.enrollmentDate as string | null) ?? null,
-      emergencyContact: (merged.emergencyContact as string | null) ?? null,
-      observations: (merged.observations as string | null) ?? null,
       status: merged.status as "active" | "inactive" | "suspended" | "former",
     })).id;
   }
@@ -346,11 +369,13 @@ export class StudentImports {
         responsiblePayer: record.guardian.responsiblePayer,
       });
     }
+    const createdEnrollments = new Map<string, { id: string; revision: number }>();
     for (const association of record.modalities) {
-      await this.enrollments.saveInTransaction(tx, org, null, actor, {
+      const enrollment = await this.enrollments.saveInTransaction(tx, org, null, actor, {
         revision: 0, studentId, disciplineId: association.disciplineId, startDate: association.enrollmentDate,
         endDate: null, status: "active", observations: null, classIds: association.classId ? [association.classId] : [],
       });
+      createdEnrollments.set(association.disciplineId, { id: enrollment.id, revision: Number(enrollment.revision) });
       if (association.levelId && association.graduationDate) {
         await this.progression.promoteInTransaction(tx, org, actor, {
           revision: 0, studentId, disciplineId: association.disciplineId, newLevelId: association.levelId,
@@ -370,6 +395,13 @@ export class StudentImports {
           endsOn: null, dueDay: association.dueDay,
         });
       }
+    }
+    if (record.membershipAgreement) {
+      const { modalities, ...terms } = record.membershipAgreement;
+      const agreement = agreementInput.safeParse({ ...terms, studentId, replacesStudentPlan: null,
+        modalities: modalities.map(({ disciplineId, slots }) => ({ disciplineId, slots, enrollmentId: createdEnrollments.get(disciplineId)?.id ?? null, enrollmentRevision: createdEnrollments.get(disciplineId)?.revision ?? null })) });
+      if (!agreement.success) throw new ConflictException("Revise os dados do contrato importado.");
+      await this.enrollments.createAgreementInTransaction(tx, org, actor, agreement.data);
     }
   }
 

@@ -45,26 +45,32 @@ export function CommercialSettingsPage() {
     {query.isPending && <Loading>Carregando configurações…</Loading>}
     {query.isError && <Problem error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && <>
-    <form className="stock-form" onSubmit={submit} onChange={() => { if (manage) setDirty(true); }}>
+    <form className="stock-form automotive-commercial-form" onSubmit={submit} onChange={() => { if (manage) setDirty(true); }}>
       <label className="field">Nome comercial<input className="input" value={form.commercialName} onChange={(event) => change("commercialName", event.target.value)} maxLength={120} required disabled={!manage} /></label>
       <fieldset>
         <legend>Apresentação no site</legend>
-        <label>Título da página inicial<input value={form.headline} onChange={event => change("headline", event.target.value)} maxLength={120} disabled={!manage}/></label>
-        <label>Texto de apoio<textarea value={form.supportingText} onChange={event => change("supportingText", event.target.value)} maxLength={500} disabled={!manage}/></label>
-        <label>Descrição institucional<textarea value={form.institutionalDescription} onChange={event => change("institutionalDescription", event.target.value)} maxLength={1600} disabled={!manage}/></label>
+        <label className="field">Título da página inicial<input value={form.headline} onChange={event => change("headline", event.target.value)} maxLength={120} disabled={!manage}/></label>
+        <label className="field">Texto de apoio<textarea value={form.supportingText} onChange={event => change("supportingText", event.target.value)} maxLength={500} disabled={!manage}/></label>
+        <label className="field">Descrição institucional<textarea value={form.institutionalDescription} onChange={event => change("institutionalDescription", event.target.value)} maxLength={1600} disabled={!manage}/></label>
         <p>Ao salvar, os textos preenchidos aparecem no site. Campos vazios usam a apresentação padrão.</p>
       </fieldset>
+      <fieldset className="automotive-fieldset"><legend>Canais e horários de atendimento</legend>
+        <div className="automotive-field-grid">
       <label className="field">WhatsApp opcional (formato internacional)<input className="input" type="tel" value={form.whatsappNumber} onChange={(event) => change("whatsappNumber", event.target.value)} placeholder="+5511999999999" maxLength={32} disabled={!manage} /></label>
       <label className="field">Telefone opcional<input className="input" type="tel" value={form.telephone} onChange={(event) => change("telephone", event.target.value)} placeholder="+551133334444" maxLength={32} disabled={!manage} /></label>
       <label className="field">E-mail<input className="input" type="email" value={form.email} onChange={(event) => change("email", event.target.value)} maxLength={254} disabled={!manage} /></label>
       <label className="field">Endereço<input className="input" value={form.address} onChange={(event) => change("address", event.target.value)} maxLength={300} disabled={!manage} /></label>
       <label className="field">Horário de atendimento<textarea className="input" value={form.businessHours} onChange={(event) => change("businessHours", event.target.value)} maxLength={500} rows={3} disabled={!manage} /></label>
       <label className="field">Perfil oficial do Instagram<input className="input" type="url" value={form.instagramProfile} onChange={(event) => change("instagramProfile", event.target.value)} placeholder="https://www.instagram.com/perfil" maxLength={100} disabled={!manage} /></label>
+        </div>
+      </fieldset>
+      <fieldset className="automotive-fieldset"><legend>Mensagens e solicitações</legend>
       <label className="field">Complemento da mensagem do WhatsApp
         <textarea className="input" value={form.whatsappTemplate} onChange={(event) => change("whatsappTemplate", event.target.value)} maxLength={500} rows={3} disabled={!manage} />
         <small>Campos permitidos: {"{vehicle}"}, {"{status}"} e {"{url}"}. O contexto fixo de disponibilidade ou venda continua no início.</small>
       </label>
       <label className="stock-checks"><input type="checkbox" checked={form.interestEnabled} onChange={(event) => change("interestEnabled", event.target.checked)} disabled={!manage} /> Habilitar formulário público de interesse</label>
+      </fieldset>
       {query.data && <small>Revisão {form.revision} · última atualização {query.data.updatedAt ? new Date(query.data.updatedAt).toLocaleString("pt-BR") : "—"}</small>}
       {!query.data && <p>Nenhuma configuração comercial foi salva para esta organização.</p>}
       {notice && <p role="status">{notice}</p>}{mutation.isError && <Problem error={mutation.error} />}

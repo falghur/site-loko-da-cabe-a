@@ -29,7 +29,7 @@ const socialLink = z.object({ id: str, contentType: z.enum(["post", "reel"]), ur
 const socialLinks = z.object({ revision: integer.optional(), items: z.array(socialLink) });
 const snapshot = z.object({ status, publication, archived: z.boolean(), revision: integer, socialLinks: z.array(socialLink).optional() });
 const event = z.object({
-  id: str, actorId: str, actorName: nullable, event: str, createdAt: str, reason: nullable, previous: snapshot.nullable(), current: snapshot,
+  id: str, actorName: nullable, event: str, createdAt: str, reason: nullable, previous: snapshot.nullable(), current: snapshot,
 });
 const settings = z.object({
   organizationId: str.optional(), commercialName: str, whatsappNumber: nullable,
@@ -39,18 +39,22 @@ const settings = z.object({
 });
 const brandingMedia = z.object({ id: str, slot: z.enum(["logo", "hero", "institutional"]), alt: str, width: integer, height: integer, revision: integer });
 const leadStatus = z.enum(["new", "in_progress", "completed", "archived"]);
+// Historical submissions may predate version/manufactureYear in their stored snapshot.
+// Keep those values absent instead of looking up mutable current vehicle data.
+const leadVehicleSnapshot = z.object({
+  brand: nullable.optional().default(null), model: nullable.optional().default(null), version: nullable.optional().default(null),
+  manufactureYear: numberOrNull.optional().default(null), modelYear: numberOrNull.optional().default(null), status: status.optional(),
+});
 const lead = z.object({
   source: z.enum(["vehicle", "upcoming_arrival", "general"]).optional(), upcomingArrivalId: nullable.optional(), arrivalTitle: nullable.optional(),
-  id: str, vehicleId: nullable, vehicleSnapshot: z.object({ slug: str, brand: nullable, model: nullable, version: nullable,
-    manufactureYear: numberOrNull, modelYear: numberOrNull, status: status.optional() }).nullable(),
+  id: str, vehicleId: nullable, vehicleSnapshot: leadVehicleSnapshot.nullable(),
   name: str, phone: str, email: nullable, message: nullable, status: leadStatus, internalObservations: nullable,
   revision: integer, createdAt: str, updatedAt: str,
 });
 const leadPage = z.object({ items: z.array(lead), page: integer, pageSize: integer, hasMore: z.boolean(), total: integer });
 const leadEvent = z.object({ id: str, event: str, actorId: nullable, previous: z.unknown().nullable(), current: z.unknown(), createdAt: str });
 const leadDetail = lead.extend({ events: z.array(leadEvent) });
-const leadVehicles = z.array(z.object({ id: str, snapshot: z.object({ slug: str, brand: nullable, model: nullable, version: nullable,
-  manufactureYear: numberOrNull, modelYear: numberOrNull, status: status.optional() }) }));
+const leadVehicles = z.array(z.object({ id: str, snapshot: leadVehicleSnapshot }));
 function page<T>(item: z.ZodType<T>) {
   return z.object({ items: z.array(item), page: integer, pageSize: integer, hasMore: z.boolean() });
 }

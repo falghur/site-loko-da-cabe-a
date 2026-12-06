@@ -22,7 +22,7 @@ const pageLink = (number: number) => '/loja/?' + new URLSearchParams({ busca: se
 ---
 <Base title="Loja" description="Catálogo da escola de artes marciais." schoolName={school?.name} configured={!!school}>
   <PageIntro label="Loja" title="Produtos da escola." description="Consulte os itens disponíveis para retirada na escola.">
-    <p><a href="/loja/carrinho/">Abrir carrinho</a></p>
+    <a class="button secondary" href="/loja/carrinho/">Abrir carrinho</a>
     <form action="/loja/" class="store-search" role="search">
       <label for="store-search">Buscar produto</label>
       <input id="store-search" name="busca" value={search} maxlength="160" placeholder="Nome do produto"/>
@@ -43,8 +43,8 @@ const pageLink = (number: number) => '/loja/?' + new URLSearchParams({ busca: se
       <button class="button">Buscar</button>
     </form>
     {listing?.items.length ? <div class="cards">
-      {listing.items.map(item => <article>{item.photos[0] ? <img src={`/loja/fotos/${item.photos[0].id}/medium`}
-        alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}<p>{item.category}{item.disciplines.length ? ` · ${item.disciplines.map(value => value.name).join(', ')}` : ''}</p><h2><a href={`/loja/${item.slug}/`}>{item.name}</a></h2><p>{item.summary}</p><strong>{brl(item.priceCents)}</strong><p>{item.variations.every(variation => variation.status === 'out') ? 'Indisponível no momento' : 'Disponível para consulta'}</p></article>)}
+      {listing.items.map(item => <article class="empty store-card">{item.photos[0] ? <img src={`/loja/fotos/${item.photos[0].id}/medium`}
+        alt={item.photos[0].alt} width={item.photos[0].width} height={item.photos[0].height} loading="lazy"/> : <div class="placeholder store-photo-placeholder">Sem foto disponível</div>}<p class="eyebrow">{item.category}{item.disciplines.length ? ` · ${item.disciplines.map(value => value.name).join(', ')}` : ''}</p><h2><a href={`/loja/${item.slug}/`}>{item.name}</a></h2><p>{item.summary}</p><strong class="store-price">{brl(item.priceCents)}</strong><p class="public-status">{item.variations.every(variation => variation.status === 'out') ? 'Indisponível no momento' : 'Disponível para consulta'}</p></article>)}
     </div> : <p class="empty" role="status">{products.status === 'rejected' ? 'Loja temporariamente indisponível.' : 'Nenhum produto encontrado.'}</p>}
     {(page > 1 || listing?.hasNext) && <nav class="store-pages" aria-label="Páginas do catálogo">
       {page > 1 && <a href={pageLink(page - 1)}>Anterior</a>}

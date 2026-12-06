@@ -63,7 +63,7 @@ export function AssessmentSettings({ org, user }: Props) {
   if (template.isPending) return <p role="status">Carregando questionário…</p>;
   if (template.isError) return <p role="alert">Questionário indisponível.</p>;
   const current = template.data;
-  return <section className="stock-section">
+  return <section className="school-panel">
     <h2>Questionário de avaliação inicial</h2>
     <p>{current ? `Versão ${current.version} · coleta pública ${current.publicEnabled ? 'habilitada' : 'desabilitada'}` : 'Nenhuma versão cadastrada.'}</p>
     <TemplateEditor key={current?.revision ?? 0} org={org} user={user} current={current} saved={async () => {
@@ -148,7 +148,7 @@ function TemplateEditor({ org, user, current, saved }: Props & { current: Templa
       {questions.map((item, index) => {
         const parents = questions.slice(0, index).filter(parent => parent.active && (parent.kind === 'boolean' || parent.kind === 'single'));
         const parent = parents.find(parent => parent.id === item.condition?.questionId);
-        return <fieldset key={item.id}><legend>Pergunta {index + 1}</legend>
+        return <fieldset className="school-panel" key={item.id}><legend>Pergunta {index + 1}</legend>
           <label>Enunciado<input value={item.label} maxLength={250} required onChange={event => update(item.id, { label: event.target.value })}/></label>
           <label>Tipo<select value={item.kind} onChange={event => update(item.id, { kind: event.target.value as Question['kind'], options: [] })}>
             {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -213,7 +213,7 @@ export function InquiryAssessments({ org, user, inquiryId }: Props & { inquiryId
     finally { setBusy(false); }
   }
 
-  return <section className="stock-section">
+  return <section className="school-panel">
     <h2>Avaliação inicial</h2>
     {records.isPending ? <p role="status">Carregando avaliações…</p> : records.isError
       ? <p role="alert">Avaliações indisponíveis.</p> : <>
@@ -315,7 +315,7 @@ function ManualAssessmentForm({ org, user, path, saved }: Props & { path: string
       setMessage(error instanceof Error ? error.message : 'Não foi possível registrar a avaliação.');
     } finally { setBusy(false); }
   }}>
-    {visible.map(question => <fieldset key={question.id}><legend>{question.label}{question.required && ' (obrigatória)'}</legend>
+    {visible.map(question => <fieldset className="school-panel" key={question.id}><legend>{question.label}{question.required && ' (obrigatória)'}</legend>
       {question.kind === 'multiple' ? question.options.map(option => {
         const selected = Array.isArray(answers[question.id]) ? answers[question.id] as string[] : [];
         return <label key={option}><input type="checkbox" checked={selected.includes(option)} onChange={event =>

@@ -13,23 +13,21 @@ const weekdays = schedule.weekdays.map(day => dayNames[day % 7]).join(", ");
   <form data-visit-form method="post" action="/api/public/automotive/visits">
     <input type="hidden" name="submissionKey" value={submissionKey} /><input type="hidden" name="vehicleSlug" value={vehicleSlug ?? ""} />
     <input type="hidden" name="upcomingArrivalId" value={upcomingArrivalId ?? ""} />
-    <label>Nome completo<input name="name" autocomplete="name" maxlength="120" required /></label>
-    <label>WhatsApp ou telefone<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(42) 99999-9999" maxlength="32" required /></label>
-    <label>E-mail (opcional)<input name="email" type="email" autocomplete="email" maxlength="254" /></label>
-    <label>Motivo da visita<select name="purpose" required><option value="store">Conhecer a loja</option><option value="vehicle" selected={Boolean(vehicleSlug)}>Conhecer um veículo</option>
+    <label>Nome completo<input class="form-control" name="name" autocomplete="name" maxlength="120" required /></label>
+    <label>WhatsApp ou telefone<input class="form-control" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(42) 99999-9999" maxlength="32" required /></label>
+    <label>E-mail (opcional)<input class="form-control" name="email" type="email" autocomplete="email" maxlength="254" /></label>
+    <label>Motivo da visita<select class="form-control" name="purpose" required><option value="store">Conhecer a loja</option><option value="vehicle" selected={Boolean(vehicleSlug)}>Conhecer um veículo</option>
       <option value="negotiation">Conversar sobre uma negociação</option><option value="trade_in">Avaliar possibilidade de troca</option><option value="other">Outro</option></select></label>
-    <label>Data e horário desejados<input name="desiredAt" type="datetime-local" required /></label>
-    <label>Observações (opcional)<textarea name="observations" maxlength="2000" rows="3"></textarea></label>
+    <label>Data e horário desejados<input class="form-control" name="desiredAt" type="datetime-local" required /></label>
+    <label>Observações (opcional)<textarea class="form-control" name="observations" maxlength="2000" rows="3"></textarea></label>
     <label class="visit-privacy"><input name="privacyAccepted" type="checkbox" required /> Autorizo o uso dos dados para responder a esta solicitação de visita.</label>
     <label class="visit-honeypot" aria-hidden="true">Deixe vazio<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
-    <p data-visit-feedback role="status" aria-live="polite"></p><button class="button" type="submit">Solicitar visita</button>
+    <p class="form-message" data-visit-feedback role="status" aria-live="polite"></p><button class="button button--primary" type="submit">Solicitar visita</button>
   </form>
   <small>A solicitação não confirma o horário. Não há pagamento ou reserva automática.</small>
 </section>
 <style>
   .visit-request{max-width:44rem;margin-inline:auto;padding:clamp(1.25rem,4vw,2rem);border:1px solid var(--color-line);background:var(--color-surface)}
   .visit-request form{display:grid;gap:1rem}.visit-request label:not(.visit-privacy){display:grid;gap:.35rem;font-weight:600}
-  .visit-request input:not([type=checkbox]),.visit-request select,.visit-request textarea{width:100%;min-height:2.8rem;padding:.65rem;border:1px solid var(--color-line);background:var(--color-paper);color:var(--color-ink);font:inherit}
   .visit-request textarea{resize:vertical}.visit-privacy{display:flex;gap:.5rem;align-items:flex-start}.visit-honeypot{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  [data-visit-feedback][data-kind=error]{color:#8c342b}[data-visit-feedback][data-kind=success]{color:var(--color-olive)}
 </style>

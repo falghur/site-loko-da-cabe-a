@@ -1,9 +1,9 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search } from "lucide-react";
+import { ImageOff, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigationType, useSearchParams } from "react-router-dom";
-import { Button, Loading } from "../../../components/ui";
+import { Button, Loading, PageHeading } from "../../../components/ui";
 import { publications, statuses, type Entry, type Vehicle } from "./api";
 import { useInventory } from "./context";
 import { date, formatPrice, parsePrice } from "./format";
@@ -24,13 +24,18 @@ export function InventoryList() {
     [params],
   );
   const results = useQuery({ queryKey: [...key, "vehicles", query], queryFn: ({ signal }) => api.list(query, signal) });
+  const thumbnail = (entry: Vehicle) => <span className="automotive-thumbnail" aria-hidden="true">
+    <ImageOff size={18} />
+    {entry.coverId && <img className="inventory-thumb" src={api.photoUrl(entry.id, entry.coverId)} alt=""
+      width={72} height={48} loading="lazy" decoding="async" onError={event => { event.currentTarget.hidden = true; }} />}
+  </span>;
   const columns: ColumnDef<Vehicle>[] = [
     { id: "vehicle", header: "Veículo", cell: ({ row: { original: entry } }) =>
-      <><Link className="stock-record" to={`${base}/${entry.id}`}>{vehicleName(entry)}</Link><small>{entry.stockCode}</small></> },
+      <div className="inventory-vehicle">{thumbnail(entry)}<div><Link className="stock-record" to={`${base}/${entry.id}`}>{vehicleName(entry)}</Link><small>{entry.stockCode}</small></div></div> },
     { id: "category", header: "Categoria", cell: ({ row }) => categories.data?.find(({ key }) => key === row.original.category)?.label ?? "—" },
     { id: "year", header: "Fab. / mod.", cell: ({ row: { original: v } }) => `${v.manufactureYear ?? "—"} / ${v.modelYear ?? "—"}` },
     { id: "mileage", header: "Km", cell: ({ row }) => row.original.mileage?.toLocaleString("pt-BR") ?? "—" },
-    { id: "price", header: "Preço", cell: ({ row }) => formatPrice(row.original.price) },
+    { id: "price", header: "Preço", cell: ({ row }) => <strong className="automotive-price">{formatPrice(row.original.price)}</strong> },
     { id: "status", header: "Situação", cell: ({ row }) => <Badges entry={row.original} /> },
     { id: "updated", header: "Atualizado", cell: ({ row }) => date(row.original.updatedAt) },
     { id: "actions", header: "Ações", cell: ({ row: { original: v } }) =>
@@ -59,9 +64,9 @@ export function InventoryList() {
     } catch (error) { setFilterError(error instanceof Error ? error.message : "Filtros inválidos."); }
   }
   const active = keys.some((name) => !["page", "pageSize", "sort"].includes(name) && params.has(name));
-  return <div className="stock-page">
-    <header className="stock-header"><div><h1>Estoque de veículos</h1><p>Consulte e gerencie o estoque da organização ativa.</p></div>
-      {allowed("vehicles.create") && <Link className="button primary" to={base + "/new"}><Plus size={18} /> Novo veículo</Link>}</header>
+  return <div className="stock-page inventory-reference">
+    <PageHeading title="Estoque de veículos" description="Consulte e gerencie o estoque da organização ativa."
+      actions={allowed("vehicles.create") && <Link className="button primary" to={base + "/new"}><Plus size={18} /> Novo veículo</Link>} />
     <InventoryFilters query={query} apply={apply} categories={categories.data ?? []}
       reset={() => { setFilterError(""); if (params.size) setParams({}); }} />
     {filterError && <div className="error" role="alert">{filterError}</div>}
@@ -80,7 +85,7 @@ export function InventoryList() {
           <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody>
       </table></div>
       <ul className="stock-cards">{results.data.items.map((v) => <li key={v.id}>
-        <div><small>{v.stockCode}</small><Link className="stock-record" to={`${base}/${v.id}`}>{vehicleName(v)}</Link></div>
+        <div className="inventory-vehicle">{thumbnail(v)}<div><small>{v.stockCode}</small><Link className="stock-record" to={`${base}/${v.id}`}>{vehicleName(v)}</Link></div></div>
         <Badges entry={v} /><div className="stock-card-meta"><strong>{formatPrice(v.price)}</strong><span>{v.mileage?.toLocaleString("pt-BR") ?? "—"} km</span></div>
         <div className="stock-actions">
           <Link className="button primary" to={`${base}/${v.id}`}>Abrir ficha</Link>

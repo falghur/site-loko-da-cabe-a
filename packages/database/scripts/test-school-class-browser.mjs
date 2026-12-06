@@ -28,7 +28,7 @@ await use(core, async (db) => {
   for (const [index, id] of [manager, restricted].entries()) {
     await db.query("INSERT INTO platform.roles(key) VALUES ($1)", [roles[index]]);
     const permissions = ["classes.read", "students.read", "guardians.read", "enrollments.read",
-      ...(index ? [] : ["classes.manage", "enrollments.manage"])].map((key) => `martial_arts.${key}`);
+      ...(index ? [] : ["classes.manage", "enrollments.manage", "disciplines.read", "instructors.read"])].map((key) => `martial_arts.${key}`);
     await db.query("INSERT INTO platform.role_permissions SELECT $1, unnest($2::text[])", [roles[index], permissions]);
     await db.query("INSERT INTO platform.users(id,name,email,password_hash) VALUES ($1,'Operador de teste',$2,$3)", [id, `${id}@example.test`, hash]);
     await db.query("INSERT INTO platform.memberships(user_id,organization_id,role_key) VALUES ($1,$2,$3)", [id, org, roles[index]]);
@@ -91,6 +91,38 @@ try {
     await page.waitForURL(origin+path);
   }
   const page=await login(manager);
+  const assign = (browserPage, target) => browserPage.evaluate(async ({org,klass,target})=>{
+    const user=await (await fetch("/auth/me")).json();
+    const response=await fetch(`/admin/martial-arts/${org}/classes/${klass}/students/${target}`,
+      {method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify({assigned:true})});
+    return {status:response.status, body:await response.json()};
+  },{org,klass,target});
+  if (process.env.CLASS_CAPACITY_ONLY === "1") {
+    await page.goto(`${origin}/martial-arts/classes/${klass}`);
+    assert.equal((await assign(page,student)).status,200);
+    assert.equal((await assign(page,other)).status,409);
+    await page.getByRole("button",{name:"Editar turma",exact:true}).click();
+    await page.getByLabel("Capacidade (opcional)").fill("");
+    const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
+      response.url().endsWith(`/classes/${klass}`));
+    await page.getByRole("button",{name:"Salvar alterações"}).click();
+    const result = await saved;
+    assert.equal(result.status(),200,await result.text());
+    await page.getByRole("button",{name:"Fechar",exact:true}).last().click();
+    await page.getByRole("region",{name:"Resumo da turma"}).getByText("Sem limite",{exact:true}).first().waitFor();
+    assert.equal((await assign(page,other)).status,200);
+    await page.reload();
+    await page.getByRole("button",{name:"Editar turma",exact:true}).click();
+    await page.getByLabel("Capacidade (opcional)").fill("2");
+    const capped = page.waitForResponse(response => response.request().method() === "PUT" &&
+      response.url().endsWith(`/classes/${klass}`));
+    await page.getByRole("button",{name:"Salvar alterações"}).click();
+    const cappedResult = await capped;
+    assert.equal(cappedResult.status(),200,await cappedResult.text());
+    await page.getByRole("button",{name:"Fechar",exact:true}).last().click();
+    await page.getByRole("region",{name:"Resumo da turma"}).locator("div").filter({hasText:"Capacidade"}).getByText("2",{exact:true}).waitFor();
+    console.log("Capacidade opcional: limite removido no Admin, dois vínculos aceitos e limite configurado novamente.");
+  } else {
   await page.goto(origin+"/martial-arts/students");
   const search=page.getByRole("searchbox",{name:"Buscar aluno"});
   await search.pressSequentially("Ana");
@@ -127,12 +159,6 @@ try {
   await page.getByRole("button",{name:"Adicionar",exact:true}).click();
   await page.getByText("Aluno vinculado à turma.",{exact:true}).waitFor();
   await facts.locator("div").filter({hasText:"Alunos vinculados"}).getByText("1",{exact:true}).waitFor();
-  const assign = (browserPage, target) => browserPage.evaluate(async ({org,klass,target})=>{
-    const user=await (await fetch("/auth/me")).json();
-    const response=await fetch(`/admin/martial-arts/${org}/classes/${klass}/students/${target}`,
-      {method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify({assigned:true})});
-    return {status:response.status, body:await response.json()};
-  },{org,klass,target});
   const duplicate=await assign(page,student), full=await assign(page,other);
   assert.equal(duplicate.status,409);assert.match(duplicate.body.erro,/já está vinculado/);
   assert.equal(full.status,409);assert.match(full.body.erro,/capacidade/);
@@ -161,6 +187,7 @@ try {
     assert.deepEqual(row,{student:1,enrollment:1,history:1,attendance:1,progression:1,charges:1});
   });
   console.log("Chromium: busca, temas, ficha, voltar por teclado, capacidade, duplicidade, remoção, contagens, RBAC e histórico preservado.");
+  }
 } finally {
   await browser?.close();
   for (const child of children) child.kill();

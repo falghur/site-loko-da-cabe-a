@@ -1,0 +1,9 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { PortalApp } from "../../../../components/PortalApp";
+const { studentId } = Astro.params;
+---
+
+<Base title="Meus horários" description="Turmas e horários escolares autorizados." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="schedule" studentId={studentId} /></section>
+</Base>

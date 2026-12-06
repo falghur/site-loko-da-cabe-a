@@ -2,8 +2,9 @@ import { StorePhotos } from "./store-photos";
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolTable } from './school-ui';
+import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
 import { parseStoreMoney, StoreMoneyInput } from './store-money';
 
 const product = z.object({
@@ -85,9 +86,8 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
     })).parse(await (await adminRequest(root + '/products/' + editing?.id + '/costs', { signal })).json()),
   });
   const variationAttributes = Object.keys(variations.data?.[0]?.attributes ?? {});
-  return <section className="stock-page">
-    <h1>Produtos da loja</h1>{manage&&<p><a className="button primary" href="#novo-produto">Cadastrar produto</a></p>}
-    <p>O cadastro salva primeiro como rascunho. Depois, adicione fotos e estoque; só publique quando quiser exibir na loja.</p>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Produtos da loja" description="O cadastro salva primeiro como rascunho. Adicione fotos e estoque antes de publicar na vitrine." actions={manage ? <a className="button primary" href="#novo-produto">Cadastrar produto</a> : undefined} />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     {manageSettings && <section aria-label="Configuração da vitrine">
       {settings.isPending && <p role="status">Carregando configuração da vitrine…</p>}
@@ -100,13 +100,13 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
       </div>}
       {toggleStore.isError && <p role="alert">{toggleStore.error.message}</p>}
     </section>}
-    <label>Buscar produto<input maxLength={160} placeholder="Nome ou SKU" value={search} onChange={event => {
+    <label className="field school-search">Buscar produto<input maxLength={160} placeholder="Nome ou SKU" value={search} onChange={event => {
       setSearch(event.currentTarget.value); setPage(1);
     }}/></label>
     {products.isPending ? <p role="status">Carregando produtos…</p> : products.isError ? <p role="alert">Produtos indisponíveis.</p> :
-      products.data.items.length ? <SchoolTable label="Produtos" columns={['Nome', 'Endereço', 'Situação', 'Ações']}>
+      products.data.items.length ? <section className="school-panel"><SchoolTable label="Produtos" columns={['Nome', 'Endereço', 'Situação', 'Ações']}>
         {products.data.items.map(row => <tr key={row.id}>
-          <td>{row.name}</td><td>{row.slug}</td><td>{row.active ? 'Ativo' : 'Inativo'} · {row.published ? 'Publicado' : 'Rascunho'}</td>
+          <td>{row.name}</td><td>{row.slug}</td><td><div className="school-action-row"><SchoolStatus tone={row.active ? 'positive' : 'neutral'}>{row.active ? 'Ativo' : 'Inativo'}</SchoolStatus><SchoolStatus tone={row.published ? 'positive' : 'warning'}>{row.published ? 'Publicado' : 'Rascunho'}</SchoolStatus></div></td>
           <td>{manage && <div className="stock-actions">
             <button disabled={save.isPending} onClick={() => { save.reset(); setEditing(row); }}>Editar</button>
             <button disabled={save.isPending || (!row.published && (!row.active || !row.categoryAvailable || row.activeSellables === 0))} title={!row.published && !settings.data?.enabled ? 'A vitrine está desabilitada; publicar não torna o item visível até habilitá-la.' : undefined} onClick={() => save.mutate({
@@ -124,12 +124,12 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
             {settings.data?.enabled && row.active && row.published && <a className="button" href={`http://localhost:4322/loja/${row.slug}/`} target="_blank" rel="noopener noreferrer">Visualizar na loja</a>}
           </div>}</td>
         </tr>)}
-      </SchoolTable> : <p>Nenhum produto encontrado.</p>}
+      </SchoolTable></section> : <p className="school-empty-state">Nenhum produto encontrado.</p>}
     <div className="stock-actions">
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
       <button disabled={!products.data?.hasNext} onClick={() => setPage(page + 1)}>Próxima</button>
     </div>
-    {manage && <form key={editing?.id ?? 'new'} className="stock-form" onSubmit={event => {
+    {manage && <form key={editing?.id ?? 'new'} className="stock-form school-panel" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -179,6 +179,8 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
     }}>
       <fieldset id="novo-produto" disabled={save.isPending}>
         <legend>{editing ? `Editar produto · ${editing.published ? 'Publicado' : 'Rascunho'}` : 'Cadastrar produto — será salvo como rascunho'}</legend>
+        <fieldset className="school-form-section">
+          <legend>Identificação e associação</legend>
         <label>Nome<input name="name" required maxLength={160} defaultValue={editing?.name}/></label>
         {!editing && <label>Endereço público<input name="slug" required maxLength={180} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="nome-do-produto"/></label>}
         <label>Categoria<select name="category" required defaultValue={editing?.categoryId ?? ''}><option value="">Selecione</option>
@@ -196,8 +198,14 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
             <p>Vínculos com modalidades históricas serão preservados e não aparecerão na loja pública.</p>}
           {schoolDisciplines.isError && <p role="alert">Modalidades indisponíveis.</p>}
         </fieldset>
+        </fieldset>
+        <fieldset className="school-form-section">
+          <legend>Descrição</legend>
         <label>Resumo<textarea name="summary" maxLength={500} defaultValue={editing?.summary}/></label>
         <label>Descrição completa<textarea name="description" maxLength={10000} defaultValue={editing?.description}/></label>
+        </fieldset>
+        <fieldset className="school-form-section">
+          <legend>Preço e variações</legend>
         {!editing && <fieldset>
           <legend>SKUs e variações</legend>
           <label>Formato do produto<select value={variantCount === 0 ? 'simple' : 'variants'} onChange={event =>
@@ -230,16 +238,20 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
           </>}
         </fieldset>}
         <label>Preço (R$)<StoreMoneyInput name="price" cents={editing?.priceCents} placeholder="Ex.: 149,90" required/></label>
+        </fieldset>
+        <fieldset className="school-form-section">
+          <legend>Publicação e pedidos</legend>
         {editing && <label><input type="checkbox" name="active" defaultChecked={editing.active}/> Produto ativo</label>}
         <label><input type="checkbox" name="featured" defaultChecked={editing?.featured}/> Destacar na vitrine</label>
         <label><input type="checkbox" name="orderable" defaultChecked={editing?.publicOrderable}/> Aceitar pedidos pelo site</label>
+        </fieldset>
         <button disabled={!editing && variantCount > 0 && new Set(attributes).size !== attributes.length}>{editing ? 'Salvar alterações' : 'Salvar rascunho e adicionar fotos'}</button>
         {editing && <p role="status">Rascunho salvo. Adicione fotos abaixo e configure o estoque. Para publicar, mantenha o produto ativo, a categoria ativa e ao menos um SKU ativo; estoque zerado não impede publicação.</p>}
         {editing && <button type="button" onClick={() => { save.reset(); setEditing(null); }}>Cancelar edição</button>}
       </fieldset>
     </form>}
     {editing && <StorePhotos key={editing.id} org={org} user={user} productId={editing.id} variants={variations.data ?? []}/>}
-    {editing && <section>
+    {editing && <section className="school-panel">
       <h2>SKUs e variações de {editing.name}</h2>
       {variations.isPending && <p role="status">Carregando variações…</p>}
       {variations.isError && <p role="alert">Variações indisponíveis.</p>}

@@ -22,7 +22,7 @@ services:
     environment:
       NODE_ENV: development
       AUTOMOTIVE_PUBLIC_ORIGIN: ${AUTOMOTIVE_PUBLIC_ORIGIN:-}
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      APP_ORIGIN: ${APP_ORIGIN:-http://automotive.localhost:4321}
       APP_SECRET: ${APP_SECRET:?Configure APP_SECRET em .env}
       AUTOMOTIVE_AUTH_MODE: ${AUTOMOTIVE_AUTH_MODE:-legacy}
       AUTOMOTIVE_AUTH_ORGANIZATION_ID: ${AUTOMOTIVE_AUTH_ORGANIZATION_ID:-}
@@ -49,7 +49,7 @@ services:
       MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
       MARTIAL_ARTS_PUBLIC_API_ORIGIN: http://api:3000
       MARTIAL_ARTS_APP_ORIGIN: ${MARTIAL_ARTS_APP_ORIGIN:-http://localhost:4322}
-      AUTH_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      AUTH_ORIGIN: ${APP_ORIGIN:-http://automotive.localhost:4321}
       AUTH_BRIDGE_KEY: ${AUTH_BRIDGE_KEY:-}
     command: ["--filter", "@platform/martial-arts-web", "dev"]
     healthcheck:
@@ -80,11 +80,31 @@ services:
       NODE_ENV: development
       MARTIAL_ARTS_APP_ORIGIN: ${MARTIAL_ARTS_APP_ORIGIN:-http://localhost:4322}
       MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
-      AUTH_ORIGIN: ${APP_ORIGIN:-http://localhost:4321}
+      AUTH_ORIGIN: ${APP_ORIGIN:-http://automotive.localhost:4321}
       ADMIN_AUTH_ORIGIN: http://admin.localhost:${ADMIN_PORT:-5173}
       ADMIN_AUTH_BRIDGE_KEY: ${ADMIN_AUTH_BRIDGE_KEY:-}
       AUTH_SECRET: ${AUTH_SECRET:-}
       AUTH_BRIDGE_KEY: ${AUTH_BRIDGE_KEY:-}
+      PORTAL_PUSH_ENABLED: ${PORTAL_PUSH_ENABLED:-false}
+      PORTAL_PUSH_VAPID_PUBLIC_KEY: ${PORTAL_PUSH_VAPID_PUBLIC_KEY:-}
+      PORTAL_PUSH_VAPID_PRIVATE_KEY: ${PORTAL_PUSH_VAPID_PRIVATE_KEY:-}
+      MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY: ${MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY:-}
+      MARTIAL_ARTS_ASSESSMENT_KEYS: ${MARTIAL_ARTS_ASSESSMENT_KEYS:-}
+      PORTAL_PUSH_VAPID_SUBJECT: ${PORTAL_PUSH_VAPID_SUBJECT:-}
+      RADAR_META_GRAPH_VERSION: ${RADAR_META_GRAPH_VERSION:-}
+      RADAR_META_ACCESS_TOKEN: ${RADAR_META_ACCESS_TOKEN:-}
+      RADAR_META_APP_SECRET: ${RADAR_META_APP_SECRET:-}
+      RADAR_META_WEBHOOK_TOKEN: ${RADAR_META_WEBHOOK_TOKEN:-}
+      RADAR_META_WABA_ID: ${RADAR_META_WABA_ID:-}
+      RADAR_META_PHONE_NUMBER_ID: ${RADAR_META_PHONE_NUMBER_ID:-}
+      RADAR_META_BUSINESS_PHONE: ${RADAR_META_BUSINESS_PHONE:-}
+      RADAR_META_EXACT_TEMPLATE: ${RADAR_META_EXACT_TEMPLATE:-}
+      RADAR_META_EXACT_LANGUAGE: ${RADAR_META_EXACT_LANGUAGE:-pt_BR}
+      RADAR_META_SIMILAR_TEMPLATE: ${RADAR_META_SIMILAR_TEMPLATE:-}
+      RADAR_META_SIMILAR_LANGUAGE: ${RADAR_META_SIMILAR_LANGUAGE:-pt_BR}
+      RADAR_META_ORGANIZATION_ID: ${RADAR_META_ORGANIZATION_ID:-}
+      RADAR_META_LIVE_DELIVERY: ${RADAR_META_LIVE_DELIVERY:-false}
+      RADAR_PUBLIC_ORIGIN: ${RADAR_PUBLIC_ORIGIN:-}
       MEDIA_STORAGE_ROOT: /var/lib/platform/media
     volumes:
       - platform-media-data:/var/lib/platform/media
@@ -158,10 +178,13 @@ services:
       - ${LOCAL_BOOTSTRAP_ENV_FILE:-.env}.internal.migrator
     environment:
       PLATFORM_DB_CLUSTER: development
+      MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: ${MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:-}
       LEGACY_DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL em .env}
       LEGACY_RUNTIME_DATABASE_URL: ${LEGACY_RUNTIME_DATABASE_URL:-}
       PLATFORM_DB_ADMIN_USER: ${POSTGRES_USER:-automotive}
       PLATFORM_DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD em .env}
+      MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY: ${MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY:-}
+      MARTIAL_ARTS_ASSESSMENT_KEYS: ${MARTIAL_ARTS_ASSESSMENT_KEYS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -179,6 +202,8 @@ services:
       PLATFORM_DB_ADMIN_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
       TEST_DATABASE_URL: ${TEST_DATABASE_URL:-}
       TEST_LEGACY_RUNTIME_DATABASE_URL: ${TEST_LEGACY_RUNTIME_DATABASE_URL:-}
+      MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY: ${MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY:-}
+      MARTIAL_ARTS_ASSESSMENT_KEYS: ${MARTIAL_ARTS_ASSESSMENT_KEYS:-}
     depends_on:
       postgres-test:
         condition: service_healthy
@@ -203,6 +228,12 @@ services:
       service: auth-browser
     profiles: [browser]
     command: ["exec", "sh", "-ec", "pnpm build && pnpm --filter @platform/database migrate core && pnpm --filter @platform/database migrate martial-arts && pnpm --filter @platform/database martial-portal:browser:test"]
+
+  membership-plans-browser:
+    extends:
+      service: auth-browser
+    profiles: [browser]
+    command: ["exec", "sh", "-ec", "pnpm --filter @platform/database migrate core && pnpm --filter @platform/database migrate martial-arts && pnpm --filter @platform/database martial-plans:test && pnpm --filter @platform/database martial-plans:browser:test"]
 
 networks:
   video-processing:

@@ -18,9 +18,9 @@ const school = content.state === 'ready' ? content.data.school : null;
 const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `?category=${encodeURIComponent(nextCategory)}&page=${nextPage}` : nextPage > 1 ? `?page=${nextPage}` : ''}`;
 ---
 <Base title="Conheça nossa jornada" description="Vídeos de depoimentos, modalidades, eventos e da trajetória da escola." schoolName={school?.name} configured={!!school}>
-  <main class="video-page">
+  <section class="section video-page" aria-labelledby="video-page-title">
     <span class="eyebrow">Nossa história em movimento</span>
-    <h1>Conheça nossa jornada</h1>
+    <h1 id="video-page-title">Conheça nossa jornada</h1>
     <p class="intro">Vídeos publicados pela escola, com depoimentos, modalidades e eventos.</p>
     <nav class="video-filters" aria-label="Filtrar vídeos por categoria">
       {categories.map(item => <a href={href(item.id)} aria-current={category === item.id ? 'page' : undefined}>{item.label}</a>)}
@@ -30,12 +30,12 @@ const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `
     {allVideos.length > pageSize && <nav class="video-pages" aria-label="Páginas de vídeos">
       {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<span>Página {page} de {pageCount}</span>{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
     </nav>}
-  </main>
+  </section>
 </Base>
 <style>
-  .video-page { padding: clamp(2rem, 5vw, 5rem) 6%; }.video-page h1 { max-width: 14ch; margin-block: 1rem; }
+  .video-page h1 { max-width: 14ch; margin-block: 1rem; }
   .intro { max-width: 48rem; }.video-filters { display: flex; gap: .6rem; flex-wrap: wrap; margin-block: 2rem 1rem; }
-  .video-filters a { padding: .55rem .85rem; border: 1px solid var(--line); text-decoration: none; }.video-filters a[aria-current="page"] { color: white; background: var(--ink); border-color: var(--ink); }
+  .video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .85rem; border: 1px solid var(--line); text-decoration: none; }.video-filters a[aria-current="page"] { color: white; background: var(--public-accent); border-color: var(--public-accent); }
   .video-pages { display: flex; justify-content: center; align-items: center; gap: 1.5rem; padding-block: 2rem; }.video-pages a { text-underline-offset: .2em; }
-  @media(max-width:700px) { .video-page { padding-inline: 6%; }.video-filters { gap: .4rem; }.video-filters a { padding: .45rem .6rem; } }
+  @media(max-width:700px) {.video-filters { gap: .4rem; }.video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .6rem; } }
 </style>

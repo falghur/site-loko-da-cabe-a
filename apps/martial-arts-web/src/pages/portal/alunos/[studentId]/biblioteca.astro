@@ -1,0 +1,8 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { PortalApp } from "../../../../components/PortalApp";
+const { studentId } = Astro.params;
+---
+<Base title="Minha biblioteca" description="Materiais privados de estudo para alunos autorizados." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="library" studentId={studentId} /></section>
+</Base>

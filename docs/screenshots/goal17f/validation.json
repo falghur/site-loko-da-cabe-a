@@ -1,0 +1,923 @@
+{
+  "origin": "http://localhost:4322",
+  "checks": [
+    {
+      "name": "login",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "block",
+      "desktopNav": "block"
+    },
+    {
+      "name": "login",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "block",
+      "desktopNav": "block"
+    },
+    {
+      "name": "login",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "block",
+      "desktopNav": "block"
+    },
+    {
+      "name": "login-route",
+      "status": 200,
+      "cache": "private, no-store",
+      "keyboardFocus": true
+    },
+    {
+      "name": "student-home",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "student-home",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "student-home",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "student-home",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "student-home",
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "student-home",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "financial-overview",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "financial-overview",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "financial-overview",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "financial-overview-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "financial-overview-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "training-library",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "training-library",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "training-library",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "training-library-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "training-library-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "routine-details",
+      "status": "no eligible routines in actual local data",
+      "available": false
+    },
+    {
+      "name": "notification-center",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "notification-center",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "notification-center",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "notification-center-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "notification-center-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "academic-evolution-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "academic-evolution-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "attendance-history",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "attendance-history",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "attendance-history",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "attendance-history-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "attendance-history-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "schedule",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "schedule",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "schedule",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "digital-id",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "digital-id",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "digital-id",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "digital-id-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "digital-id-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "multiple-modalities",
+      "count": 2,
+      "authorized": true
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "guardian-dependent-selection-dark",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "guardian-dependent-selection-dark",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "dependents": 2,
+      "selected": true
+    },
+    {
+      "name": "minor-academic-access",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "minor-academic-access",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "minor-restrictions",
+      "financeStatus": 403,
+      "trainingStatus": 200,
+      "financialDetailsHidden": true
+    },
+    {
+      "name": "financial-only-access",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "financial-only-access",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "mobileNav": "none",
+      "desktopNav": "flex"
+    },
+    {
+      "name": "financial-only-access",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "mobileNav": "grid",
+      "desktopNav": "none"
+    },
+    {
+      "name": "financial-only-restrictions",
+      "academicStatus": 403,
+      "financialStatus": 200
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "login",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/login-1440-light.png"
+    },
+    {
+      "name": "login",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/login-768-light.png"
+    },
+    {
+      "name": "login",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/login-390-light.png"
+    },
+    {
+      "name": "student-home",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/student-home-1440-light.png"
+    },
+    {
+      "name": "student-home",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/student-home-768-light.png"
+    },
+    {
+      "name": "student-home",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/student-home-390-light.png"
+    },
+    {
+      "name": "student-home",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/student-home-1440-dark.png"
+    },
+    {
+      "name": "student-home",
+      "width": 768,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/student-home-768-dark.png"
+    },
+    {
+      "name": "student-home",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/student-home-390-dark.png"
+    },
+    {
+      "name": "financial-overview",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-overview-1440-light.png"
+    },
+    {
+      "name": "financial-overview",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-overview-768-light.png"
+    },
+    {
+      "name": "financial-overview",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-overview-390-light.png"
+    },
+    {
+      "name": "financial-overview-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/financial-overview-dark-1440-dark.png"
+    },
+    {
+      "name": "financial-overview-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/financial-overview-dark-390-dark.png"
+    },
+    {
+      "name": "training-library",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/training-library-1440-light.png"
+    },
+    {
+      "name": "training-library",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/training-library-768-light.png"
+    },
+    {
+      "name": "training-library",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/training-library-390-light.png"
+    },
+    {
+      "name": "training-library-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/training-library-dark-1440-dark.png"
+    },
+    {
+      "name": "training-library-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/training-library-dark-390-dark.png"
+    },
+    {
+      "name": "notification-center",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/notification-center-1440-light.png"
+    },
+    {
+      "name": "notification-center",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/notification-center-768-light.png"
+    },
+    {
+      "name": "notification-center",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/notification-center-390-light.png"
+    },
+    {
+      "name": "notification-center-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/notification-center-dark-1440-dark.png"
+    },
+    {
+      "name": "notification-center-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/notification-center-dark-390-dark.png"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/multiple-modalities-home-1440-light.png"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/multiple-modalities-home-768-light.png"
+    },
+    {
+      "name": "multiple-modalities-home",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/multiple-modalities-home-390-light.png"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/academic-evolution-1440-light.png"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/academic-evolution-768-light.png"
+    },
+    {
+      "name": "academic-evolution",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/academic-evolution-390-light.png"
+    },
+    {
+      "name": "academic-evolution-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/academic-evolution-dark-1440-dark.png"
+    },
+    {
+      "name": "academic-evolution-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/academic-evolution-dark-390-dark.png"
+    },
+    {
+      "name": "attendance-history",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/attendance-history-1440-light.png"
+    },
+    {
+      "name": "attendance-history",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/attendance-history-768-light.png"
+    },
+    {
+      "name": "attendance-history",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/attendance-history-390-light.png"
+    },
+    {
+      "name": "attendance-history-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/attendance-history-dark-1440-dark.png"
+    },
+    {
+      "name": "attendance-history-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/attendance-history-dark-390-dark.png"
+    },
+    {
+      "name": "schedule",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/schedule-1440-light.png"
+    },
+    {
+      "name": "schedule",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/schedule-768-light.png"
+    },
+    {
+      "name": "schedule",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/schedule-390-light.png"
+    },
+    {
+      "name": "digital-id",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/digital-id-1440-light.png"
+    },
+    {
+      "name": "digital-id",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/digital-id-768-light.png"
+    },
+    {
+      "name": "digital-id",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/digital-id-390-light.png"
+    },
+    {
+      "name": "digital-id-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/digital-id-dark-1440-dark.png"
+    },
+    {
+      "name": "digital-id-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/digital-id-dark-390-dark.png"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/guardian-dependent-selection-1440-light.png"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/guardian-dependent-selection-768-light.png"
+    },
+    {
+      "name": "guardian-dependent-selection",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/guardian-dependent-selection-390-light.png"
+    },
+    {
+      "name": "guardian-dependent-selection-dark",
+      "width": 1440,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/guardian-dependent-selection-dark-1440-dark.png"
+    },
+    {
+      "name": "guardian-dependent-selection-dark",
+      "width": 390,
+      "theme": "dark",
+      "file": "docs/screenshots/goal17f/guardian-dependent-selection-dark-390-dark.png"
+    },
+    {
+      "name": "minor-academic-access",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/minor-academic-access-1440-light.png"
+    },
+    {
+      "name": "minor-academic-access",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/minor-academic-access-390-light.png"
+    },
+    {
+      "name": "financial-only-access",
+      "width": 1440,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-only-access-1440-light.png"
+    },
+    {
+      "name": "financial-only-access",
+      "width": 768,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-only-access-768-light.png"
+    },
+    {
+      "name": "financial-only-access",
+      "width": 390,
+      "theme": "light",
+      "file": "docs/screenshots/goal17f/financial-only-access-390-light.png"
+    }
+  ],
+  "loginCount": 5,
+  "logoutCount": 5,
+  "pageErrors": [],
+  "note": "Actual local Automotive/Martial Arts development organization; existing local demo accounts. No portal content was submitted or marked read."
+}

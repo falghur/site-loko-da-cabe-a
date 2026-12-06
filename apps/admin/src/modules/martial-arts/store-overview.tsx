@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
-import { Feedback } from '../../components/ui';
+import { Feedback, PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
 import { storeLinks } from './navigation';
 import { SchoolBack, SchoolTable } from './school-ui';
@@ -75,14 +75,14 @@ export function StoreOverview({ org, user }: { org: Organization; user: Identity
       costCents: cents.nullable(), profitCents: z.string().regex(/^-?\d+$/).nullable(),
     }).parse(await (await adminRequest(root + '/sales/margin?' + new URLSearchParams({ from, to }), { signal })).json()),
   });
-  return <section className="stock-page">
-    <h1>Loja</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Loja" description="Resumo operacional de vendas, estoque, pedidos e produtos." />
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     {links.length ? <nav className="stock-actions" aria-label="Seções da loja">
       {links.map(link => <Link className="button" key={link.path} to={link.path}>{link.name}</Link>)}{(can('products.read')||can('products.manage'))&&<Link className="button primary" to="/martial-arts/store/products#novo-produto">Cadastrar produto</Link>}
     </nav> : <Feedback title="Acesso negado" error/>}
     <div className="stock-grid">
-      {can('sales.read') && <section className="stock-card">
+      {can('sales.read') && <section className="stock-card school-panel">
         <h2>Vendas</h2>
         {totals.isPending ? <p role="status">Carregando vendas…</p> : totals.isError ? <p role="alert">Totais indisponíveis.</p> :
           <ul>
@@ -92,18 +92,18 @@ export function StoreOverview({ org, user }: { org: Organization; user: Identity
             <li>Saldo em aberto: {money(totals.data.outstandingCents)}</li>
           </ul>}
       </section>}
-      {can('inventory.read') && <section className="stock-card">
+      {can('inventory.read') && <section className="stock-card school-panel">
         <h2>Estoque</h2>
         {stock.isPending ? <p role="status">Carregando estoque…</p> : stock.isError ? <p role="alert">Estoque indisponível.</p> :
           <ul><li>Itens esgotados: {stock.data.outOfStock}</li><li>Itens com estoque baixo: {stock.data.lowStock}</li></ul>}
       </section>}
-      {can('orders.read') && <section className="stock-card">
+      {can('orders.read') && <section className="stock-card school-panel">
         <h2>Pedidos</h2>
         {requests.isPending ? <p role="status">Carregando pedidos…</p> : requests.isError ? <p role="alert">Pedidos indisponíveis.</p> :
           <ul><li>Pedidos pendentes: {requests.data.pending}</li><li>Consultas de disponibilidade: {requests.data.availabilityInquiries}</li><li>Prontos para retirada: {requests.data.ready}</li><li>Reservas vencidas: {requests.data.expired}</li></ul>}
       </section>}
     </div>
-    {can('inventory.read') && stock.data && <section className="stock-card">
+    {can('inventory.read') && stock.data && <section className="stock-card school-panel">
       <h2>Movimentações recentes</h2>
       {stock.data.movements.length ? <SchoolTable label="Movimentações recentes" columns={['Data', 'Item', 'Tipo', 'Físico', 'Reservado']}>
         {stock.data.movements.map(row => <tr key={row.id}>
@@ -113,7 +113,7 @@ export function StoreOverview({ org, user }: { org: Organization; user: Identity
         </tr>)}
       </SchoolTable> : <p>Nenhuma movimentação registrada.</p>}
     </section>}
-    {can('sales.read') && <section className="stock-card">
+    {can('sales.read') && <section className="stock-card school-panel">
       <h2>Produtos mais vendidos</h2>
       <div className="stock-actions">
         <label>De <input type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
@@ -129,7 +129,7 @@ export function StoreOverview({ org, user }: { org: Organization; user: Identity
         ranking.data.length ? <ol>{ranking.data.map(item => <li key={item.id}>{item.name} · {BigInt(item.quantity).toLocaleString('pt-BR')} un.</li>)}</ol> :
         <p>Nenhum produto vendido neste período.</p>}
     </section>}
-    {canReadMargin && validPeriod && <section className="stock-card">
+    {canReadMargin && validPeriod && <section className="stock-card school-panel">
       <h2>Margem no período</h2>
       <p>Considera todas as categorias no período selecionado.</p>
       {margin.isPending ? <p role="status">Carregando margem…</p> :

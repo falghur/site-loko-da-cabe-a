@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { Button, Loading } from "../../../components/ui";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Button, Loading, PageHeading } from "../../../components/ui";
 import { useInventory } from "./context";
 import { date } from "./format";
 import { PageButtons, Problem } from "./ui";
@@ -9,7 +9,9 @@ import type { LeadStatus } from "./api";
 
 const statuses: Record<LeadStatus, string> = { new: "Novo", in_progress: "Em atendimento", completed: "Concluído", archived: "Arquivado" };
 function vehicleName(snapshot: { brand: string | null; model: string | null; version: string | null; manufactureYear: number | null; modelYear: number | null } | null) {
-  return snapshot ? [snapshot.brand, snapshot.model, snapshot.version, snapshot.manufactureYear && `${snapshot.manufactureYear}/${snapshot.modelYear ?? "—"}`].filter(Boolean).join(" ") : "Contato geral";
+  if (!snapshot) return "Contato geral";
+  const year = snapshot.manufactureYear ? `${snapshot.manufactureYear}/${snapshot.modelYear ?? "—"}` : snapshot.modelYear;
+  return [snapshot.brand, snapshot.model, snapshot.version, year].filter(Boolean).join(" ");
 }
 function whatsapp(phone: string) {
   return `https://wa.me/${phone.replace("+", "")}?text=${encodeURIComponent("Olá! Estou retornando sua solicitação de contato.")}`;
@@ -17,9 +19,12 @@ function whatsapp(phone: string) {
 
 export function LeadsPage() {
   const { api, key, allowed } = useInventory();
+  const [url] = useSearchParams();
+  const arrival = url.get("chegada");
+  const upcomingArrivalId = arrival && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(arrival) ? arrival : undefined;
   const [filters, setFilters] = useState({ search: "", status: "", vehicleId: "", page: 1 });
   const vehicles = useQuery({ queryKey: [...key, "lead-vehicles"], queryFn: ({ signal }) => api.leadVehicles(signal), enabled: allowed("leads.read") });
-  const params = { search: filters.search, status: filters.status, vehicleId: filters.vehicleId, page: filters.page, pageSize: 20 };
+  const params = { search: filters.search, status: filters.status, vehicleId: upcomingArrivalId ? undefined : filters.vehicleId, upcomingArrivalId, page: filters.page, pageSize: 20 };
   const result = useQuery({ queryKey: [...key, "leads", params], queryFn: ({ signal }) => api.leads(params, signal), enabled: allowed("leads.read") });
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
@@ -27,11 +32,12 @@ export function LeadsPage() {
   }
   const records = result.data?.items ?? [];
   return <div className="stock-page">
-    <header className="stock-header"><div><h1>Interessados</h1><p>Solicitações de contato da organização ativa.</p></div></header>
+    <PageHeading title="Interessados" description={upcomingArrivalId ? "Solicitações associadas ao anúncio de chegada selecionado." : "Solicitações de contato da organização ativa."}
+      actions={upcomingArrivalId && <Link className="button" to="/automotive/arrivals">Voltar às próximas chegadas</Link>} />
     <form className="stock-filters stock-filter-top" onSubmit={filter}>
       <label className="field">Buscar por nome ou contato<input className="input" name="search" defaultValue={filters.search} maxLength={120} /></label>
       <label className="field">Situação<select name="status" defaultValue={filters.status}><option value="">Todas</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label className="field">Veículo<select name="vehicleId" defaultValue={filters.vehicleId}><option value="">Todos</option>{vehicles.data?.map(({ id, snapshot }) => <option value={id} key={id}>{vehicleName(snapshot)}</option>)}</select></label>
+      {!upcomingArrivalId && <label className="field">Veículo<select name="vehicleId" defaultValue={filters.vehicleId}><option value="">Todos</option>{vehicles.data?.map(({ id, snapshot }) => <option value={id} key={id}>{vehicleName(snapshot)}</option>)}</select></label>}
       <Button type="submit" className="primary">Filtrar</Button>
     </form>
     {vehicles.isError && <Problem error={vehicles.error} retry={() => void vehicles.refetch()} />}
@@ -42,10 +48,10 @@ export function LeadsPage() {
       <div className="stock-table-wrap"><table className="stock-table"><caption className="sr-only">Interessados recebidos</caption>
         <thead><tr><th scope="col">Pessoa</th><th scope="col">Veículo</th><th scope="col">Situação</th><th scope="col">Recebido</th><th scope="col">Ações</th></tr></thead>
         <tbody>{records.map((lead) => <tr key={lead.id}><td><Link className="stock-record" to={`/automotive/leads/${lead.id}`}>{lead.name}</Link><small>{lead.phone}{lead.email ? ` · ${lead.email}` : ""}</small></td>
-          <td>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</td><td>{statuses[lead.status]}</td><td>{date(lead.createdAt)}</td><td><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></td></tr>)}</tbody>
+          <td>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</td><td><span className="stock-badge">{statuses[lead.status]}</span></td><td>{date(lead.createdAt)}</td><td><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></td></tr>)}</tbody>
       </table></div>
       <ul className="stock-cards">{records.map((lead) => <li key={lead.id}><div><Link className="stock-record" to={`/automotive/leads/${lead.id}`}>{lead.name}</Link><small>{lead.phone}{lead.email ? ` · ${lead.email}` : ""}</small></div>
-        <span>{statuses[lead.status]}</span><span>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</span><small>{date(lead.createdAt)}</small><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></li>)}</ul>
+        <span className="stock-badge">{statuses[lead.status]}</span><span>{lead.arrivalTitle ? `Em breve: ${lead.arrivalTitle}` : vehicleName(lead.vehicleSnapshot)}</span><small>{date(lead.createdAt)}</small><a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></li>)}</ul>
       <p role="status">{result.data.total} solicitações</p>
       <PageButtons page={filters.page} hasMore={result.data.hasMore} setPage={(page) => setFilters({ ...filters, page })} />
     </>}

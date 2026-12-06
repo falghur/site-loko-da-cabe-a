@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolTable } from './school-ui';
+import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
 
 const stock = z.object({
   id: z.uuid(), sku: z.string(), name: z.string(), physical: z.number(), reserved: z.number(),
@@ -43,25 +44,25 @@ export function StoreInventory({ org, user }: { org: Organization; user: Identit
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
   const active = items.data?.items.find(row => row.id === selected);
-  return <section className="stock-page">
-    <h1>Estoque da loja</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Estoque da loja" description="Acompanhe quantidades físicas, reservas, disponibilidade e histórico por SKU." />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
-    <label>Buscar produto ou SKU<input value={search} maxLength={160} onChange={event => {
+    <label className="field school-search">Buscar produto ou SKU<input value={search} maxLength={160} onChange={event => {
       setSearch(event.currentTarget.value); setPage(1);
     }}/></label>
     {items.isPending ? <p role="status">Carregando estoque…</p> : items.isError ? <p role="alert">Estoque indisponível.</p> :
-      items.data.items.length ? <SchoolTable label="Estoque" columns={['Item', 'Físico', 'Reservado', 'Disponível', 'Mínimo', 'Situação', 'Ações']}>
+      items.data.items.length ? <section className="school-panel"><SchoolTable label="Estoque" columns={['Item', 'Físico', 'Reservado', 'Disponível', 'Mínimo', 'Situação', 'Ações']}>
         {items.data.items.map(row => <tr key={row.id}>
           <td>{row.name} · {row.sku}</td><td>{row.physical}</td><td>{row.reserved}</td>
-          <td>{row.available}</td><td>{row.minimum}</td><td>{labels[row.status]}</td>
+          <td>{row.available}</td><td>{row.minimum}</td><td><SchoolStatus tone={row.status === 'available' ? 'positive' : row.status === 'low' ? 'warning' : 'danger'}>{labels[row.status]}</SchoolStatus></td>
           <td><button onClick={() => { adjustment.reset(); select(row.id); setHistoryPage(1); }}>Abrir estoque</button></td>
         </tr>)}
-      </SchoolTable> : <p>Nenhum item encontrado.</p>}
+      </SchoolTable></section> : <p className="school-empty-state">Nenhum item encontrado.</p>}
     <div className="stock-actions">
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
       <button disabled={!items.data?.hasNext} onClick={() => setPage(page + 1)}>Próxima</button>
     </div>
-    {selected && <section>
+    {selected && <section className="school-panel">
       <h2>Movimentações {active?.sku}</h2>
       <button onClick={() => select('')}>Fechar movimentações</button>
       {active && org.permissions.includes('martial_arts.store.inventory.manage') && <form

@@ -122,6 +122,11 @@ export class StudentOperationsController {
       if (record.modalities.some((item) => item.classId)) await this.access.authorize(request, org, "martial_arts.classes.manage", true);
       if (record.modalities.some((item) => item.levelId)) await this.access.authorize(request, org, "martial_arts.graduation.manage", true);
       if (record.modalities.some((item) => item.planId)) await this.access.authorize(request, org, "martial_arts.charges.manage", true);
+      if (record.membershipAgreement) {
+        await this.access.authorize(request, org, "martial_arts.enrollments.manage", true);
+        await this.access.authorize(request, org, "martial_arts.classes.manage", true);
+        await this.access.authorize(request, org, "martial_arts.charges.manage", true);
+      }
     }
   }
 

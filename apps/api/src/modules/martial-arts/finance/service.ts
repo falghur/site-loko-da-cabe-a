@@ -1,6 +1,6 @@
-import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {planInput,planLifecycleInput,assignmentInput,chargeInput,chargeCorrectionInput,generateInput,paymentInput,reversalInput,familyGroupInput,familyMembersInput} from './contracts.js';
+import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {planInput,planLifecycleInput,assignmentInput,chargeInput,chargeCorrectionInput,generateInput,paymentInput,reversalInput,familyGroupInput,familyMembersInput} from './contracts.js';import {planQuery} from './contracts.js';
 import type { MartialTransaction } from '../database-types.js';
-type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInput>;type Charge=z.infer<typeof chargeInput>;type Generate=z.infer<typeof generateInput>;type Payment=z.infer<typeof paymentInput>;type Reversal=z.infer<typeof reversalInput>;type FamilyGroup=z.infer<typeof familyGroupInput>;type FamilyMembers=z.infer<typeof familyMembersInput>;
+type Plan=z.infer<typeof planInput>;type PlanQuery=z.infer<typeof planQuery>;type Assignment=z.infer<typeof assignmentInput>;type Charge=z.infer<typeof chargeInput>;type Generate=z.infer<typeof generateInput>;type Payment=z.infer<typeof paymentInput>;type Reversal=z.infer<typeof reversalInput>;type FamilyGroup=z.infer<typeof familyGroupInput>;type FamilyMembers=z.infer<typeof familyMembersInput>;
 @Injectable() export class Finance {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}private get db(){return this.database.connections.martialArts.db;}
  async savePlan(org:string,id:string|null,actor:string,v:Plan){return this.db.transaction(async tx=>{
@@ -9,27 +9,50 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
   const officialIds=new Set(fixedModalities.map(row=>String(row.id)));
   const {rows:existingLinks}=id?await tx.execute(sql`SELECT discipline_id AS id FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${id}`):{rows:[]};
   const existingIds=new Set(existingLinks.map(row=>String(row.id)));
-  if(v.disciplineIds.length){
-   const {rows}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id IN (${sql.join(v.disciplineIds.map(x=>sql`${x}`),sql`, `)}) FOR SHARE`);
-   if(rows.length!==v.disciplineIds.length)throw new ConflictException('Modalidade não encontrada.');
-   if(fixedModalities.length&&v.disciplineIds.some(value=>!officialIds.has(value)&&!existingIds.has(value)))throw new ConflictException('Planos novos devem usar somente modalidades oficiais; vínculos históricos foram mantidos.');
-  }
-  const selectedIds=v.disciplineIds.filter(value=>!fixedModalities.length||officialIds.has(value));
+  const requestedIds=v.modalities.map(item=>item.disciplineId);
+  const {rows:disciplines}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id IN (${sql.join(requestedIds.map(x=>sql`${x}`),sql`, `)}) FOR SHARE`);
+  if(disciplines.length!==requestedIds.length)throw new ConflictException('Uma ou mais modalidades não foram encontradas.');
+  if(fixedModalities.length&&requestedIds.some(value=>!officialIds.has(value)&&!existingIds.has(value)))throw new ConflictException('Planos novos devem usar somente modalidades oficiais; vínculos históricos foram mantidos.');
+  const selected=v.modalities.filter(item=>!fixedModalities.length||officialIds.has(item.disciplineId));
+  const active=v.status==='active';
+  const available=active&&v.availableForEnrollment;
   let saved:string;
   if(id){
-   const {rows:[r]}=await tx.execute(sql`UPDATE platform.financial_plans SET name=${v.name},description=${v.description},price_cents=${v.priceCents},interval_months=${v.intervalMonths},active=${v.active},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND archived_at IS NULL AND revision=${v.revision} RETURNING id`);
+   const {rows:[r]}=await tx.execute(sql`UPDATE platform.financial_plans SET name=${v.name},description=${v.description},price_cents=${v.priceCents},interval_months=${v.intervalMonths},active=${active},target_audience=${v.audience},available_for_enrollment=${available},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND archived_at IS NULL AND revision=${v.revision} RETURNING id`);
    if(!r)throw new ConflictException('Plano ausente ou alterado.');saved=String(r.id);
    if(fixedModalities.length)await tx.execute(sql`DELETE FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${saved} AND discipline_id IN (${sql.join([...officialIds].map(value=>sql`${value}`),sql`, `)})`);
    else await tx.execute(sql`DELETE FROM platform.financial_plan_disciplines WHERE organization_id=${org} AND plan_id=${saved}`);
   }else{
    if(v.revision!==0)throw new ConflictException('Revisão inválida.');
-   const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.financial_plans (organization_id,name,description,price_cents,interval_months,active) VALUES (${org},${v.name},${v.description},${v.priceCents},${v.intervalMonths},${v.active}) RETURNING id`);saved=String(r.id);
+   const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.financial_plans (organization_id,name,description,price_cents,interval_months,active,target_audience,available_for_enrollment) VALUES (${org},${v.name},${v.description},${v.priceCents},${v.intervalMonths},${active},${v.audience},${available}) RETURNING id`);saved=String(r.id);
   }
-  for(const d of selectedIds)await tx.execute(sql`INSERT INTO platform.financial_plan_disciplines (organization_id,plan_id,discipline_id) VALUES (${org},${saved},${d})`);
+  for(const item of selected)await tx.execute(sql`INSERT INTO platform.financial_plan_disciplines (organization_id,plan_id,discipline_id,weekly_lessons) VALUES (${org},${saved},${item.disciplineId},${item.weeklyLessons})`);
   await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'plan',${saved},${id?'updated':'created'})`);return {id:saved,revision:v.revision+1};
  });}
  async assign(org:string,actor:string,v:Assignment){return this.db.transaction(tx=>this.assignInTransaction(tx,org,actor,v));}
- async assignInTransaction(tx:MartialTransaction,org:string,actor:string,v:Assignment){const {rows:[plan]}=await tx.execute(sql`SELECT interval_months AS interval FROM platform.financial_plans WHERE organization_id=${org} AND id=${v.planId} AND active FOR SHARE`);if(!plan)throw new ConflictException('Plano indisponível.');const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${v.studentId} FOR SHARE`);if(!student)throw new ConflictException('Aluno não encontrado.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.student_plans (organization_id,student_id,plan_id,agreed_cents,interval_months,starts_on,ends_on,due_day) VALUES (${org},${v.studentId},${v.planId},${v.agreedCents},${plan.interval},${v.startsOn},${v.endsOn},${v.dueDay}) RETURNING id`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'student_plan',${r.id},'assigned')`);return r;}
+ async assignInTransaction(tx:MartialTransaction,org:string,actor:string,v:Assignment){
+  const {rows:[plan]}=await tx.execute(sql`SELECT interval_months AS interval,target_audience AS audience FROM platform.financial_plans
+   WHERE organization_id=${org} AND id=${v.planId} AND active AND available_for_enrollment AND archived_at IS NULL FOR SHARE`);
+  if(!plan)throw new ConflictException('Plano indisponível para novas matrículas.');
+  const {rows:[student]}=await tx.execute(sql`SELECT id,CASE WHEN date_of_birth IS NULL THEN NULL
+   ELSE extract(year FROM age(${v.startsOn}::date,date_of_birth))::int END AS age
+   FROM platform.students WHERE organization_id=${org} AND id=${v.studentId} FOR UPDATE`);
+  if(!student)throw new ConflictException('Aluno não encontrado.');
+  if(plan.audience==='adult'&&(student.age===null||Number(student.age)<18))throw new ConflictException('Este plano é destinado a adultos.');
+  if(plan.audience==='children'&&(student.age===null||Number(student.age)>=18))throw new ConflictException('Este plano é destinado a crianças e adolescentes.');
+  const {rows:[overlap]}=await tx.execute(sql`SELECT id FROM platform.student_plans
+   WHERE organization_id=${org} AND student_id=${v.studentId} AND active
+    AND (ends_on IS NULL OR ends_on>=${v.startsOn}::date)
+    AND (${v.endsOn}::date IS NULL OR starts_on<=${v.endsOn}::date)
+   LIMIT 1 FOR UPDATE`);
+  if(overlap)throw new ConflictException('O aluno já tem um contrato ou plano financeiro vigente neste período.');
+  const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.student_plans
+   (organization_id,student_id,plan_id,agreed_cents,interval_months,starts_on,ends_on,due_day)
+   VALUES (${org},${v.studentId},${v.planId},${v.agreedCents},${plan.interval},${v.startsOn},${v.endsOn},${v.dueDay}) RETURNING id`);
+  await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type)
+   VALUES (${org},${actor},'student_plan',${r.id},'assigned')`);
+  return r;
+ }
  async issue(org:string,actor:string,v:Charge){return this.db.transaction(async tx=>{const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.charges (organization_id,student_id,kind,description,original_cents,discount_cents,discount_reason,discount_source,due_date,created_by) VALUES (${org},${v.studentId},${v.kind},${v.description},${v.originalCents},${v.discountCents},${v.discountReason},${v.discountCents>0?'manual':'none'},${v.dueDate},${actor}) RETURNING id,revision`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${r.id},'issued')`);return r;});}
  async generate(org:string,actor:string,v:Generate){
   return this.db.transaction(async tx=>{
@@ -43,15 +66,34 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
     WHERE h.organization_id=${org} AND h.student_plan_id=${v.studentPlanId} AND h.period_start=${v.periodStart}
    `);
    if(previous) return {...previous,created:false};
-   const {rows:[valid]}=await tx.execute(sql`SELECT ${v.periodStart}::date >= date_trunc('month',${p.start}::date)::date AND (${p.finish}::date IS NULL OR ${v.periodStart}::date <= ${p.finish}::date) AND (((extract(year from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int*12)+extract(month from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int) % ${p.interval}::int)=0 AS valid`);
+   const {rows:[contract]}=await tx.execute(sql`SELECT EXISTS(SELECT 1 FROM platform.student_plan_modalities
+     WHERE organization_id=${org} AND student_plan_id=${v.studentPlanId}) AS configured`);
+   const {rows:[valid]}=await tx.execute(sql`SELECT
+     (CASE WHEN ${Boolean(contract.configured)} THEN ${v.periodStart}::date >= ${p.start}::date
+       ELSE ${v.periodStart}::date >= date_trunc('month',${p.start}::date)::date END)
+     AND (${p.finish}::date IS NULL OR ${v.periodStart}::date <= ${p.finish}::date)
+     AND (((extract(year from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int*12)
+       +extract(month from age(${v.periodStart}::date,date_trunc('month',${p.start}::date)))::int) % ${p.interval}::int)=0 AS valid`);
    if(!valid.valid||v.discountCents>Number(p.price))throw new ConflictException('Período ou desconto inválido.');
+   if(contract.configured){
+    const {rows:[overlap]}=await tx.execute(sql`SELECT other.id FROM platform.student_plans other
+      WHERE other.organization_id=${org} AND other.student_id=${p.student} AND other.active AND other.id<>${v.studentPlanId}
+        AND ${v.periodStart}::date>=other.starts_on AND (other.ends_on IS NULL OR ${v.periodStart}::date<=other.ends_on)
+      LIMIT 1 FOR UPDATE`);
+    if(overlap)throw new ConflictException('Já existe outro contrato vigente para este período de mensalidade.');
+   }
    let discountCents=v.discountCents,discountReason=v.discountReason,discountSource='none',discountSnapshot=null as Record<string,unknown>|null;
    if(v.discountCents>0)discountSource='manual';
    else{
     const {rows:[group]}=await tx.execute(sql`SELECT g.id,g.name,g.discount_enabled AS enabled,g.discount_percent AS percent,g.discount_scope AS scope,g.primary_student_id AS primary,g.minimum_eligible_students AS minimum,g.revision FROM platform.family_group_members m JOIN platform.family_groups g ON g.organization_id=m.organization_id AND g.id=m.family_group_id WHERE m.organization_id=${org} AND m.student_id=${p.student} FOR UPDATE OF g`);
     if(group){
      await tx.execute(sql`SELECT s.id FROM platform.family_group_members m JOIN platform.students s ON s.organization_id=m.organization_id AND s.id=m.student_id WHERE m.organization_id=${org} AND m.family_group_id=${group.id} ORDER BY s.id FOR UPDATE OF s`);
-     const {rows:[eligibility]}=await tx.execute(sql`SELECT count(DISTINCT s.id)::int AS count,bool_or(s.id=${p.student}) AS student_eligible,bool_or(s.id=g.primary_student_id) AS primary_eligible FROM platform.family_groups g JOIN platform.family_group_members m ON m.organization_id=g.organization_id AND m.family_group_id=g.id JOIN platform.students s ON s.organization_id=m.organization_id AND s.id=m.student_id JOIN platform.student_plans sp ON sp.organization_id=s.organization_id AND sp.student_id=s.id AND sp.active AND ${v.periodStart}::date>=date_trunc('month',sp.starts_on)::date AND (sp.ends_on IS NULL OR ${v.periodStart}::date<=sp.ends_on) AND (((extract(year from age(${v.periodStart}::date,date_trunc('month',sp.starts_on)))::int*12)+extract(month from age(${v.periodStart}::date,date_trunc('month',sp.starts_on)))::int)%sp.interval_months)=0 WHERE g.organization_id=${org} AND g.id=${group.id} AND s.status='active'`);
+     const {rows:[eligibility]}=await tx.execute(sql`SELECT count(DISTINCT s.id)::int AS count,bool_or(s.id=${p.student}) AS student_eligible,bool_or(s.id=g.primary_student_id) AS primary_eligible FROM platform.family_groups g JOIN platform.family_group_members m ON m.organization_id=g.organization_id AND m.family_group_id=g.id JOIN platform.students s ON s.organization_id=m.organization_id AND s.id=m.student_id JOIN platform.student_plans sp ON sp.organization_id=s.organization_id AND sp.student_id=s.id AND sp.active
+       AND ((EXISTS(SELECT 1 FROM platform.student_plan_modalities cm WHERE cm.organization_id=sp.organization_id AND cm.student_plan_id=sp.id)
+          AND ${v.periodStart}::date>=sp.starts_on AND (sp.ends_on IS NULL OR ${v.periodStart}::date<=sp.ends_on))
+         OR (NOT EXISTS(SELECT 1 FROM platform.student_plan_modalities cm WHERE cm.organization_id=sp.organization_id AND cm.student_plan_id=sp.id)
+          AND ${v.periodStart}::date>=date_trunc('month',sp.starts_on)::date AND (sp.ends_on IS NULL OR ${v.periodStart}::date<=sp.ends_on)))
+       AND (((extract(year from age(${v.periodStart}::date,date_trunc('month',sp.starts_on)))::int*12)+extract(month from age(${v.periodStart}::date,date_trunc('month',sp.starts_on)))::int)%sp.interval_months)=0 WHERE g.organization_id=${org} AND g.id=${group.id} AND s.status='active'`);
      const eligible=Number(eligibility.count),primaryEligible=Boolean(eligibility.primary_eligible);
      const applies=Boolean(group.enabled)&&Number(group.percent)>0&&eligible>=Number(group.minimum)&&Boolean(eligibility.student_eligible)&&(group.scope==='all_members'||(String(p.student)!==String(group.primary)&&primaryEligible));
      if(applies){
@@ -68,18 +110,29 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
  async pay(org:string,charge:string,actor:string,v:Payment){return this.db.transaction(async tx=>{const {rows:[c]}=await tx.execute(sql`SELECT original_cents-discount_cents-COALESCE((SELECT sum(amount_cents) FROM platform.payments WHERE organization_id=${org} AND charge_id=${charge} AND reversed_at IS NULL),0) AS balance,revision,cancelled_at AS cancelled FROM platform.charges WHERE organization_id=${org} AND id=${charge} FOR UPDATE`);if(!c||c.cancelled||Number(c.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');if(BigInt(v.amountCents)>BigInt(String(c.balance)))throw new ConflictException('Pagamento excede o saldo.');const {rows:[p]}=await tx.execute(sql`INSERT INTO platform.payments (organization_id,charge_id,amount_cents,payment_date,method,reference,notes,created_by) VALUES (${org},${charge},${v.amountCents},${v.date},${v.method},${v.reference},${v.notes},${actor}) RETURNING id`);await tx.execute(sql`UPDATE platform.charges SET revision=revision+1 WHERE organization_id=${org} AND id=${charge}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'payment',${p.id},'recorded')`);return {id:p.id,revision:v.revision+1};});}
  async paymentKind(org:string,payment:string){const {rows:[row]}=await this.db.execute(sql`SELECT c.kind FROM platform.payments p JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id WHERE p.organization_id=${org} AND p.id=${payment}`);return row?.kind??null;}
  async reverse(org:string,payment:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[p]}=await tx.execute(sql`SELECT charge_id AS charge FROM platform.payments WHERE organization_id=${org} AND id=${payment}`);if(!p)throw new ConflictException('Pagamento não encontrado.');const {rows:[c]}=await tx.execute(sql`SELECT revision FROM platform.charges WHERE organization_id=${org} AND id=${p.charge} FOR UPDATE`);if(Number(c?.revision)!==v.revision)throw new ConflictException('Cobrança alterada.');const {rows:[updated]}=await tx.execute(sql`UPDATE platform.payments SET reversed_at=now(),reversed_by=${actor},reversal_reason=${v.reason} WHERE organization_id=${org} AND id=${payment} AND reversed_at IS NULL RETURNING id`);if(!updated)throw new ConflictException('Pagamento já estornado.');await tx.execute(sql`UPDATE platform.charges SET revision=revision+1 WHERE organization_id=${org} AND id=${p.charge}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'payment',${payment},'reversed')`);return {revision:v.revision+1};});}
- async plans(org:string,page:number){
+ async plans(org:string,query:PlanQuery){
   const {rows}=await this.db.execute(sql`
    SELECT p.id,p.name,p.description,p.price_cents AS "priceCents",p.interval_months AS "intervalMonths",
-     p.active,p.revision,p.archived_at AS "archivedAt",
-     ARRAY(SELECT d.discipline_id FROM platform.financial_plan_disciplines d
-       WHERE d.organization_id=p.organization_id AND d.plan_id=p.id ORDER BY d.discipline_id) AS "disciplineIds",
+     p.active,p.revision,p.archived_at AS "archivedAt",p.target_audience AS audience,
+     p.available_for_enrollment AS "availableForEnrollment",
+     COALESCE((SELECT json_agg(json_build_object('disciplineId',d.discipline_id,'name',disc.name,'weeklyLessons',d.weekly_lessons) ORDER BY disc.name)
+       FROM platform.financial_plan_disciplines d JOIN platform.disciplines disc ON disc.organization_id=d.organization_id AND disc.id=d.discipline_id
+       WHERE d.organization_id=p.organization_id AND d.plan_id=p.id),'[]'::json) AS modalities,
      (SELECT count(DISTINCT sp.student_id)::int FROM platform.student_plans sp
        WHERE sp.organization_id=p.organization_id AND sp.plan_id=p.id) AS "studentCount"
    FROM platform.financial_plans p WHERE p.organization_id=${org}
-   ORDER BY p.archived_at NULLS FIRST,p.name,p.id LIMIT 21 OFFSET ${(page-1)*20}
+     AND (${query.kind}='all' OR (${query.kind}='individual' AND (SELECT count(*) FROM platform.financial_plan_disciplines d WHERE d.organization_id=p.organization_id AND d.plan_id=p.id)=1)
+       OR (${query.kind}='combined' AND (SELECT count(*) FROM platform.financial_plan_disciplines d WHERE d.organization_id=p.organization_id AND d.plan_id=p.id)>1))
+     AND (${query.audience}='all' OR p.target_audience=${query.audience})
+     AND (${query.status}='all' OR (${query.status}='archived' AND p.archived_at IS NOT NULL)
+       OR (${query.status}='active' AND p.active AND p.archived_at IS NULL)
+       OR (${query.status}='draft' AND NOT p.active AND p.archived_at IS NULL))
+     AND (${query.availability}='all' OR (${query.availability}='available' AND p.available_for_enrollment)
+       OR (${query.availability}='unavailable' AND NOT p.available_for_enrollment))
+   ORDER BY p.archived_at NULLS FIRST,p.name,p.id LIMIT 21 OFFSET ${(query.page-1)*20}
   `);
-  return {items:rows.slice(0,20),hasNext:rows.length>20,page};
+  const items=rows.slice(0,20).map(row=>({...row,status:row.archivedAt?'archived':row.active?'active':'draft'}));
+  return {items,hasNext:rows.length>20,page:query.page};
  }
  async changePlanLifecycle(org:string,id:string,actor:string,input:z.infer<typeof planLifecycleInput>){
   return this.db.transaction(async tx=>{
@@ -100,6 +153,7 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
     if(plan.archivedAt) throw new ConflictException('Este plano já foi arquivado.');
     await tx.execute(sql`
      UPDATE platform.financial_plans SET active=${action==='activate'},
+       available_for_enrollment=CASE WHEN ${action==='activate'} THEN available_for_enrollment ELSE false END,
        archived_at=CASE WHEN ${action==='archive'} THEN now() ELSE NULL END,
        revision=revision+1,updated_at=now()
      WHERE organization_id=${org} AND id=${id}
@@ -112,7 +166,14 @@ type Plan=z.infer<typeof planInput>;type Assignment=z.infer<typeof assignmentInp
    return {id,revision:input.revision+1};
   });
  }
- async assignments(org:string,page:number,studentId:string|null){const {rows}=await this.db.execute(sql`SELECT sp.id,sp.student_id AS "studentId",s.full_name AS "studentName",sp.plan_id AS "planId",p.name AS "planName",sp.agreed_cents AS "agreedCents",sp.interval_months AS "intervalMonths",sp.starts_on AS "startsOn",sp.ends_on AS "endsOn",sp.due_day AS "dueDay",sp.active,sp.revision FROM platform.student_plans sp JOIN platform.students s ON s.organization_id=sp.organization_id AND s.id=sp.student_id JOIN platform.financial_plans p ON p.organization_id=sp.organization_id AND p.id=sp.plan_id WHERE sp.organization_id=${org} AND (${studentId}::uuid IS NULL OR sp.student_id=${studentId}::uuid) ORDER BY s.full_name,sp.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async assignments(org:string,page:number,studentId:string|null){const {rows}=await this.db.execute(sql`SELECT sp.id,sp.student_id AS "studentId",s.full_name AS "studentName",sp.plan_id AS "planId",p.name AS "planName",sp.agreed_cents AS "agreedCents",sp.interval_months AS "intervalMonths",sp.starts_on AS "startsOn",sp.ends_on AS "endsOn",sp.due_day AS "dueDay",sp.active,sp.revision,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('disciplineId',m.discipline_id,'name',m.discipline_name,'weeklyLessons',m.weekly_lessons,
+    'slots',(SELECT COALESCE(jsonb_agg(jsonb_build_object('className',slot.class_name_snapshot,'weekday',slot.weekday,
+      'startsAt',to_char(slot.starts_at,'HH24:MI'),'endsAt',to_char(slot.ends_at,'HH24:MI')) ORDER BY slot.weekday,slot.starts_at),'[]'::jsonb)
+      FROM platform.student_plan_class_slots slot WHERE slot.organization_id=m.organization_id AND slot.student_plan_id=m.student_plan_id AND slot.discipline_id=m.discipline_id)) ORDER BY m.discipline_name)
+    FROM platform.student_plan_modalities m WHERE m.organization_id=sp.organization_id AND m.student_plan_id=sp.id),'[]'::jsonb) AS modalities
+  FROM platform.student_plans sp JOIN platform.students s ON s.organization_id=sp.organization_id AND s.id=sp.student_id JOIN platform.financial_plans p ON p.organization_id=sp.organization_id AND p.id=sp.plan_id
+  WHERE sp.organization_id=${org} AND (${studentId}::uuid IS NULL OR sp.student_id=${studentId}::uuid) ORDER BY s.full_name,sp.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
  async charges(
    org: string, page: number, studentId: string | null, search = '',
    status: 'all' | 'open' | 'paid' | 'cancelled' = 'all',

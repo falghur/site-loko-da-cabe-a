@@ -1,6 +1,6 @@
 import {
   ArgumentsHost, BadRequestException, Body, Catch, Controller, ForbiddenException, Get, Header, HttpCode,
-  HttpException, Inject, Param, Post, Query, Req, Res, UseFilters,
+  HttpException, Inject, NotFoundException, Param, Post, Put, Query, Req, Res, UseFilters,
 } from "@nestjs/common";
 import { serializeCookie, SESSION_DURATION_SECONDS, verifyLoginChallenge } from "@platform/auth-security/security";
 import { safeEqual } from "@platform/auth-security/security";
@@ -12,16 +12,27 @@ import { parse } from "../../automotive/inventory/contracts.js";
 import { uuid } from "../content/contracts.js";
 import { PortalAccess } from "./access.service.js";
 import { PortalAuth } from "./auth.service.js";
+import { PortalAnnouncements, announcementAudienceInput, announcementSettingsInput } from "./announcements.service.js";
+import { z } from "zod";
+import { PortalPush, deviceInput, pushSettingsInput, removeInput } from "./push/service.js";
+import { TrainingLibrary } from "../training-library/service.js";
+import { TrainingRoutines } from "../training-library/routines.service.js";
 import {
   changePortalAccountStatus, createPortalInvitationBatch, createPortalRecovery, portalActivation,
-  portalInvitationToken, portalLogin, portalPasswordChange, portalRecovery,
+  portalInvitationToken, portalLogin, portalPasswordChange, portalRecovery, portalContractRequest,
+  approvePortalContractRequest, rejectPortalContractRequest,
 } from "./contracts.js";
 
 type Reply = { header(name: string, value: string | string[]): void; status(code: number): Reply; send(body?: unknown): void };
 
 @Catch()
-class PortalErrors {
+export class PortalErrors {
   catch(error: unknown, host: ArgumentsHost) {
+    if (!(error instanceof HttpException)) {
+      const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      const detail = cause instanceof Error ? cause as Error & { code?: string; constraint?: string } : null;
+      console.error("Falha interna em rota do portal:", detail?.name ?? "erro desconhecido", detail?.code ?? "", detail?.constraint ?? "");
+    }
     const reply = host.switchToHttp().getResponse<Reply>();
     const status = error instanceof HttpException ? error.getStatus() : 503;
     const response = error instanceof HttpException ? error.getResponse() : undefined;
@@ -62,7 +73,103 @@ function portalCookie(secure: boolean, type: "session" | "login") {
 @Controller("admin/martial-arts/:organizationId/portal-access")
 @UseFilters(PortalErrors)
 export class AdminPortalAccessController {
-  constructor(@Inject(SchoolAccess) private readonly access: SchoolAccess, @Inject(PortalAccess) private readonly service: PortalAccess) {}
+  constructor(@Inject(SchoolAccess) private readonly access: SchoolAccess, @Inject(PortalAccess) private readonly service: PortalAccess,
+    @Inject(PortalAuth) private readonly auth: PortalAuth, @Inject(PortalAnnouncements) private readonly announcements: PortalAnnouncements, @Inject(PortalPush) private readonly push: PortalPush) {}
+
+  @Get("push-settings") @Header("Cache-Control", "no-store, private")
+  async pushSettings(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw);
+    await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.push.settings(org);
+  }
+
+  @Put("push-settings") @Header("Cache-Control", "no-store, private")
+  async savePushSettings(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
+    const org = parse(uuid, raw);
+    await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    return this.push.saveSettings(org, readJson(pushSettingsInput, body));
+  }
+
+  @Get("announcements") @Header("Cache-Control", "no-store, private")
+  async announcementsList(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.announcements.list(org);
+  }
+
+  @Get("announcements/audience-options") @Header("Cache-Control", "no-store, private")
+  async announcementAudienceOptions(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.announcements.audienceOptions(org);
+  }
+
+  @Post("announcements/preview") @Header("Cache-Control", "no-store, private")
+  async announcementsPreview(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.announcements.preview(org, readJson(announcementAudienceInput, body));
+  }
+
+  @Post("announcements") @Header("Cache-Control", "no-store, private")
+  async announcementCreate(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    return this.announcements.save(org, actor, null, body);
+  }
+
+  @Put("announcements/:announcementId") @Header("Cache-Control", "no-store, private")
+  async announcementUpdate(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("announcementId") rawId: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    return this.announcements.save(org, actor, parse(uuid, rawId), body);
+  }
+
+  @Post("announcements/:announcementId/publish") @Header("Cache-Control", "no-store, private")
+  async announcementPublish(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("announcementId") rawId: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    const input = readJson(z.object({ revision: z.number().int().positive() }), body);
+    return this.announcements.publish(org, parse(uuid, rawId), input.revision);
+  }
+
+  @Post("announcements/:announcementId/archive") @Header("Cache-Control", "no-store, private")
+  async announcementArchive(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("announcementId") rawId: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    const input = readJson(z.object({ revision: z.number().int().positive() }), body);
+    return this.announcements.archive(org, parse(uuid, rawId), input.revision);
+  }
+
+  @Get("announcement-settings") @Header("Cache-Control", "no-store, private")
+  async announcementSettings(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.announcements.settings(org);
+  }
+
+  @Put("announcement-settings") @Header("Cache-Control", "no-store, private")
+  async announcementSettingsSave(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
+    const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    return this.announcements.saveSettings(org, readJson(announcementSettingsInput, body));
+  }
+
+  @Get("contract-requests") @Header("Cache-Control", "no-store, private")
+  async contractRequests(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw);
+    await this.access.authorize(request, org, "martial_arts.portal.manage");
+    return this.auth.adminContractRequests(org);
+  }
+
+  @Post("contract-requests/:requestId/approve") @Header("Cache-Control", "no-store, private")
+  async approveContractRequest(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("requestId") rawId: string, @Body() body: unknown) {
+    const org = parse(uuid, raw);
+    const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    await this.access.authorize(request, org, "martial_arts.enrollments.manage", true);
+    await this.access.authorize(request, org, "martial_arts.charges.manage", true);
+    const input = readJson(approvePortalContractRequest, body);
+    return this.auth.decideContractRequest(org, actor, parse(uuid, rawId), input.revision, input.agreement);
+  }
+
+  @Post("contract-requests/:requestId/reject") @Header("Cache-Control", "no-store, private")
+  async rejectContractRequest(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("requestId") rawId: string, @Body() body: unknown) {
+    const org = parse(uuid, raw);
+    const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
+    const input = readJson(rejectPortalContractRequest, body);
+    return this.auth.decideContractRequest(org, actor, parse(uuid, rawId), input.revision, null);
+  }
 
   @Get("recipients") @Header("Cache-Control", "no-store, private")
   async recipients(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Query("q") query?: string) {
@@ -132,7 +239,127 @@ export class AdminPortalAccessController {
 @Controller("portal")
 @UseFilters(PortalErrors)
 export class PortalController {
-  constructor(@Inject(PortalAuth) private readonly auth: PortalAuth) {}
+  constructor(@Inject(PortalAuth) private readonly auth: PortalAuth, @Inject(PortalAnnouncements) private readonly announcements: PortalAnnouncements,
+    @Inject(TrainingLibrary) private readonly trainingLibrary: TrainingLibrary,
+    @Inject(TrainingRoutines) private readonly trainingRoutines: TrainingRoutines, @Inject(PortalPush) private readonly push: PortalPush) {}
+
+  @Get("push/settings") @Header("Cache-Control", "no-store, private")
+  async devicePushSettings(@Req() request: AuthRequest) {
+    const secure = bridge(request);
+    const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.push.deviceSettings(await this.auth.organizationId(), row.userId, row.id);
+  }
+
+  @Post("push/register") @Header("Cache-Control", "no-store, private")
+  async registerPush(@Req() request: AuthRequest, @Body() body: unknown) {
+    const secure = bridge(request, true);
+    const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    csrf(request, token);
+    return this.push.register(await this.auth.organizationId(), row.userId, row.id, readJson(deviceInput, body));
+  }
+
+  @Post("push/remove") @Header("Cache-Control", "no-store, private")
+  async removePush(@Req() request: AuthRequest, @Body() body: unknown) {
+    const secure = bridge(request, true);
+    const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    csrf(request, token);
+    return this.push.remove(await this.auth.organizationId(), row.userId, row.id, readJson(removeInput, body).endpoint);
+  }
+
+  private async libraryStudent(request: AuthRequest, rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    const studentId = parse(uuid, rawId);
+    const dependent = (await this.auth.dependents(row.userId)).dependents.find((item) => item.id === studentId);
+    if (!dependent || !dependent.academicAccess) throw new NotFoundException("Biblioteca não disponível.");
+    return { organizationId: await this.auth.organizationId(), studentId, dependent, userId: row.userId };
+  }
+
+  @Get("training-library/:studentId") @Header("Cache-Control", "no-store, private")
+  async trainingLibraryList(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const { organizationId, studentId, dependent, userId } = await this.libraryStudent(request, rawId);
+    return this.trainingLibrary.listForStudent(organizationId, userId, studentId, dependent.academicAccess);
+  }
+
+  @Get("training-library/:studentId/materials/:materialId/assets/:assetId/:kind") @Header("Cache-Control", "no-store, private")
+  async trainingLibraryAsset(@Req() request: AuthRequest, @Param("studentId") rawId: string,
+    @Param("materialId") rawMaterialId: string, @Param("assetId") rawAssetId: string, @Param("kind") kind: string,
+    @Res() reply: Reply) {
+    const { organizationId, studentId, dependent, userId } = await this.libraryStudent(request, rawId);
+    if (kind !== "thumbnail" && kind !== "content") throw new NotFoundException("Arquivo não encontrado.");
+    const data = await this.trainingLibrary.studentAsset(organizationId, studentId, parse(uuid, rawMaterialId),
+      parse(uuid, rawAssetId), dependent.academicAccess, kind === "thumbnail", requestHeader(request, "range"), userId);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Content-Security-Policy", "default-src 'none'; sandbox");
+    if ("headers" in data) {
+      for (const [name, value] of Object.entries(data.headers)) reply.header(name, String(value));
+      return reply.status(data.status).send(data.stream);
+    }
+    if ("getStream" in data) return reply.send(data);
+    const file = data as { stream: import("node:fs").ReadStream; type: string; length: number };
+    reply.header("Content-Type", file.type);
+    reply.header("Content-Length", String(file.length));
+    reply.header("Content-Disposition", kind === "thumbnail" ? "inline" : `attachment; filename="arquivo"`);
+    return reply.send(file.stream);
+  }
+
+  @Get("training-routines/:studentId") @Header("Cache-Control", "no-store, private")
+  async trainingRoutinesList(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const { organizationId, studentId, dependent, userId } = await this.libraryStudent(request, rawId);
+    const canRecord = await this.auth.isStudentAccount(userId, studentId);
+    return this.trainingRoutines.portalData(organizationId, studentId, dependent.academicAccess, canRecord);
+  }
+
+  private async trainingRoutineActor(request: AuthRequest, rawId: string) {
+    const secure = bridge(request, true);
+    const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    csrf(request, token);
+    const studentId = parse(uuid, rawId);
+    const dependent = (await this.auth.dependents(row.userId)).dependents.find((item) => item.id === studentId);
+    if (!dependent?.academicAccess) throw new NotFoundException("Rotina não encontrada.");
+    if (!await this.auth.isStudentAccount(row.userId, studentId)) throw new ForbiddenException("Somente o aluno pode registrar a própria prática.");
+    return { organizationId: await this.auth.organizationId(), studentId, actor: row.userId };
+  }
+
+  @Post("training-routines/:studentId/sessions") @Header("Cache-Control", "no-store, private")
+  async trainingRoutineStart(@Req() request: AuthRequest, @Param("studentId") rawStudentId: string, @Body() raw: unknown) {
+    const { organizationId, studentId } = await this.trainingRoutineActor(request, rawStudentId);
+    const { routineId, disciplineId } = readJson(z.object({ routineId: uuid, disciplineId: uuid }), raw);
+    return this.trainingRoutines.start(organizationId, studentId, routineId, disciplineId);
+  }
+
+  @Post("training-routines/:studentId/sessions/:sessionId/exercises/:exerciseId/complete") @Header("Cache-Control", "no-store, private")
+  async trainingRoutineExerciseComplete(@Req() request: AuthRequest, @Param("studentId") rawStudentId: string,
+    @Param("sessionId") rawSessionId: string, @Param("exerciseId") rawExerciseId: string) {
+    const { organizationId, studentId, actor } = await this.trainingRoutineActor(request, rawStudentId);
+    return this.trainingRoutines.completeExercise(organizationId, actor, studentId, parse(uuid, rawSessionId), parse(uuid, rawExerciseId));
+  }
+
+  @Post("training-routines/:studentId/sessions/:sessionId/finish") @Header("Cache-Control", "no-store, private")
+  async trainingRoutineFinish(@Req() request: AuthRequest, @Param("studentId") rawStudentId: string, @Param("sessionId") rawSessionId: string) {
+    const { organizationId, studentId } = await this.trainingRoutineActor(request, rawStudentId);
+    return this.trainingRoutines.finish(organizationId, studentId, parse(uuid, rawSessionId));
+  }
+
+  @Get("notifications") @Header("Cache-Control", "no-store, private")
+  async notifications(@Req() request: AuthRequest, @Query("unread") unread?: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    const dependents = await this.auth.dependents(row.userId);
+    return this.announcements.inbox(await this.auth.organizationId(), row.userId, dependents.dependents, unread === "true");
+  }
+
+  @Post("notifications/read/:notificationId") @Header("Cache-Control", "no-store, private")
+  async notificationRead(@Req() request: AuthRequest, @Param("notificationId") rawId: string) {
+    const secure = bridge(request, true); const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session"))); csrf(request, token);
+    const dependents = await this.auth.dependents(row.userId);
+    return this.announcements.markRead(await this.auth.organizationId(), row.userId, parse(uuid, rawId), dependents.dependents);
+  }
+
+  @Post("notifications/read-all") @Header("Cache-Control", "no-store, private")
+  async notificationsReadAll(@Req() request: AuthRequest) {
+    const secure = bridge(request, true); const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session"))); csrf(request, token);
+    const dependents = await this.auth.dependents(row.userId);
+    return this.announcements.markAllRead(await this.auth.organizationId(), row.userId, dependents.dependents);
+  }
 
   @Get("auth/challenge") @Header("Cache-Control", "no-store, private")
   challenge(@Req() request: AuthRequest, @Res({ passthrough: true }) reply: Reply) {
@@ -213,9 +440,68 @@ export class PortalController {
     return this.auth.profile(row.userId, parse(uuid, rawId));
   }
 
+  @Get("dependents/:studentId/contract") @Header("Cache-Control", "no-store, private")
+  async contract(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.contractOverview(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("financial") @Header("Cache-Control", "no-store, private")
+  async financial(@Req() request: AuthRequest) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.financialOverview(row.userId);
+  }
+
+  @Post("dependents/:studentId/contract/requests") @Header("Cache-Control", "no-store, private")
+  async requestContract(@Req() request: AuthRequest, @Param("studentId") rawId: string, @Body() body: unknown) {
+    const secure = bridge(request, true); const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    csrf(request, token);
+    return this.auth.requestContractChange(row.userId, parse(uuid, rawId), readJson(portalContractRequest, body));
+  }
+
+  @Post("dependents/:studentId/contract/requests/:requestId/cancel") @Header("Cache-Control", "no-store, private")
+  async cancelContract(@Req() request: AuthRequest, @Param("studentId") rawId: string, @Param("requestId") rawRequest: string) {
+    const secure = bridge(request, true); const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    csrf(request, token);
+    return this.auth.cancelContractChange(row.userId, parse(uuid, rawId), parse(uuid, rawRequest));
+  }
+
+  @Get("dependents/:studentId/card")
+  @Header("Cache-Control", "no-store, private")
+  @Header("X-Robots-Tag", "noindex, nofollow")
+  async studentCard(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request);
+    const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.studentCard(row.userId, parse(uuid, rawId));
+  }
+
   @Get("dependents/:studentId/academic") @Header("Cache-Control", "no-store, private")
   async academic(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
     const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
     return this.auth.academic(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("dependents/:studentId/attendance") @Header("Cache-Control", "no-store, private")
+  async attendance(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.attendanceHistory(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("dependents/:studentId/schedule") @Header("Cache-Control", "no-store, private")
+  async schedule(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.schedule(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("dependents/:studentId/achievements") @Header("Cache-Control", "no-store, private")
+  async achievements(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.achievementHistory(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("dependents/:studentId/progression") @Header("Cache-Control", "no-store, private")
+  async progression(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
+    const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
+    return this.auth.progression(row.userId, parse(uuid, rawId));
   }
 }

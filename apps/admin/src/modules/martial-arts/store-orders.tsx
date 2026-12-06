@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { z } from 'zod';
+import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolTable } from './school-ui';
+import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
 
 const order = z.object({ id: z.uuid(), availabilityInquiry: z.boolean(), customerName: z.string(), phone: z.string(), status: z.string(), revision: z.number(), reservationExpiresAt: z.string().nullable() });
 const listing = z.object({ items: z.array(order), hasNext: z.boolean() });
@@ -43,10 +44,10 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
   const expires = active?.reservationExpiresAt;
   const expired = !!expires && Date.parse(expires) <= Date.now();
   const total = active?.items.reduce((sum, item) => sum + BigInt(item.unitCents) * BigInt(item.quantity), 0n) ?? 0n;
-  return <section className="stock-page">
-    <h1>Pedidos da loja</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Pedidos da loja" description="Consulte solicitações de retirada e disponibilidade, acompanhe o estado e acesse as ações permitidas." />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
-    <div className="stock-actions">
+    <div className="school-panel stock-actions">
       <label>Buscar pedido<input value={search} maxLength={160} placeholder="Nome, telefone ou referência" onChange={event => { setSearch(event.target.value); setPage(1); }}/></label>
       <label>Situação<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
         <option value="">Todas</option>
@@ -55,7 +56,7 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
     </div>
     {orders.isPending ? <p role="status">Carregando pedidos…</p> : orders.isError ? <p role="alert">Pedidos indisponíveis.</p> :
       orders.data.items.length ? <SchoolTable label="Pedidos" columns={['Cliente', 'Origem', 'Situação', 'Ações']}>
-        {orders.data.items.map(row => <tr key={row.id}><td>{row.customerName}</td><td>{row.availabilityInquiry ? 'Consulta de disponibilidade' : 'Pedido de retirada'}</td><td>{statuses[row.status as keyof typeof statuses]}</td>
+        {orders.data.items.map(row => <tr key={row.id}><td>{row.customerName}</td><td>{row.availabilityInquiry ? 'Consulta de disponibilidade' : 'Pedido de retirada'}</td><td><SchoolStatus tone={['confirmed', 'ready', 'completed'].includes(row.status) ? 'positive' : row.status === 'cancelled' ? 'danger' : 'warning'}>{statuses[row.status as keyof typeof statuses]}</SchoolStatus></td>
           <td><button onClick={() => { change.reset(); select(row.id); }}>Abrir pedido</button></td></tr>)}
       </SchoolTable> : <p>Nenhum pedido nesta página.</p>}
     <div className="stock-actions">
@@ -63,7 +64,7 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
       <span>Página {page}</span>
       <button disabled={!orders.data?.hasNext} onClick={() => setPage(page + 1)}>Próxima</button>
     </div>
-    {selected && <section aria-labelledby="order-detail">
+    {selected && <section className="school-panel" aria-labelledby="order-detail">
       <h2 id="order-detail">Detalhe do pedido</h2>
       <button onClick={() => select('')}>Fechar detalhe</button>
       {current.isPending && <p role="status">Carregando pedido…</p>}

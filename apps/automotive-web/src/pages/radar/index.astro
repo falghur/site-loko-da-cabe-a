@@ -1,0 +1,243 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import { liveContactSettings, brandingImageUrl } from "../../features/catalog/contacts";
+
+export const prerender = false;
+const configuredAppOrigin = process.env.APP_ORIGIN;
+if (process.env.NODE_ENV === "development" && Astro.url.hostname === "localhost" && configuredAppOrigin) {
+  const canonicalOrigin = new URL(configuredAppOrigin);
+  if (canonicalOrigin.hostname === "automotive.localhost") {
+    return Astro.redirect(new URL(Astro.url.pathname + Astro.url.search, canonicalOrigin).href, 307);
+  }
+}
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const contact = await liveContactSettings();
+const settings = contact.state === "ready" ? contact.data : null;
+const logoUrl = contact.state === "ready" ? brandingImageUrl(contact.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
+const fields = [
+  ["Marca", "brand"], ["Modelo", "model"], ["Versão", "version"], ["Carroceria", "bodyType"],
+  ["Ano mínimo", "minYear"], ["Ano máximo", "maxYear"], ["Quilometragem máxima", "maxMileage"],
+  ["Preço mínimo (R$)", "minPrice"], ["Preço máximo (R$)", "maxPrice"],
+];
+---
+<BaseLayout title="Radar de Veículos" description="Cadastre o veículo que você procura." publicPath="/radar/">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <SiteHeader settings={settings} logoUrl={logoUrl} />
+  <main id="conteudo" class="radar">
+    <section class="radar-content">
+      <h1>Radar de Veículos</h1>
+      <p>Cadastre o veículo que você procura e veja as opções disponíveis agora. Os avisos por WhatsApp dependem da ativação do serviço e da verificação do número.</p>
+      <form id="radar-form">
+        <fieldset class="radar-panel">
+          <legend>Seus dados</legend>
+          <div class="radar-grid">
+            <label>Nome <input class="form-control" name="name" autocomplete="name" maxlength="120" required /></label>
+            <label>WhatsApp com DDD <input class="form-control" name="phone" type="tel" autocomplete="tel" placeholder="(11) 99999-9999" maxlength="32" required /></label>
+          </div>
+        </fieldset>
+        <fieldset class="radar-panel">
+          <legend>Veículo desejado</legend>
+          <p class="form-help" id="radar-criteria">Selecione o tipo e informe pelo menos mais um critério nesta seção ou nos filtros avançados.</p>
+          <div class="radar-grid" aria-describedby="radar-criteria">
+            <label>Tipo de veículo <select class="form-control" name="category" required><option value="">Selecione</option><option value="car">Carro</option><option value="motorcycle">Moto</option><option value="other">Outro</option></select></label>
+            {fields.slice(0, 3).map(([label, name]) => <label>{label}<input class="form-control" name={name} maxlength="100" /></label>)}
+          </div>
+        </fieldset>
+        <details class="radar-panel">
+          <summary>Filtros avançados</summary>
+          <div class="radar-grid">
+            {fields.slice(3).map(([label, name]) => <label>{label}<input class="form-control" name={name} maxlength={name === "bodyType" ? 50 : 100} inputmode={name.endsWith("Price") ? "decimal" : name.includes("Year") || name === "maxMileage" ? "numeric" : "text"} placeholder={name.endsWith("Price") ? "45000,00" : undefined} /></label>)}
+          <label>Câmbio <select class="form-control" name="transmission"><option value="">Qualquer</option><option value="manual">Manual</option><option value="automatic">Automático</option><option value="cvt">CVT</option><option value="other">Outro</option></select></label>
+          <label>Combustível <select class="form-control" name="fuel"><option value="">Qualquer</option><option value="flex">Flex</option><option value="gasoline">Gasolina</option><option value="diesel">Diesel</option><option value="hybrid">Híbrido</option><option value="electric">Elétrico</option><option value="ethanol">Etanol</option><option value="other">Outro</option></select></label>
+        </div>
+          <label>Outras preferências <textarea class="form-control" name="preferences" maxlength="500" rows="3"></textarea></label>
+        </details>
+        <fieldset class="radar-panel">
+          <legend>Preferência de busca</legend>
+          <label class="radar-choice"><input type="radio" name="similar" value="no" checked /> Somente veículos que correspondam à minha busca</label>
+          <label class="radar-choice"><input type="radio" name="similar" value="yes" /> Também aceito veículos semelhantes</label>
+        </fieldset>
+        <label class="radar-choice"><input type="checkbox" name="consent" required /> Autorizo receber avisos por WhatsApp sobre veículos desta busca. Posso cancelar pelo link privado fornecido após o cadastro.</label>
+        <button class="button button--primary" type="submit">Cadastrar interesse</button>
+      </form>
+      <p class="form-message" id="radar-status" role="status" aria-live="polite"></p>
+      <a class="button button--secondary" id="radar-verify" target="_blank" rel="noopener noreferrer" hidden>Confirmar meu número pelo WhatsApp</a>
+      <a class="button button--secondary" id="radar-link" hidden>Guardar link privado para cancelar</a>
+      <ul id="radar-matches"></ul>
+      <form id="radar-cancel" hidden>
+        <p>Ao cancelar este interesse, o Radar remove seu nome e telefone deste cadastro.</p>
+        <button class="button button--primary" type="submit">Cancelar este interesse</button>
+      </form>
+    </section>
+  </main>
+  <SiteFooter settings={settings} logoUrl={logoUrl} />
+</BaseLayout>
+<style>
+  .radar-content {
+    max-width: 58rem;
+    margin-inline: auto;
+    padding: clamp(2.5rem, 7vw, 5rem) var(--container-gutter) var(--space-section);
+  }
+  h1 { font-size: clamp(2.75rem, 7vw, 5.25rem); }
+  h1 + p { max-width: 62ch; color: var(--color-muted); }
+  form, label { display: grid; gap: var(--space-2); }
+  form { gap: var(--space-5); margin-block: var(--space-6); }
+  .radar-panel {
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-4);
+    border: var(--border-width-default) solid var(--color-line);
+    background: var(--color-surface);
+  }
+  legend, summary { font-weight: 700; }
+  legend { padding-inline: var(--space-2); }
+  summary { cursor: pointer; min-height: 44px; align-content: center; }
+  details > label { margin-top: var(--space-4); }
+  .radar-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--space-4);
+  }
+  .radar-choice {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    padding-block: var(--space-2);
+  }
+  .radar-choice input { accent-color: var(--color-accent); inline-size: 1.125rem; block-size: 1.125rem; }
+  button { justify-self: start; }
+  #radar-matches:not(:empty) {
+    padding: var(--space-4);
+    border-inline-start: 3px solid var(--color-accent);
+    background: var(--color-page-soft);
+  }
+  #radar-matches { padding-inline-start: var(--space-8); }
+  #radar-matches a { text-decoration: underline; }
+  [hidden] { display: none; }
+</style>
+<script>
+  const form = document.querySelector<HTMLFormElement>("#radar-form")!;
+  const cancel = document.querySelector<HTMLFormElement>("#radar-cancel")!;
+  const status = document.querySelector<HTMLElement>("#radar-status")!;
+  const verify = document.querySelector<HTMLAnchorElement>("#radar-verify")!;
+  const link = document.querySelector<HTMLAnchorElement>("#radar-link")!;
+  const matches = document.querySelector<HTMLUListElement>("#radar-matches")!;
+  function readLink() {
+    cancel.hidden = !/^#cancel=[A-Za-z0-9_-]{43}$/.test(location.hash);
+    form.hidden = !cancel.hidden;
+  }
+  window.addEventListener("hashchange", readLink);
+  readLink();
+
+  async function submit(action: string, payload: unknown) {
+    const response = await fetch("/api/public/automotive/radar/" + action, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.erro === "string" ? result.erro :
+      typeof result.message === "string" ? result.message : "Revise os dados informados.");
+    return result;
+  }
+
+  const phone = form.querySelector<HTMLInputElement>('input[name="phone"]')!;
+  phone.addEventListener("blur", () => {
+    const value = phone.value.trim();
+    if (!/^\+?[\d\s().-]+$/.test(value)) return;
+    const digits = value.replace(/\D/g, "");
+    const international = digits.length > 11;
+    const local = international && digits.startsWith("55") ? digits.slice(2) : digits;
+    if (!/^[1-9]\d{9,10}$/.test(local)) return;
+    phone.value = `${international ? "+55 " : ""}(${local.slice(0, 2)}) ${local.slice(2, -4)}-${local.slice(-4)}`;
+  });
+
+  function priceCents(value: string) {
+    if (!/^\d+(?:[,.]\d{1,2})?$/.test(value)) throw new Error("Informe o preço em reais, por exemplo 45000,50.");
+    const [reais, cents = ""] = value.split(/[,.]/);
+    const amount = Number(reais) * 100 + Number(cents.padEnd(2, "0"));
+    if (!Number.isSafeInteger(amount)) throw new Error("Preço fora do limite.");
+    return amount;
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("button")!;
+    button.disabled = true;
+    status.dataset.kind = "";
+    status.textContent = "Cadastrando interesse…";
+    try {
+      const data = new FormData(form);
+      const text = (key: string) => String(data.get(key) ?? "").trim();
+      const criteria: Record<string, string | number> = { category: text("category") };
+      for (const key of ["brand", "model", "version", "bodyType", "transmission", "fuel"]) {
+        if (text(key)) criteria[key] = text(key);
+      }
+      for (const key of ["minYear", "maxYear", "maxMileage"]) {
+        const value = text(key);
+        if (!value) continue;
+        if (!/^\d+$/.test(value)) throw new Error("Informe apenas números inteiros para ano e quilometragem.");
+        criteria[key] = Number(value);
+      }
+      for (const key of ["minPrice", "maxPrice"]) if (text(key)) criteria[key] = priceCents(text(key));
+      if (Object.keys(criteria).length === 1) throw new Error("Informe pelo menos um critério além do tipo de veículo.");
+      const result = await submit("register", {
+        name: text("name"), phone: text("phone"), preferences: text("preferences") || undefined, criteria,
+        allowSimilar: data.get("similar") === "yes", consent: data.has("consent"),
+      });
+      verify.hidden = typeof result.verificationUrl !== "string" ||
+        !/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=/.test(result.verificationUrl);
+      if (!verify.hidden) verify.href = result.verificationUrl;
+      else verify.removeAttribute("href");
+      link.href = "#cancel=" + result.token;
+      link.hidden = false;
+      const matchesMessage = result.matches.length
+        ? "Veja as opções disponíveis abaixo."
+        : "Nenhuma opção disponível agora.";
+      status.dataset.kind = "success";
+      status.textContent = result.verificationAvailable === true
+        ? `Interesse cadastrado. ${matchesMessage} Confirme seu número pelo WhatsApp. A disponibilidade dos avisos também depende da ativação do serviço.`
+        : `Interesse cadastrado e consentimento registrado. A integração com WhatsApp está indisponível; seu número continua aguardando verificação e nenhum aviso será enviado. ${matchesMessage} O link privado para cancelamento está disponível abaixo.`;
+      matches.replaceChildren();
+      for (const vehicle of result.matches) {
+        const item = document.createElement("li");
+        const anchor = document.createElement("a");
+        anchor.href = "/veiculos/" + encodeURIComponent(vehicle.slug) + "/";
+        anchor.textContent = [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ");
+        item.append(anchor, vehicle.kind === "EXACT" ? " · Correspondência exata" : " · Veículo semelhante");
+        matches.append(item);
+      }
+      form.reset();
+    } catch (error) {
+      status.dataset.kind = "error";
+      status.textContent = error instanceof Error ? error.message : "Não foi possível cadastrar.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  cancel.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = cancel.querySelector("button")!;
+    button.disabled = true;
+    try {
+      status.dataset.kind = "";
+      status.textContent = "Cancelando interesse…";
+      await submit("cancel", { token: location.hash.slice("#cancel=".length) });
+      history.replaceState(null, "", location.pathname);
+      link.hidden = true;
+      verify.hidden = true;
+      verify.removeAttribute("href");
+      link.removeAttribute("href");
+      matches.replaceChildren();
+      readLink();
+      status.dataset.kind = "success";
+      status.textContent = "Interesse cancelado e dados de contato removidos.";
+    } catch (error) {
+      status.dataset.kind = "error";
+      status.textContent = error instanceof Error ? error.message : "Não foi possível cancelar.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>

@@ -10,13 +10,13 @@ const school = content.state === 'ready' ? content.data.school : null;
 ---
 <Base title={title} description="Solicite itens para retirada na escola." schoolName={school?.name} configured={!!school}>
   <PageIntro label="Loja" title={title} description="A escola vai confirmar a disponibilidade e combinar a retirada com você.">
-    <p><a href="/loja/">Voltar para a loja</a>{(direct || inquiry) && <> · <a href="/loja/carrinho/">Abrir carrinho</a></>}</p>
+    <div class="public-actions"><a class="button secondary" href="/loja/">Voltar para a loja</a>{(direct || inquiry) && <a class="button secondary" href="/loja/carrinho/">Abrir carrinho</a>}</div>
     {inquiry ? <p>A escola receberá seu interesse e poderá avisar quando a opção estiver disponível. A consulta não reserva estoque nem gera cobrança.</p> : <p>Revise os itens e quantidades. Não há pagamento online. A escola confirma a disponibilidade e combina a retirada. Enviar o pedido ainda não reserva o estoque.</p>}
     <noscript>Ative o JavaScript para usar o carrinho.</noscript>
     <ul id="cart-items"></ul>
     <p id="cart-total"></p>
-    <button id="clear-cart" type="button" hidden>Esvaziar carrinho</button>
-    <form id="order-form" class="store-order-form" hidden>
+    <button id="clear-cart" class="button secondary" type="button" hidden>Esvaziar carrinho</button>
+    <form id="order-form" class="store-order-form public-surface" hidden>
       <fieldset>
         <legend>Contato para retirada</legend>
         <p><label>Nome <input name="name" required maxlength="160" autocomplete="name"/></label></p>
@@ -24,11 +24,11 @@ const school = content.state === 'ready' ? content.data.school : null;
         <p><label>E-mail (opcional) <input name="email" type="email" maxlength="254" autocomplete="email"/></label></p>
         <p><label>Mensagem (opcional) <textarea name="message" maxlength="1000"></textarea></label></p>
         <div hidden><label>Deixe este campo vazio <input name="honeypot" tabindex="-1" autocomplete="off"/></label></div>
-        <p><label><input name="privacy" type="checkbox" required/> Concordo com o uso dos meus dados pela escola para atender este pedido.</label></p>
+        <p><label class="store-consent"><input name="privacy" type="checkbox" required/> <span>Concordo com o uso dos meus dados pela escola para atender este pedido.</span></label></p>
         <button class="button" type="submit">{inquiry ? 'Enviar consulta' : 'Enviar pedido'}</button>
       </fieldset>
     </form>
-    <p id="order-status" role="status" aria-live="polite"></p>
+    <p id="order-status" class="public-feedback" role="status" aria-live="polite"></p>
   </PageIntro>
 </Base>
 
@@ -63,6 +63,8 @@ const school = content.state === 'ready' ? content.data.school : null;
     total.textContent = cart.items.length ? 'Total estimado: ' + currency.format(amount / 100) : 'Seu carrinho está vazio.';
     for (const item of cart.items) {
       const row = document.createElement('li');
+      const itemName = document.createElement('strong');
+      itemName.textContent = item.label + ' · ' + currency.format(item.cents / 100);
       const quantity = document.createElement('input');
       quantity.type = 'number';
       quantity.min = '1';
@@ -78,12 +80,13 @@ const school = content.state === 'ready' ? content.data.school : null;
       });
       const remove = document.createElement('button');
       remove.type = 'button';
+      remove.className = 'button secondary';
       remove.textContent = 'Remover';
       remove.setAttribute('aria-label', 'Remover ' + item.label);
       remove.addEventListener('click', () => {
         if (!sending) update(cart.items.filter(line => line.id !== item.id));
       });
-      row.append(item.label + ' · ' + currency.format(item.cents / 100) + ' ', quantity, ' ', remove);
+      row.append(itemName, quantity, remove);
       list.append(row);
     }
   }
@@ -95,7 +98,8 @@ const school = content.state === 'ready' ? content.data.school : null;
     const data = new FormData(form);
     const field = (name: string) => String(data.get(name) ?? '').trim();
     sending = fields.disabled = true;
-    status.textContent = 'Enviando pedido…';
+    status.dataset.kind = 'pending';
+    status.textContent = mode === 'inquiry' ? 'Enviando consulta…' : 'Enviando pedido…';
     try {
       const response = await fetch('/api/public/store-orders', {
         method: 'POST',
@@ -115,13 +119,16 @@ const school = content.state === 'ready' ? content.data.school : null;
       });
       const result = await response.json();
       if (!response.ok || typeof result.reference !== 'string') {
+        status.dataset.kind = 'error';
         status.textContent = typeof result.erro === 'string' ? result.erro : 'Não foi possível enviar o pedido.';
         return;
       }
       update([]);
       form.reset();
+      status.dataset.kind = 'success';
       status.textContent = (mode === 'inquiry' ? 'Consulta recebida. Referência: ' : 'Pedido recebido. Referência: ') + result.reference;
     } catch {
+      status.dataset.kind = 'error';
       status.textContent = 'Não foi possível confirmar o envio. Tente novamente.';
     } finally {
       sending = fields.disabled = false;

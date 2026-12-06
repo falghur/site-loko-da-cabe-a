@@ -10,6 +10,7 @@ const core = settings(domains[0]), school = settings(domains[2]);
 const adminOrigin = "http://admin.localhost:5173", publicOrigin = "http://localhost:4322", api = "http://127.0.0.1:3000";
 const org = randomUUID(), otherOrg = randomUUID(), manager = randomUUID(), reader = randomUUID();
 const disciplineA = randomUUID(), disciplineB = randomUUID(), existingStudent = randomUUID();
+const planSingle = randomUUID(), planCombined = randomUUID(), planChildren = randomUUID(), classA = randomUUID(), classB = randomUUID(), slotA = randomUUID(), slotB = randomUUID(), slotA2 = randomUUID();
 const password = randomBytes(24).toString("base64url"), passwordHash = await hashAdminPassword(password);
 const bridge = randomBytes(32).toString("base64url"), adminBridge = randomBytes(32).toString("base64url"), authSecret = randomBytes(32).toString("base64url");
 const workspace = new URL("../../..", import.meta.url).pathname, children = [];
@@ -21,7 +22,7 @@ async function use(target, work) {
     await verifyTarget(db, target.database); return work(db);
   });
 }
-const permissions = [["martial_arts.students.read", "martial_arts.students.manage"], ["martial_arts.students.read"]];
+const permissions = [["martial_arts.students.read", "martial_arts.students.manage", "martial_arts.charges.read", "martial_arts.charges.manage", "martial_arts.enrollments.read", "martial_arts.enrollments.manage", "martial_arts.plans.read", "martial_arts.classes.manage", "martial_arts.classes.read", "martial_arts.disciplines.read", "martial_arts.graduation.read", "martial_arts.portal.manage"], ["martial_arts.students.read"]];
 await use(core, async (db) => {
   await db.query("INSERT INTO platform.organizations(id,name,kind) VALUES ($1,'Escola de teste sintética','martial_arts'),($2,'Outra escola sintética','martial_arts')", [org, otherOrg]);
   for (const [index, id] of [manager, reader].entries()) {
@@ -39,6 +40,12 @@ await use(school, async (db) => {
   await db.query("INSERT INTO platform.disciplines(organization_id,id,slug,name,active,published) VALUES ($1,$2,'krav-maga-bukan','Krav Maga Bukan',true,false),($1,$3,'shen-zhen-tao','Shen Zhen Tao',true,false)", [org, disciplineA, disciplineB]);
   await db.query("INSERT INTO platform.fixed_modalities(organization_id,discipline_id,slug,name) VALUES ($1,$2,'krav-maga-bukan','Krav Maga Bukan'),($1,$3,'shen-zhen-tao','Shen Zhen Tao')", [org, disciplineA, disciplineB]);
   await db.query("INSERT INTO platform.students(organization_id,id,full_name,date_of_birth,phone,email) VALUES ($1,$2,'Aluno Existente Sintético','1990-04-03','+5541999990900','existing@example.test')", [org, existingStudent]);
+  await db.query(`INSERT INTO platform.financial_plans(organization_id,id,name,price_cents,interval_months,active,target_audience,available_for_enrollment)
+    VALUES ($1,$2,'Individual Sintético',10000,1,true,'adult',true),($1,$3,'Combinado Sintético',15000,1,true,'adult',true),($1,$4,'Infantil Sintético',8000,1,true,'children',true)`, [org, planSingle, planCombined, planChildren]);
+  await db.query(`INSERT INTO platform.financial_plan_disciplines(organization_id,plan_id,discipline_id,weekly_lessons)
+    VALUES ($1,$2,$5,1),($1,$3,$5,1),($1,$3,$6,1),($1,$4,$5,1)`, [org, planSingle, planCombined, planChildren, disciplineA, disciplineB]);
+  await db.query(`INSERT INTO platform.classes(organization_id,id,discipline_id,name,capacity,active) VALUES ($1,$2,$3,'Turma A Sintética',30,true),($1,$4,$5,'Turma B Sintética',30,true)`, [org,classA,disciplineA,classB,disciplineB]);
+  await db.query(`INSERT INTO platform.class_weekly_sessions(organization_id,id,class_id,weekday,starts_at,ends_at) VALUES ($1,$2,$3,1,'09:00','10:00'),($1,$4,$5,2,'09:00','10:00'),($1,$6,$3,3,'09:00','10:00')`, [org,slotA,classA,slotB,classB,slotA2]);
 });
 
 function env() {
@@ -85,10 +92,151 @@ try {
   await page.getByRole("link", { name: "Baixar QR Code" }).waitFor();
   assert.ok((await page.locator("img[alt='QR Code do link da campanha']").getAttribute("src"))?.startsWith("data:image/png;base64,"));
   const token = new URL(link).hash.slice(1);
+  const configured = await publicCampaign(token);
+  assert.ok(configured.plans.some((plan) => plan.id === planSingle) && configured.plans.some((plan) => plan.id === planCombined));
+  const proposed = (planId, combined = false) => ({ planId, planRevision: 1, modalities: [
+    { disciplineId: disciplineA, slots: [{ weeklySessionId: slotA, classRevision: 1 }] },
+    ...(combined ? [{ disciplineId: disciplineB, slots: [{ weeklySessionId: slotB, classRevision: 1 }] }] : []),
+  ] });
+  const invalidAudience = { ...submission("Idade inválida Sintética", "2016-01-01", "(41) 99999-0991"), guardianName: "Responsável Sintético", guardianPhone: "(41) 99999-0992", requestedAgreement: proposed(planSingle) };
+  const invalidResponse = await fetch(api + "/public/martial-arts/registrations/submit", { method: "POST", headers: publicHeaders, body: JSON.stringify({ ...invalidAudience, token }) });
+  assert.equal(invalidResponse.status, 409, "adult plan is rejected for a child");
+  const invalidSlot = { ...submission("Horário inválido Sintético", "1990-01-01", "(41) 99999-0993"), requestedAgreement: proposed(planSingle) };
+  invalidSlot.requestedAgreement.modalities[0].slots[0].weeklySessionId = randomUUID();
+  assert.equal((await fetch(api + "/public/martial-arts/registrations/submit", { method: "POST", headers: publicHeaders, body: JSON.stringify({ ...invalidSlot, token }) })).status, 409, "unknown slot is rejected");
+  const combined = { ...submission("Plano combinado sintético", "1990-01-01", "(41) 99999-0994"), modalities: [{ slug: "krav-maga-bukan", declaredGraduation: null }, { slug: "shen-zhen-tao", declaredGraduation: null }], requestedAgreement: proposed(planCombined, true) };
+  await submit(token, combined);
+  const child = { ...submission("Plano infantil sintético", "2016-01-01", "(41) 99999-0995"), guardianName: "Responsável Sintético", guardianPhone: "(41) 99999-0996", requestedAgreement: proposed(planChildren) };
+  await submit(token, child);
+  const combinedRequest = await use(school, async (db) => (await db.query("SELECT id,requested_agreement,student_id FROM platform.student_registration_requests WHERE organization_id=$1 AND submission_key=$2", [org, combined.submissionKey])).rows[0]);
+  assert.equal(combinedRequest.student_id, null, "public submission does not create a student or agreement");
+  assert.equal(combinedRequest.requested_agreement.modalities.length, 2);
+  const combinedDetail = await adminCall(page, root + "/registrations/requests/" + combinedRequest.id);
+  const combinedReviewed = await reviewRequest(page, root, combinedDetail.json, true);
+  await use(school, (db) => db.query("UPDATE platform.financial_plans SET price_cents=16000,revision=revision+1 WHERE organization_id=$1 AND id=$2", [org, planCombined]));
+  const agreement = { planId: planCombined, planRevision: 2, agreedCents: 16000, priceOverrideReason: null, startsOn: localDate(1), dueDay: 10, replacesStudentPlan: null,
+    modalities: proposed(planCombined, true).modalities.map((item) => ({ ...item, enrollmentId: null, enrollmentRevision: null })) };
+  const approvalBody = { revision: combinedReviewed.revision, existingStudentId: null, agreement, confirmChangedTerms: false };
+  assert.equal((await adminCall(page, root + "/registrations/requests/" + combinedRequest.id + "/approve", "POST", approvalBody)).status, 409, "changed terms require explicit confirmation");
+  const approvedCombined = await adminCall(page, root + "/registrations/requests/" + combinedRequest.id + "/approve", "POST", { ...approvalBody, confirmChangedTerms: true });
+  assert.equal(approvedCombined.status, 201, JSON.stringify(approvedCombined.json));
+  const replayCombined = await adminCall(page, root + "/registrations/requests/" + combinedRequest.id + "/approve", "POST", { ...approvalBody, confirmChangedTerms: true });
+  assert.equal(replayCombined.json.studentId, approvedCombined.json.studentId);
+  const counts = await use(school, async (db) => (await db.query(`SELECT (SELECT count(*)::int FROM platform.student_plans WHERE organization_id=$1 AND student_id=$2) AS plans,
+    (SELECT count(*)::int FROM platform.enrollments WHERE organization_id=$1 AND student_id=$2) AS enrollments,
+    (SELECT count(*)::int FROM platform.charges WHERE organization_id=$1 AND student_id=$2) AS charges`, [org, approvedCombined.json.studentId])).rows[0]);
+  assert.deepEqual(counts, { plans: 1, enrollments: 2, charges: 0 }, "approval replay does not duplicate plans, enrollments or generate charges");
+  const portalRequestId = randomUUID();
+  await use(school, (db) => db.query(`INSERT INTO platform.portal_contract_requests(organization_id,id,student_id,requested_by,request_type,description,current_snapshot)
+    VALUES ($1,$2,$3,$4,'plan','Solicitação sintética de alteração','[]'::jsonb)`, [org,portalRequestId,approvedCombined.json.studentId,manager]));
+  const portalRoot = `/admin/martial-arts/${org}/portal-access/contract-requests`;
+  const portalList = await adminCall(page, portalRoot);
+  assert.equal(portalList.status, 200, "admin proxy exposes request queue");
+  assert.ok(portalList.json.items.some((item) => item.id === portalRequestId));
+  const current = await use(school, async (db) => ({
+    plan: (await db.query("SELECT id,revision FROM platform.student_plans WHERE organization_id=$1 AND student_id=$2", [org,approvedCombined.json.studentId])).rows[0],
+    enrollment: (await db.query("SELECT id,revision FROM platform.enrollments WHERE organization_id=$1 AND student_id=$2 AND discipline_id=$3", [org,approvedCombined.json.studentId,disciplineA])).rows[0],
+  }));
+  const change = { studentId: approvedCombined.json.studentId, planId: planSingle, planRevision: 1, agreedCents: 10000,
+    priceOverrideReason: null, startsOn: localDate(2), dueDay: 10, replacesStudentPlan: current.plan,
+    modalities: [{ disciplineId: disciplineA, enrollmentId: current.enrollment.id, enrollmentRevision: current.enrollment.revision, slots: [{ weeklySessionId: slotA, classRevision: 1 }] }] };
+  const wrongStudent = await adminCall(page, `${portalRoot}/${portalRequestId}/approve`, "POST", { revision: 1, agreement: { ...change, studentId: existingStudent } });
+  assert.equal(wrongStudent.status, 409, "request approval cannot target a different student");
+  await page.goto(adminOrigin + "/martial-arts/portal-access");
+  const contractRow = page.getByRole("row").filter({ hasText: "Solicitação sintética de alteração" });
+  await contractRow.getByRole("button", { name: "Revisar" }).click();
+  const reviewPanel = page.locator("div").filter({ has: page.getByRole("heading", { name: /Revisar solicitação de Plano combinado sintético/ }) }).last();
+  await reviewPanel.getByLabel("Plano revisado").selectOption(planSingle);
+  await reviewPanel.getByLabel("Início da vigência").fill(localDate(2));
+  await reviewPanel.getByLabel("Dia de vencimento").fill("10");
+  await reviewPanel.getByLabel("Contrato a substituir").selectOption(current.plan.id);
+  await reviewPanel.locator("label").filter({ hasText: "Matrícula" }).locator("select").selectOption(current.enrollment.id);
+  await reviewPanel.getByRole("checkbox", { name: /Turma A Sintética · segunda/ }).check();
+  await reviewPanel.getByRole("button", { name: "Aprovar solicitação e contrato" }).click();
+  await page.getByText("Solicitação e contrato aprovados.").waitFor();
+  assert.equal((await adminCall(page, `${portalRoot}/${portalRequestId}/approve`, "POST", { revision: 1, agreement: change })).status, 409);
+  const changedCounts = await use(school, async (db) => (await db.query(`SELECT (SELECT count(*)::int FROM platform.student_plans WHERE organization_id=$1 AND student_id=$2) AS plans,
+    (SELECT count(*)::int FROM platform.charges WHERE organization_id=$1 AND student_id=$2) AS charges,
+    (SELECT status FROM platform.portal_contract_requests WHERE organization_id=$1 AND id=$3) AS status`, [org,approvedCombined.json.studentId,portalRequestId])).rows[0]);
+  assert.deepEqual(changedCounts, { plans: 2, charges: 0, status: "approved" });
+  const oldModality = await use(school, async (db) => (await db.query("SELECT status,end_date::text FROM platform.enrollments WHERE organization_id=$1 AND student_id=$2 AND discipline_id=$3", [org,approvedCombined.json.studentId,disciplineB])).rows[0]);
+  assert.deepEqual(oldModality, { status: "active", end_date: localDate(1) }, "future removal preserves the current enrollment until its effective date");
+  const scheduleRequestId = randomUUID();
+  const scheduleState = await use(school, async (db) => ({
+    plan: (await db.query("SELECT id,revision FROM platform.student_plans WHERE organization_id=$1 AND student_id=$2 AND plan_id=$3 ORDER BY starts_on DESC LIMIT 1", [org, approvedCombined.json.studentId, planSingle])).rows[0],
+    enrollment: (await db.query("SELECT id,revision FROM platform.enrollments WHERE organization_id=$1 AND student_id=$2 AND discipline_id=$3", [org, approvedCombined.json.studentId, disciplineA])).rows[0],
+    oldSlots: (await db.query("SELECT weekly_session_id FROM platform.student_plan_class_slots WHERE organization_id=$1 AND student_plan_id=$2 ORDER BY weekly_session_id", [org, current.plan.id])).rows,
+  }));
+  await use(school, (db) => db.query(`INSERT INTO platform.portal_contract_requests(organization_id,id,student_id,requested_by,request_type,description,current_snapshot)
+    VALUES ($1,$2,$3,$4,'schedule','Troca sintética de horário','[]'::jsonb)`, [org,scheduleRequestId,approvedCombined.json.studentId,manager]));
+  const scheduleChange = { ...change, startsOn: localDate(3), replacesStudentPlan: scheduleState.plan,
+    modalities: [{ disciplineId: disciplineA, enrollmentId: scheduleState.enrollment.id, enrollmentRevision: scheduleState.enrollment.revision, slots: [{ weeklySessionId: slotA2, classRevision: 1 }] }] };
+  const scheduled = await adminCall(page, `${portalRoot}/${scheduleRequestId}/approve`, "POST", { revision: 1, agreement: scheduleChange });
+  assert.equal(scheduled.status, 201, JSON.stringify(scheduled.json));
+  const scheduleAfter = await use(school, async (db) => ({
+    oldSlots: (await db.query("SELECT weekly_session_id FROM platform.student_plan_class_slots WHERE organization_id=$1 AND student_plan_id=$2 ORDER BY weekly_session_id", [org, current.plan.id])).rows,
+    newSlots: (await db.query("SELECT weekly_session_id FROM platform.student_plan_class_slots WHERE organization_id=$1 AND student_plan_id=$2", [org,scheduled.json.studentPlanId])).rows,
+    charges: Number((await db.query("SELECT count(*) FROM platform.charges WHERE organization_id=$1 AND student_id=$2", [org,approvedCombined.json.studentId])).rows[0].count),
+  }));
+  assert.deepEqual(scheduleAfter.oldSlots, scheduleState.oldSlots, "previous contract schedule snapshot remains unchanged");
+  assert.deepEqual(scheduleAfter.newSlots, [{ weekly_session_id: slotA2 }]);
+  assert.equal(scheduleAfter.charges, 0);
+  const rejectId = randomUUID();
+  await use(school, (db) => db.query(`INSERT INTO platform.portal_contract_requests(organization_id,id,student_id,requested_by,request_type,description,current_snapshot)
+    VALUES ($1,$2,$3,$4,'modalities','Rejeição sintética','[]'::jsonb)`, [org,rejectId,approvedCombined.json.studentId,manager]));
+  assert.equal((await adminCall(page, `${portalRoot}/${rejectId}/reject`, "POST", { revision: 1 })).status, 201);
+  assert.equal((await adminCall(page, `${portalRoot}/${rejectId}/reject`, "POST", { revision: 1 })).status, 409);
+  const importRecord = { fullName: "Importação de contrato sintética", dateOfBirth: "1991-01-01", status: "active", guardian: null,
+    modalities: [disciplineA, disciplineB].map((disciplineId) => ({ disciplineId, enrollmentDate: localDate(1) })),
+    membershipAgreement: { planId: planCombined, planRevision: 2, agreedCents: 16000, priceOverrideReason: null, startsOn: localDate(1), dueDay: 10,
+      modalities: proposed(planCombined, true).modalities.map((item) => ({ ...item, weeklyLessons: 1 })) } };
+  const legacyRecord = { fullName: "Importação legada sintética", dateOfBirth: "1992-01-01", status: "active", modalities: [], guardian: null };
+  const preview = await adminCall(page, root + "/import/preview", "POST", { rows: [{ rowKey: "contract", rowNumber: 2, record: importRecord }, { rowKey: "legacy", rowNumber: 3, record: legacyRecord }] });
+  assert.equal(preview.status, 201, JSON.stringify(preview.json));
+  assert.deepEqual(preview.json.rows.map((row) => row.status), ["ready", "ready"]);
+  const batchId = randomUUID();
+  const importBody = { batchId, sourceFormat: "csv", finalize: true, rows: [importRecord, legacyRecord].map((record, index) => ({ rowKey: index ? "legacy" : "contract", rowNumber: index + 2, action: "create", record })) };
+  const imported = await adminCall(page, root + "/import/confirm", "POST", importBody);
+  assert.equal(imported.status, 201, JSON.stringify(imported.json));
+  assert.deepEqual(imported.json.rows.map((row) => row.status), ["created", "created"], JSON.stringify(imported.json));
+  const replayImport = await adminCall(page, root + "/import/confirm", "POST", importBody);
+  assert.deepEqual(replayImport.json.rows.map((row) => row.studentId), imported.json.rows.map((row) => row.studentId), "replaying a batch preserves student identities");
+  const importCounts = await use(school, async (db) => (await db.query(`SELECT (SELECT count(*)::int FROM platform.student_plans WHERE organization_id=$1 AND student_id=$2) AS plans,
+    (SELECT count(*)::int FROM platform.enrollments WHERE organization_id=$1 AND student_id=$2) AS enrollments,
+    (SELECT count(*)::int FROM platform.charges WHERE organization_id=$1 AND student_id=$2) AS charges`, [org, imported.json.rows[0].studentId])).rows[0]);
+  assert.deepEqual(importCounts, { plans: 1, enrollments: 2, charges: 0 });
+  await use(school, async (db) => {
+    const id = randomUUID();
+    await db.query("INSERT INTO platform.financial_plans(organization_id,id,name,price_cents,interval_months,active,target_audience,available_for_enrollment) VALUES ($1,$2,'Individual Sintético',10000,1,true,'adult',true)", [org,id]);
+    await db.query("INSERT INTO platform.financial_plan_disciplines(organization_id,plan_id,discipline_id,weekly_lessons) VALUES ($1,$2,$3,1)", [org,id,disciplineA]);
+  });
+  await page.goto(adminOrigin + "/martial-arts/students/import");
+  await page.locator('input[type="file"]').setInputFiles({ name: "alunos.csv", mimeType: "text/csv", buffer: Buffer.from("nome,data de nascimento,modalidade,plano contratado\nPessoa Planilha Sintética,1990-01-01,Krav Maga Bukan,Individual Sintético\n") });
+  await page.getByRole("button", { name: "Continuar para mapeamento" }).click();
+  await page.getByRole("button", { name: "Sugerir colunas pelo cabeçalho" }).click();
+  await page.getByRole("button", { name: "Gerar prévia local dos dados selecionados" }).click();
+  await page.locator("summary").filter({ hasText: "Pessoa Planilha Sintética" }).click();
+  await page.getByText("Plano de matrícula desconhecido ou ambíguo; selecione um plano existente.").first().waitFor();
+  assert.ok(await page.getByText("Plano de matrícula desconhecido ou ambíguo; selecione um plano existente.").count(), "ambiguous plan requires manual review");
+  await page.goto(adminOrigin + "/martial-arts/students/registrations");
   const stored = await use(school, async (db) => (await db.query("SELECT id,token_digest FROM platform.student_registration_campaigns WHERE organization_id=$1 AND name='Campanha Chromium Sintética'", [org])).rows[0]);
   assert.ok(stored && stored.token_digest !== token && /^[a-f0-9]{64}$/.test(stored.token_digest));
 
   await page.goto(link);
+  await page.getByLabel("Nome completo *").fill("Plano individual via formulário sintético");
+  await page.getByLabel(/Data de nascimento/).fill("1990-01-01");
+  await page.getByLabel(/WhatsApp com DDD/).fill("(41) 99999-0997");
+  await page.getByRole("checkbox", { name: "Krav Maga Bukan" }).check();
+  await page.locator("#registration-plan").selectOption(planSingle);
+  await page.getByRole("checkbox", { name: /Turma A Sintética · Segunda/ }).check();
+  await page.getByLabel(/Autorizo o uso destes dados/).check();
+  await page.getByRole("button", { name: "Enviar solicitação" }).click();
+  await page.getByText(/Solicitação recebida/).waitFor();
+  const singleSnapshot = await use(school, async (db) => (await db.query("SELECT requested_agreement,student_id FROM platform.student_registration_requests WHERE organization_id=$1 AND full_name=$2", [org, "Plano individual via formulário sintético"])).rows[0]);
+  assert.equal(singleSnapshot.requested_agreement.planId, planSingle);
+  assert.equal(singleSnapshot.student_id, null);
+  await page.goto(link);
+  await page.reload();
   await page.getByLabel("Nome completo *").fill("Pessoa Adulta Sintética Original");
   await page.getByLabel(/Data de nascimento/).fill("1992-07-14");
   await page.getByLabel(/WhatsApp com DDD/).fill("(41) 99999-0101");
@@ -203,6 +351,7 @@ try {
     await login(restrictedPage, reader);
     const denied = await adminCall(restrictedPage, root + "/registrations/campaigns", "POST", { name: "Sem permissão Sintética", expiresOn: localDate(2), maximumSubmissions: 1 });
     assert.equal(denied.status, 403, "campaign management requires server permission");
+    assert.equal((await adminCall(restrictedPage, portalRoot)).status, 403, "contract request queue requires portal management permission");
   } finally { await limited.close(); }
   console.log("Chromium + martial_arts_test: public registration, QR, limits, expiry/revocation, duplicates, minor guardian, approval/rejection, batch, replay, retention and organization isolation passed.");
 } finally {

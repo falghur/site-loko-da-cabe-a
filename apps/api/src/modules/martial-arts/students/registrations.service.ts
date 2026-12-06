@@ -6,6 +6,8 @@ import { DatabaseService } from "../../../core/database/database.service.js";
 import type { MartialTransaction } from "../database-types.js";
 import { Students } from "./service.js";
 import { StudentImports } from "./imports.service.js";
+import { Enrollments } from "../enrollments/service.js";
+import { agreementInput } from "../enrollments/contracts.js";
 import type {
   approveRegistrationRequest,
   anonymizeRegistrationRequests,
@@ -33,6 +35,7 @@ export class StudentRegistrations {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(Students) private readonly students: Students,
     @Inject(StudentImports) private readonly imports: StudentImports,
+    @Inject(Enrollments) private readonly enrollments: Enrollments,
   ) {}
 
   private get db() { return this.database.connections.martialArts.db; }
@@ -110,7 +113,10 @@ export class StudentRegistrations {
     if (!campaign || !isCampaignOpen(campaign)) return { available: false };
     const modalities = await this.officialModalities(String(campaign.organizationId));
     if (!modalities.length) return { available: false };
-    return { available: true, campaign: { name: campaign.name }, modalities: modalities.map(({ slug, name }) => ({ slug, name })) };
+    const options = await this.enrollments.agreementOptions(String(campaign.organizationId), null);
+    const allowedIds = new Set(modalities.map((item) => item.id));
+    const plans = options.plans.filter((plan) => Array.isArray(plan.modalities) && plan.modalities.every((item: { disciplineId: string }) => allowedIds.has(item.disciplineId)));
+    return { available: true, campaign: { name: campaign.name }, modalities: modalities.map(({ slug, name }) => ({ slug, name })), plans, slots: options.slots.filter((slot) => allowedIds.has(String(slot.disciplineId))) };
   }
 
   async submitPublic(input: PublicSubmission) {
@@ -149,13 +155,17 @@ export class StudentRegistrations {
       `);
       if (age.minor && (!input.guardianName || !input.guardianPhone)) return publicFailure;
 
+      const agreement = input.requestedAgreement
+        ? await this.snapshotAgreement(tx, org, input.dateOfBirth, selected.map((item) => item.discipline!.id), input.requestedAgreement)
+        : null;
+
       const { rows: [request] } = await tx.execute(sql`
         INSERT INTO platform.student_registration_requests (
           organization_id,campaign_id,submission_key,full_name,date_of_birth,phone,email,approximate_start_date,
-          guardian_name,guardian_phone,guardian_email
+          guardian_name,guardian_phone,guardian_email,requested_agreement
         ) VALUES (
           ${org},${campaignId},${input.submissionKey},${input.fullName},${input.dateOfBirth},${input.phone},${input.email},${input.approximateStartDate},
-          ${input.guardianName},${input.guardianPhone},${input.guardianEmail}
+          ${input.guardianName},${input.guardianPhone},${input.guardianEmail},${agreement ? JSON.stringify(agreement) : null}::jsonb
         ) RETURNING id,revision
       `);
       for (const item of selected) {
@@ -172,7 +182,7 @@ export class StudentRegistrations {
     const { rows } = await this.db.execute(sql`
       SELECT r.id,r.campaign_id AS "campaignId",c.name AS "campaignName",r.full_name AS "fullName",r.date_of_birth AS "dateOfBirth",
         r.phone,r.email,r.status,r.revision,r.reviewed_at AS "reviewedAt",r.identity_verified_at AS "identityVerifiedAt",
-        r.student_id AS "studentId",r.created_at AS "createdAt",r.anonymized_at AS "anonymizedAt"
+        r.student_id AS "studentId",r.created_at AS "createdAt",r.anonymized_at AS "anonymizedAt",(r.requested_agreement IS NOT NULL) AS "hasRequestedAgreement"
       FROM platform.student_registration_requests r JOIN platform.student_registration_campaigns c
         ON c.organization_id=r.organization_id AND c.id=r.campaign_id
       WHERE r.organization_id=${org} AND (${query.status ?? null}::text IS NULL OR r.status=${query.status ?? null})
@@ -190,7 +200,7 @@ export class StudentRegistrations {
       SELECT r.id,r.campaign_id AS "campaignId",c.name AS "campaignName",r.full_name AS "fullName",r.date_of_birth AS "dateOfBirth",
         r.phone,r.email,r.approximate_start_date AS "approximateStartDate",r.guardian_name AS "guardianName",r.guardian_phone AS "guardianPhone",
         r.guardian_email AS "guardianEmail",r.status,r.revision,r.reviewed_at AS "reviewedAt",r.identity_verified_at AS "identityVerifiedAt",
-        r.student_id AS "studentId",r.created_at AS "createdAt",r.anonymized_at AS "anonymizedAt"
+        r.student_id AS "studentId",r.created_at AS "createdAt",r.anonymized_at AS "anonymizedAt",r.requested_agreement AS "requestedAgreement"
       FROM platform.student_registration_requests r JOIN platform.student_registration_campaigns c
         ON c.organization_id=r.organization_id AND c.id=r.campaign_id
       WHERE r.organization_id=${org} AND r.id=${id}
@@ -238,7 +248,7 @@ export class StudentRegistrations {
     const results = [];
     for (const item of input.requests) {
       try {
-        const result = await this.approve(org, item.id, actor, { revision: item.revision, existingStudentId: null });
+        const result = await this.approve(org, item.id, actor, { revision: item.revision, existingStudentId: null, agreement: null, confirmChangedTerms: false });
         results.push({ id: item.id, ...result, issue: null });
       } catch (error) {
         results.push({ id: item.id, studentId: null, created: false, issue: error instanceof HttpException ? safeIssue(error.message) : "Não foi possível aprovar esta solicitação." });
@@ -276,7 +286,7 @@ export class StudentRegistrations {
         await tx.execute(sql`DELETE FROM platform.student_registration_request_modalities WHERE organization_id=${org} AND request_id=${item.id}`);
         await tx.execute(sql`
           UPDATE platform.student_registration_requests SET full_name=NULL,date_of_birth=NULL,phone=NULL,email=NULL,approximate_start_date=NULL,
-            guardian_name=NULL,guardian_phone=NULL,guardian_email=NULL,status='rejected',decision_at=COALESCE(decision_at,now()),
+            guardian_name=NULL,guardian_phone=NULL,guardian_email=NULL,requested_agreement=NULL,status='rejected',decision_at=COALESCE(decision_at,now()),
             decision_by=COALESCE(decision_by,${actor}),anonymized_at=now(),anonymized_by=${actor},revision=${revision},updated_at=now()
           WHERE organization_id=${org} AND id=${item.id}
         `);
@@ -290,12 +300,20 @@ export class StudentRegistrations {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1507))`);
     const { rows: [request] } = await tx.execute(sql`
       SELECT full_name AS "fullName",date_of_birth AS "dateOfBirth",phone,email,status,revision,reviewed_at AS "reviewedAt",
-        identity_verified_at AS "identityVerifiedAt",student_id AS "studentId"
+        identity_verified_at AS "identityVerifiedAt",student_id AS "studentId",requested_agreement AS "requestedAgreement"
       FROM platform.student_registration_requests WHERE organization_id=${org} AND id=${id} FOR UPDATE
     `);
     if (!request) throw new NotFoundException("Solicitação não encontrada.");
     if (request.status === "approved" && request.studentId) return { studentId: request.studentId, created: false };
     if (request.status !== "pending" || Number(request.revision) !== input.revision) throw new ConflictException("Solicitação ausente, decidida ou alterada. Atualize e tente novamente.");
+    if (request.requestedAgreement && !input.agreement) throw new ConflictException("A proposta de plano precisa de revisão e confirmação individual antes da aprovação.");
+    if (!request.requestedAgreement && input.agreement) throw new ConflictException("Esta solicitação não contém uma proposta de plano.");
+    if (input.agreement && request.requestedAgreement) {
+      const original = request.requestedAgreement as { planId: string; planRevision: number; priceCents: string };
+      if ((original.planId !== input.agreement.planId || original.planRevision !== input.agreement.planRevision || BigInt(original.priceCents) !== BigInt(input.agreement.agreedCents)) && !input.confirmChangedTerms) {
+        throw new ConflictException("Os termos comerciais mudaram. Confirme explicitamente a alteração antes de aprovar.");
+      }
+    }
     if (!request.reviewedAt || !request.identityVerifiedAt) throw new ConflictException("Revise os dados e confirme a identidade antes de aprovar.");
     const identity = await this.duplicateInput(org, request, tx);
     const candidates = await this.imports.findRegistrationCandidates(org, identity, tx);
@@ -318,11 +336,14 @@ export class StudentRegistrations {
         address: null,
         externalStudentIdentifier: null,
         enrollmentDate: null,
-        emergencyContact: null,
-        observations: null,
         status: "active",
       });
       studentId = created.id;
+    }
+    if (input.agreement) {
+      const agreement = agreementInput.safeParse({ ...input.agreement, studentId });
+      if (!agreement.success) throw new ConflictException("Revise as matrículas e os horários escolhidos para o contrato.");
+      await this.enrollments.createAgreementInTransaction(tx, org, actor, agreement.data);
     }
     const nextRevision = Number(request.revision) + 1;
     await tx.execute(sql`UPDATE platform.student_registration_requests SET status='approved',student_id=${studentId},decision_at=now(),decision_by=${actor},revision=${nextRevision},updated_at=now() WHERE organization_id=${org} AND id=${id}`);
@@ -339,6 +360,40 @@ export class StudentRegistrations {
           OR EXISTS (SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=d.organization_id AND f.discipline_id=d.id AND f.slug=d.slug))
       ORDER BY d.display_order,d.name,d.id LIMIT 2
     `)).rows as Array<{ id: string; slug: string; name: string }>;
+  }
+
+  private async snapshotAgreement(tx: MartialTransaction, org: string, birthDate: string, interestIds: string[], input: NonNullable<PublicSubmission["requestedAgreement"]>) {
+    const { rows: [plan] } = await tx.execute<{ id: string; name: string; revision: number; priceCents: string; audience: string; age: number }>(sql`
+      SELECT id,name,revision,price_cents::text AS "priceCents",target_audience AS audience,
+        extract(year FROM age((now() AT TIME ZONE 'America/Sao_Paulo')::date,${birthDate}::date))::int AS age
+      FROM platform.financial_plans WHERE organization_id=${org} AND id=${input.planId}
+        AND active AND available_for_enrollment AND archived_at IS NULL FOR SHARE
+    `);
+    if (!plan || Number(plan.revision) !== input.planRevision) throw new ConflictException("O plano mudou ou está indisponível. Atualize a página.");
+    if ((plan.audience === "adult" && plan.age < 18) || (plan.audience === "children" && plan.age >= 18)) throw new ConflictException("O plano selecionado não é destinado à idade informada.");
+    const { rows: modalities } = await tx.execute<{ disciplineId: string; name: string; weeklyLessons: number }>(sql`
+      SELECT f.discipline_id AS "disciplineId",d.name,f.weekly_lessons AS "weeklyLessons"
+      FROM platform.financial_plan_disciplines f JOIN platform.disciplines d ON d.organization_id=f.organization_id AND d.id=f.discipline_id
+      WHERE f.organization_id=${org} AND f.plan_id=${input.planId} AND d.active ORDER BY d.name FOR SHARE OF f,d
+    `);
+    if (!modalities.length || modalities.length !== input.modalities.length || modalities.some((item) => !interestIds.includes(item.disciplineId) || !Number.isInteger(item.weeklyLessons) || item.weeklyLessons < 1 || !input.modalities.some((selected) => selected.disciplineId === item.disciplineId && selected.slots.length === item.weeklyLessons))) {
+      throw new ConflictException("As modalidades ou quantidades de horários não correspondem ao plano selecionado.");
+    }
+    const ids = input.modalities.flatMap((item) => item.slots.map((slot) => slot.weeklySessionId));
+    const { rows: slots } = await tx.execute<{ weeklySessionId: string; classRevision: number; disciplineId: string; className: string; weekday: number; startsAt: string; endsAt: string; minAge: number | null; maxAge: number | null }>(sql`
+      SELECT w.id AS "weeklySessionId",c.revision AS "classRevision",c.discipline_id AS "disciplineId",c.name AS "className",w.weekday,
+        to_char(w.starts_at,'HH24:MI') AS "startsAt",to_char(w.ends_at,'HH24:MI') AS "endsAt",c.min_age AS "minAge",c.max_age AS "maxAge"
+      FROM platform.class_weekly_sessions w JOIN platform.classes c ON c.organization_id=w.organization_id AND c.id=w.class_id
+      WHERE w.organization_id=${org} AND w.id IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) AND c.active FOR SHARE OF w,c
+    `);
+    if (slots.length !== ids.length || slots.some((slot) => {
+      const selected = input.modalities.find((item) => item.disciplineId === slot.disciplineId)?.slots.find((item) => item.weeklySessionId === slot.weeklySessionId);
+      return !selected || selected.classRevision !== Number(slot.classRevision) || (slot.minAge !== null && plan.age < slot.minAge) || (slot.maxAge !== null && plan.age > slot.maxAge);
+    })) throw new ConflictException("Um horário está indisponível ou não atende à idade informada. Atualize a página.");
+    for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+      if (slots[i].weekday === slots[j].weekday && slots[i].startsAt < slots[j].endsAt && slots[j].startsAt < slots[i].endsAt) throw new ConflictException("Os horários selecionados se sobrepõem.");
+    }
+    return { planId: plan.id, planName: plan.name, planRevision: plan.revision, priceCents: plan.priceCents, audience: plan.audience, modalities, slots };
   }
 
   private async requestModalities(org: string, id: string) {

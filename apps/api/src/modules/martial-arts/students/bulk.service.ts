@@ -42,7 +42,7 @@ export class StudentBulkOperations {
       if (input.classId) {
         const [klass] = (await this.db.execute(sql`SELECT id,discipline_id AS "disciplineId",capacity FROM platform.classes WHERE organization_id=${org} AND id=${input.classId} AND active`)).rows;
         if (!klass || klass.disciplineId !== input.disciplineId) throw new ConflictException("Turma indisponível para esta modalidade.");
-        classCapacity = Number(klass.capacity); classId = input.classId;
+        classCapacity = klass.capacity === null ? null : Number(klass.capacity); classId = input.classId;
         const [count] = (await this.db.execute(sql`SELECT count(*)::int AS total FROM platform.enrollment_classes ec JOIN platform.enrollments e ON e.organization_id=ec.organization_id AND e.id=ec.enrollment_id WHERE ec.organization_id=${org} AND ec.class_id=${input.classId} AND ec.ended_at IS NULL AND e.status IN ('active','suspended')`)).rows;
         classCurrentCount = Number(count.total);
       }
@@ -54,7 +54,7 @@ export class StudentBulkOperations {
     } else if (input.operation === "class") {
       const [klass] = (await this.db.execute(sql`SELECT id,discipline_id AS "disciplineId",capacity FROM platform.classes WHERE organization_id=${org} AND id=${input.classId} AND active`)).rows;
       if (!klass) throw new ConflictException("Turma inexistente ou inativa.");
-      classId = input.classId; classCapacity = Number(klass.capacity);
+      classId = input.classId; classCapacity = klass.capacity === null ? null : Number(klass.capacity);
       const [count] = (await this.db.execute(sql`SELECT count(*)::int AS total FROM platform.enrollment_classes ec JOIN platform.enrollments e ON e.organization_id=ec.organization_id AND e.id=ec.enrollment_id WHERE ec.organization_id=${org} AND ec.class_id=${input.classId} AND ec.ended_at IS NULL AND e.status IN ('active','suspended')`)).rows;
       classCurrentCount = Number(count.total);
       for (const student of students) {

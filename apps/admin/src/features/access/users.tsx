@@ -18,6 +18,7 @@ const roleLabels: Record<string, string> = {
   automotive_inventory_reader: "Automotive · Consulta",
   automotive_inventory_manager: "Automotive · Gestão de estoque",
   automotive_inventory_supervisor: "Automotive · Supervisão de estoque",
+  automotive_owner: "Automotive · Administração completa",
   automotive_vehicle_registrar: "Automotive · Cadastro de veículos",
   automotive_instagram_editor: "Automotive · Links do Instagram",
   martial_arts_owner: "Martial Arts · Gestão da escola",

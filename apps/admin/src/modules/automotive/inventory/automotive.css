@@ -1,0 +1,161 @@
+.automotive-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-bottom: .625rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.automotive-sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem .875rem;
+  border-radius: var(--radius);
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.automotive-sections a[aria-current="page"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.automotive-sections a:not([aria-current]):hover {
+  background: var(--muted);
+}
+
+.automotive-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .75rem;
+}
+
+.automotive-metrics > div {
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.automotive-metrics dt { color: var(--muted-foreground); }
+.automotive-metrics dd { margin: .25rem 0 0; font-weight: 650; }
+
+.automotive-interest {
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.automotive-interest summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+
+.automotive-interest summary > * { margin-inline-end: .625rem; }
+.automotive-interest[open] summary { border-bottom: 1px solid var(--border); }
+
+.automotive-queue {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.automotive-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding-block: .625rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.automotive-fieldset {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.automotive-fieldset legend {
+  padding-inline: .375rem;
+  font-weight: 650;
+}
+
+.automotive-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+}
+
+
+.automotive-form-target { scroll-margin-top: 1rem; }
+.automotive-form-nav a { border: 1px solid var(--border); }
+
+.stock-page .stock-form .automotive-fieldset label.field,
+.stock-page .automotive-arrival-form fieldset label.field {
+  display: grid;
+}
+
+.automotive-disclosure > summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.automotive-disclosure > form {
+  display: grid;
+  gap: .75rem;
+}
+
+.automotive-thumbnail {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 4.5rem;
+  block-size: 3rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.automotive-thumbnail .inventory-thumb { position: absolute; inset: 0; }
+.automotive-thumbnail img[hidden] { display: none; }
+.automotive-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.stock-page .stock-form.automotive-commercial-form fieldset label.field,
+.stock-page.automotive-media .stock-form fieldset label.field {
+  display: grid;
+}
+
+.automotive-media > .stock-form,
+.automotive-media .commercial-cards > .stock-card {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.automotive-media :is(img, video) {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.automotive-history li { overflow-wrap: anywhere; }
+
+.stock-filters.automotive-radar-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  justify-items: stretch;
+}
+
+@media (max-width: 700px) {
+  .stock-filters.automotive-radar-filters { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,47 @@
+---
+import Base from "../../../layouts/Base.astro";
+const { token } = Astro.params;
+Astro.response.headers.set("Cache-Control", "no-store, max-age=0");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("X-Content-Type-Options", "nosniff");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+const apiOrigin = process.env.MARTIAL_ARTS_PUBLIC_API_ORIGIN ?? "http://api:3000";
+const bridge = process.env.AUTH_BRIDGE_KEY ?? "";
+const origin = process.env.MARTIAL_ARTS_APP_ORIGIN ?? "";
+let verification: { status: "valid" | "revoked" | "unknown"; certificateTitle?: string; certificateType?: "participation" | "completion"; institutionName?: string; eventName?: string; eventDate?: string; workloadHours?: string; issuedAt?: string } | null = null;
+let message = "";
+if (!bridge || !/^[A-Za-z0-9_-]{43}$/.test(bridge) || !origin) {
+  message = "A verificação está temporariamente indisponível.";
+} else {
+  try {
+    const response = await fetch(new URL(`/public/martial-arts/certificates/${encodeURIComponent(token ?? "")}`, apiOrigin), {
+      headers: { "X-Auth-Bridge": bridge, Origin: origin, "X-Auth-Address": (Astro.clientAddress ?? "unknown").slice(0, 128) },
+      redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 429) message = "Muitas consultas foram feitas recentemente. Tente novamente mais tarde.";
+    else if (!response.ok) message = "A verificação está temporariamente indisponível.";
+    else verification = await response.json();
+  } catch { message = "A verificação está temporariamente indisponível."; }
+}
+const issuedAt = verification?.issuedAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(new Date(verification.issuedAt)) : "";
+const eventDate = verification?.eventDate ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(new Date(verification.eventDate)) : "";
+---
+<Base title="Verificação de certificado" description="Consulta pública de autenticidade de certificado." schoolName={verification?.institutionName} configured={Boolean(verification?.institutionName)}>
+  <section class="section">
+    <p class="eyebrow">Autenticidade</p><h1>Verificação de certificado</h1>
+    {message && <p role="status">{message}</p>}
+    {verification?.status === "valid" && <article class="portal-card" aria-live="polite">
+      <h2>Certificado válido</h2>
+      <p>Emitido por {verification.institutionName}.</p>
+      <p><strong>{verification.certificateTitle}</strong></p>
+      <p>Tipo: {verification.certificateType === "participation" ? "Participação" : "Conclusão"}</p>
+      <p>Evento: {verification.eventName}</p>
+      <p>Data do evento: {eventDate}</p>
+      <p>Carga horária: {verification.workloadHours} horas</p>
+      <p>Data de emissão: {issuedAt}</p>
+    </article>}
+    {verification?.status === "revoked" && <p class="portal-card" role="status">Este certificado foi revogado e não é válido.</p>}
+    {verification?.status === "unknown" && <p class="portal-card" role="status">Não foi encontrado certificado associado a este código.</p>}
+    <p>A consulta não exibe o nome do aluno nem dados pessoais.</p>
+  </section>
+</Base>

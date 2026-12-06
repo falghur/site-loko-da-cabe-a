@@ -1,0 +1,8 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { PortalApp } from "../../../../components/PortalApp";
+const { studentId } = Astro.params;
+---
+<Base title="Meus certificados" description="Certificados oficiais do aluno." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="certificates" studentId={studentId} /></section>
+</Base>

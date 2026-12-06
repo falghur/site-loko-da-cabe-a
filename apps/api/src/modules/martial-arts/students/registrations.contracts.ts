@@ -1,10 +1,31 @@
 import { z } from "zod";
 import { schoolPhone } from "../phone.js";
 import { uuid } from "../content/contracts.js";
+import { agreementInput } from "../enrollments/contracts.js";
 
 const date = z.iso.date();
 const email = z.email().max(254).nullable();
 const graduation = z.string().trim().max(150).nullable();
+
+// The server resolves prices, class details and weekly allowances from the
+// current school configuration before persisting a request snapshot.
+export const requestedAgreement = z.strictObject({
+  planId: uuid,
+  planRevision: z.number().int().min(1).max(2147483646),
+  modalities: z.array(z.strictObject({
+    disciplineId: uuid,
+    slots: z.array(z.strictObject({
+      weeklySessionId: uuid,
+      classRevision: z.number().int().min(1).max(2147483646),
+    })).min(1).max(20),
+  })).min(1).max(20),
+}).superRefine((value, context) => {
+  const disciplines = value.modalities.map((item) => item.disciplineId);
+  const slots = value.modalities.flatMap((item) => item.slots.map((slot) => slot.weeklySessionId));
+  if (new Set(disciplines).size !== disciplines.length || new Set(slots).size !== slots.length) {
+    context.addIssue({ code: "custom", message: "Modalidades e horários não podem ser repetidos." });
+  }
+});
 
 export const createRegistrationCampaign = z.strictObject({
   name: z.string().trim().min(1).max(150),
@@ -27,6 +48,7 @@ export const publicRegistrationSubmission = z.strictObject({
   guardianName: z.string().trim().min(1).max(150).nullable(),
   guardianPhone: schoolPhone.nullable(),
   guardianEmail: email,
+  requestedAgreement: requestedAgreement.nullable().default(null),
   privacyAccepted: z.literal(true),
   honeypot: z.string().max(500),
 });
@@ -56,6 +78,8 @@ export const updateRegistrationRequest = z.strictObject({
 export const approveRegistrationRequest = z.strictObject({
   revision: z.number().int().min(1).max(2147483646),
   existingStudentId: uuid.nullable().default(null),
+  agreement: z.strictObject(agreementInput.shape).omit({ studentId: true }).nullable().default(null),
+  confirmChangedTerms: z.boolean().default(false),
 });
 
 export const rejectRegistrationRequest = z.strictObject({

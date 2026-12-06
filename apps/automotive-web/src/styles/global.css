@@ -98,6 +98,11 @@ figure {
   color: var(--color-white);
 }
 
+.site-header--solid {
+  position: relative;
+  background: var(--color-night);
+}
+
 .header-inner {
   position: relative;
   display: flex;
@@ -508,13 +513,15 @@ input[type="radio"] {
   color: var(--color-ink-soft);
 }
 
-.form-message--error {
+.form-message--error,
+.form-message[data-kind="error"] {
   padding: var(--space-2) var(--space-3);
   background: var(--color-status-error-soft);
   color: var(--color-status-error);
 }
 
-.form-message--success {
+.form-message--success,
+.form-message[data-kind="success"] {
   padding: var(--space-2) var(--space-3);
   background: var(--color-status-available-soft);
   color: var(--color-status-available);

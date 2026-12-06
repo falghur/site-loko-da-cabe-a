@@ -57,6 +57,12 @@ Títulos de campanha podem usar as escalas fluidas `clamp()` existentes para man
 
 Vídeos respeitam a moldura e a hierarquia editorial já usadas no produto, com proporção de origem (vertical ou horizontal), poster otimizado, controles nativos e sem autoplay. Depoimentos só entram na homepage com publicação e autorização confirmadas; blocos institucionais usam menor destaque que o catálogo e ficam ocultos/desativados sem conteúdo válido. Formulários e estados de processamento seguem componentes administrativos existentes; não introduzir nova paleta ou identidade.
 
+### GOAL 17B — Catálogo e Radar
+
+A homepage apresenta veículos recém-publicados fora da seleção de destaques. A ficha agrupa disponibilidade, preço e ações. Em telas estreitas, os botões ocupam a largura da coluna no fluxo da página. O agendamento na ficha depende da disponibilidade configurada.
+
+No Radar, os dados de contato e as preferências da busca são agrupados com legendas. Filtros avançados usam expansão nativa. O estado de envio e a confirmação aparecem no próprio formulário, com instruções de verificação e acesso ao cancelamento privado quando aplicável.
+
 ### Botões e links de ação
 
 - Usar o padrão `.button` para ações principais; escolher `.button--light` sobre fotografia escura, `.button--primary` em superfícies claras e `.button--secondary` para ação de menor ênfase.

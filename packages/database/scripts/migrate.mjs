@@ -4,8 +4,12 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import { connect, domains, required, settings, verifyTarget, withClient } from "./config.mjs";
 
-const statusOnly = process.argv.includes("--status");
-const selected = process.argv.slice(2).filter((arg) => arg !== "--status");
+const args = process.argv.slice(2);
+const statusOnly = args.includes("--status");
+const throughIndex = args.indexOf("--through");
+const through = throughIndex >= 0 ? args[throughIndex + 1] : undefined;
+const throughValueIndex = throughIndex >= 0 ? throughIndex + 1 : -2;
+const selected = args.filter((arg, index) => arg !== "--status" && arg !== "--through" && index !== throughValueIndex);
 let step = "seleção de banco";
 
 async function migrations(domain) {
@@ -22,10 +26,19 @@ try {
   if (selected.length > 1 || (selected.length && !domains.some(({ name }) => name === selected[0]))) {
     throw new Error("Informe core, automotive ou martial-arts.");
   }
+  if (throughIndex >= 0 && (!through || !/^\d{3}_[a-z0-9_]+\.sql$/.test(through))) {
+    throw new Error("--through exige o nome completo de uma migration.");
+  }
+  if (through && selected.length !== 1) throw new Error("--through exige um domínio explícito.");
+  if (through && selected[0] !== "martial-arts") throw new Error("--through está habilitado somente para Martial Arts.");
   for (const domain of domains.filter(({ name }) => !selected.length || name === selected[0])) {
     const target = settings(domain);
     step = target.database;
-    const pending = await migrations(domain);
+    let pending = await migrations(domain);
+    if (through) {
+      if (!pending.some(({ name }) => name === through)) throw new Error(`Migration inexistente: ${through}.`);
+      pending = pending.filter(({ name }) => name <= through);
+    }
     await withClient(connect(target.database, target.migrator, required(`PLATFORM_${domain.env}_MIGRATOR_PASSWORD`)), async (client) => {
       await verifyTarget(client, target.database);
       await drizzle(client).transaction(async (tx) => {
@@ -57,6 +70,10 @@ try {
   }
 } catch (error) {
   const detail = error?.cause?.code ?? error?.code;
-  console.error(`Falha em ${step}. ${detail ? `SQLSTATE ${detail}.` : error?.message ?? "Erro inesperado."}`);
+  const safeGuard = new Set([
+    "Sensitive student data backfill proof is absent or invalidated.",
+    "Sensitive student data backfill integrity check failed.",
+  ]).has(error?.message) ? error.message : null;
+  console.error(`Falha em ${step}. ${detail ? `SQLSTATE ${detail}.` : error?.message ?? "Erro inesperado."}${safeGuard ? ` ${safeGuard}` : ""}`);
   process.exitCode = 1;
 }

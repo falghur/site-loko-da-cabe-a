@@ -1,0 +1,604 @@
+{
+  "checks": [
+    {
+      "path": "/martial-arts/store",
+      "expected": "Loja",
+      "heading": "Loja",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/store/products",
+      "expected": "Produtos da loja",
+      "heading": "Produtos da loja",
+      "denied": false,
+      "formSections": 4
+    },
+    {
+      "path": "/martial-arts/store/categories",
+      "expected": "Categorias da loja",
+      "heading": "Categorias da loja",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/store/inventory",
+      "expected": "Estoque da loja",
+      "heading": "Estoque da loja",
+      "denied": false,
+      "openedHistory": true
+    },
+    {
+      "path": "/martial-arts/store/orders",
+      "expected": "Pedidos da loja",
+      "heading": "Pedidos da loja",
+      "denied": false,
+      "openedOrder": true
+    },
+    {
+      "path": "/martial-arts/store/sales",
+      "expected": "Vendas da loja",
+      "heading": "Vendas da loja",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/store/sales/new",
+      "expected": "Nova venda presencial",
+      "heading": "Nova venda presencial",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/announcements",
+      "expected": "Avisos e notificações do portal",
+      "heading": "Avisos e notificações do portal",
+      "denied": false,
+      "tabs": [
+        "Avisos 0",
+        "Notificações"
+      ],
+      "audiencePreview": true
+    },
+    {
+      "path": "/martial-arts/portal-access",
+      "expected": "Acesso ao portal do aluno",
+      "heading": "Acesso ao portal do aluno",
+      "denied": false,
+      "tabs": [
+        "Gerar convite",
+        "Contas e convites16",
+        "Solicitações contratuais"
+      ]
+    },
+    {
+      "path": "/martial-arts/settings",
+      "expected": "Dados da escola",
+      "heading": "Dados da escola",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/gallery",
+      "expected": "Galeria da escola",
+      "heading": "Galeria da escola",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/videos",
+      "expected": "Vídeos da escola",
+      "heading": "Vídeos da escola",
+      "denied": false
+    },
+    {
+      "path": "/martial-arts/cross-promotion",
+      "expected": "Promoção institucional",
+      "heading": "Promoção institucional",
+      "denied": false
+    }
+  ],
+  "screenshots": [
+    {
+      "screen": "produtos",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Produtos da loja",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "produtos-1440-light.png"
+    },
+    {
+      "screen": "produtos",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Produtos da loja",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "produtos-1440-dark.png"
+    },
+    {
+      "screen": "produtos",
+      "width": 768,
+      "theme": "light",
+      "heading": "Produtos da loja",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "produtos-768-light.png"
+    },
+    {
+      "screen": "produtos",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Produtos da loja",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "produtos-768-dark.png"
+    },
+    {
+      "screen": "produtos",
+      "width": 390,
+      "theme": "light",
+      "heading": "Produtos da loja",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "produtos-390-light.png"
+    },
+    {
+      "screen": "produtos",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Produtos da loja",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "produtos-390-dark.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "avisos-1440-light.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "avisos-1440-dark.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 768,
+      "theme": "light",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "avisos-768-light.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "avisos-768-dark.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 390,
+      "theme": "light",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "avisos-390-light.png"
+    },
+    {
+      "screen": "avisos",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Avisos e notificações do portal",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "avisos-390-dark.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "notificacoes-1440-light.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "notificacoes-1440-dark.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "notificacoes-768-light.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "notificacoes-768-dark.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "notificacoes-390-light.png"
+    },
+    {
+      "screen": "notificacoes",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "notificacoes-390-dark.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "portal-contas-1440-light.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "portal-contas-1440-dark.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 768,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "portal-contas-768-light.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "portal-contas-768-dark.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 390,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "portal-contas-390-light.png"
+    },
+    {
+      "screen": "portal-contas",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "portal-contas-390-dark.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "portal-convites-1440-light.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "portal-convites-1440-dark.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 768,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "portal-convites-768-light.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "portal-convites-768-dark.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 390,
+      "theme": "light",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "portal-convites-390-light.png"
+    },
+    {
+      "screen": "portal-convites",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Acesso ao portal do aluno",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "portal-convites-390-dark.png"
+    },
+    {
+      "screen": "videos",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "videos-1440-light.png"
+    },
+    {
+      "screen": "videos",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "file": "videos-1440-dark.png"
+    },
+    {
+      "screen": "videos",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "videos-768-light.png"
+    },
+    {
+      "screen": "videos",
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "file": "videos-768-dark.png"
+    },
+    {
+      "screen": "videos",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "videos-390-light.png"
+    },
+    {
+      "screen": "videos",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "file": "videos-390-dark.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Galeria da escola",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 3,
+      "file": "galeria-1440-light.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Galeria da escola",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 3,
+      "file": "galeria-1440-dark.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 768,
+      "theme": "light",
+      "heading": "Galeria da escola",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 3,
+      "file": "galeria-768-light.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Galeria da escola",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 3,
+      "file": "galeria-768-dark.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 390,
+      "theme": "light",
+      "heading": "Galeria da escola",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 3,
+      "file": "galeria-390-light.png"
+    },
+    {
+      "screen": "galeria",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Galeria da escola",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 3,
+      "file": "galeria-390-dark.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 1440,
+      "theme": "light",
+      "heading": "Dados da escola",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "dados-escola-1440-light.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 1440,
+      "theme": "dark",
+      "heading": "Dados da escola",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "forms": 1,
+      "file": "dados-escola-1440-dark.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 768,
+      "theme": "light",
+      "heading": "Dados da escola",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "dados-escola-768-light.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 768,
+      "theme": "dark",
+      "heading": "Dados da escola",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "forms": 1,
+      "file": "dados-escola-768-dark.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 390,
+      "theme": "light",
+      "heading": "Dados da escola",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "dados-escola-390-light.png"
+    },
+    {
+      "screen": "dados-escola",
+      "width": 390,
+      "theme": "dark",
+      "heading": "Dados da escola",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "forms": 1,
+      "file": "dados-escola-390-dark.png"
+    }
+  ],
+  "apiErrors": [],
+  "screenshotCount": 48,
+  "overflowCount": 0,
+  "announcementsRevalidation": {
+    "audiencePreviewVerified": true,
+    "readOnlyNotificationSettingsLoaded": true,
+    "initialIssueCorrected": "503 in audience-options caused by querying classes.status; query now uses existing classes.active",
+    "finalApiErrors": []
+  }
+}

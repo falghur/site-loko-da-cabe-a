@@ -6,6 +6,7 @@ const businesses: VideoBusiness[] = ["automotive", "martial-arts"];
 const database = new DatabaseService();
 const videos = new VideoLibrary(database, new ImageProcessing());
 let running = true;
+let nextCleanup = 0;
 process.once("SIGTERM", () => { running = false; });
 process.once("SIGINT", () => { running = false; });
 
@@ -14,6 +15,11 @@ console.info("Processador de vídeo iniciado; concorrência máxima: 1 job.");
 try {
   while (running) {
     let worked = false;
+    if (Date.now() >= nextCleanup) {
+      await videos.cleanupRemovedFiles("automotive");
+      await videos.cleanupRemovedFiles("martial-arts");
+      nextCleanup = Date.now() + 60_000;
+    }
     for (const business of businesses) {
       try {
         const job = await videos.processClaim(business);

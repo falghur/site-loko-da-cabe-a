@@ -1,5 +1,26 @@
 # Roadmap
 
+## GOAL 16E.1 — proteção de dados sensíveis de alunos (concluído tecnicamente)
+
+- [x] Criptografar contato de emergência e observações com AES-256-GCM/AAD e remover plaintext somente após backfill provado e validado.
+- [x] Adicionar permissões dedicadas de observações sem grants automáticos; preservar autorização relacional existente para contato de emergência.
+- [x] Validar em `martial_arts_test` valores sintéticos, múltiplas organizações, Unicode, nulos/vazios, paridade, isolamento, idempotência, retomada, falha fechada, concorrência e bloqueio de finalização incorreta.
+- [x] Aplicar Core 019 e Martial 058/059 localmente depois da validação; digest do backup pré-migration coincidiu com os 91 alunos decifrados; baseline 91/31/91 preservada.
+- [x] Validar endpoints autorizados/restritos, ficha genérica, exportação, Portal, auditoria sem payload; limpar fixtures de teste; configurar e validar keyring local protegido e recuperar a partir da cópia segura.
+- [x] Compose/API prontos; readiness HTTP 200 com Core, Automotive e Martial Arts ativos.
+
+O teste isolado sofreu uma execução inválida anterior; apenas `martial_arts_test`, explicitamente descartável e autorizado, foi reprovisionado. Nenhum banco operacional foi resetado e nenhum valor sensível foi exibido. Decisões da escola sobre finalidade, retenção e avisos, armazenamento de backup externo e validações de produção permanecem fora desta conclusão técnica. Consulte [`GOAL_16E_SECURITY_PRIVACY.md`](../qa/GOAL_16E_SECURITY_PRIVACY.md).
+
+## GOAL 16E — prontidão de segurança e privacidade (auditoria técnica concluída)
+
+- [x] Reutilizar evidências de autenticação, autorização, isolamento, portal, Radar e mídia já aprovadas, sem repetir as suítes completas.
+- [x] Inspecionar dados sensíveis, uploads, endpoints públicos, configuração Docker local e arquivos rastreados.
+- [x] Registrar achados e decisões pendentes em [`GOAL_16E_SECURITY_PRIVACY.md`](../qa/GOAL_16E_SECURITY_PRIVACY.md).
+- [ ] A escola decidir sobre texto livre com possível dado de saúde, avisos, finalidades, direitos, retenção, responsáveis e imagens de menores; isso não é uma política definida por esta auditoria.
+- [ ] Infraestrutura avaliar isolamento do FFmpeg, varredura/quarentena de PDF, gestão de segredos, proxy confiável, TLS, logs e recuperação antes de produção.
+
+Esta conclusão é técnica e restrita ao código/evidência local disponível; não declara conformidade legal nem valida produção.
+
 Cada GOAL tem escopo próprio. Requisitos, dados e critérios de aceite de etapas futuras devem ser definidos antes de sua implementação.
 
 ## GOAL 00 — Fundação do projeto
@@ -141,3 +162,162 @@ Campanhas com link revogável, validade e limite de solicitações alimentam uma
 ## GOAL 15B.1 — Portal de autenticação de alunos e responsáveis
 
 Concluído localmente. Convites revogáveis, autenticação central com sessões de portal isoladas, recuperação assistida, contas de alunos/responsáveis/pagadores e escopos separados por dependente. A autorização é revalidada no servidor. Sem SMTP, cadastro público irrestrito ou painel financeiro. Evidências e operação: [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b1--portal-de-autenticação-de-alunos-e-responsáveis) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md).
+
+## GOAL 15B.2 — Painel acadêmico do portal
+
+Concluído localmente. Dashboard acadêmico com matrículas, graduações registradas, turmas, horários e próxima aula; páginas de frequência e progressão filtráveis por modalidade. Consultas somente leitura revalidam o escopo do aluno em cada requisição e não expõem dados financeiros ou de saúde. Evidências, regra de frequência e limites em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b2--painel-acadêmico-do-portal) e instruções em [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#goal-15b2--painel-acadêmico).
+
+## GOAL 15B.2.1A — Planos e preços de mensalidade configuráveis
+
+Concluído localmente: catálogo por modalidade com limites semanais independentes, público-alvo, preço único para planos combinados, situação e disponibilidade de novas matrículas. O Admin gerencia e filtra planos; o provisionamento inicial idempotente não altera preços administrados nem acordos financeiros existentes. Migration 041, PostgreSQL `_test`, Chromium autenticado, API/Admin locais e ofertas provisionadas estão documentados em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b21a--planos-e-preços-de-mensalidade-configuráveis) e [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#planos-configuráveis--goal-15b21a).
+
+## GOAL 15B.2.1B — Acordos, horários contratados e frequência
+
+Concluído e aplicado localmente. Uma matrícula comercial fixa plano, preço acordado e vigência; contratos combinados mantêm matrículas acadêmicas independentes e uma única mensalidade. Horários semanais são selecionados por modalidade e guardados como snapshots. A frequência usa obrigações contratadas, exclui aulas extras e conta reposições contra a falta original. Matrículas e dados demo legados continuam preservados. Migration 043, Chromium escolar e do portal, seed idempotente, checks/builds e saúde local estão descritos em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b21b--acordos-horários-contratados-e-frequência), [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#acordos-de-matrícula-e-horários-contratados--goal-15b21b) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#frequência-e-horários-contratados--goal-15b21b).
+
+## GOAL 15B.2.1C — Seleção de planos e solicitações contratuais
+
+Concluído localmente: campanhas e importação aceitam propostas de plano e horários, com revisão; o portal recebe solicitações de pessoas explicitamente autorizadas. Migrations foram aplicadas localmente após teste isolado. Escopo e evidências em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b21c--seleção-de-planos-e-solicitações-contratuais).
+
+## GOAL 15B.3 — Área financeira do portal
+
+Concluído localmente: consulta somente leitura de acordos, cobranças, pagamentos e vendas explicitamente vinculadas, com autorização financeira separada da acadêmica. Limites do schema e política futura de elegibilidade de conteúdo estão descritos em [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#área-financeira-e-histórico-da-loja--goal-15b3) e evidências em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b3--área-financeira-do-portal).
+
+## GOAL 15B.4 — Avisos e notificações internas do portal
+
+Concluído localmente. Admin publica avisos com público resolvido no servidor; o portal recebe notificações internas por conta e dependente, com leitura independente e acesso revalidado. Eventos acadêmicos, financeiros, contratuais e de retirada da loja usam deduplicação persistente e configurações por escola; a geração ocorre na leitura autenticada, sem worker ou envio externo. Migration aditiva `martial-arts/046`, Chromium em PostgreSQL `_test`, escopos, menor, revogação, dependentes e isolamento estão descritos em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15b4--avisos-e-notificações-internas-do-portal) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#avisos-e-notificações--goal-15b4).
+
+## GOAL 15C.1 — Biblioteca privada de treinamento
+
+Implementação local da biblioteca privada em Administração e Minha biblioteca no portal. Inclui segmentação exata por modalidade/graduação, público etário e turma opcional, anexos protegidos e disponibilidade estudantil condicionada à política financeira do GOAL 15C.3. Ver arquitetura, migração, evidências e limitações em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15c1--biblioteca-privada-de-treinamento), [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#biblioteca-privada-de-treinamento--goal-15c1) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#biblioteca-privada-de-treinamento--goal-15c1).
+
+## GOAL 15C.2 — Rotinas estruturadas de treinamento
+
+Implementação local de rotinas com exercícios ordenados, referências privadas, segmentação por modalidade/graduação/audiência/turma e progresso autorrelatado com snapshots. A disponibilidade do portal depende da política de elegibilidade do GOAL 15C.3. Migration, autorização, validação e limitações em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15c2--rotinas-estruturadas-de-treinamento), [`MARTIAL_ARTS_MANAGEMENT.md`](../requirements/MARTIAL_ARTS_MANAGEMENT.md#rotinas-estruturadas-de-treinamento--goal-15c2) e [`MARTIAL_ARTS_PORTAL.md`](../requirements/MARTIAL_ARTS_PORTAL.md#rotinas-estruturadas-de-treinamento--goal-15c2).
+
+
+## GOAL 15C.3 — Elegibilidade da biblioteca por mensalidade
+
+Migration 049 e avaliação central por matrícula/modalidade, cobrança recorrente, pagamento e carência; biblioteca e rotinas revalidam o acesso em cada chamada. Configuração, prévia, isenções auditadas e privacidade financeira estão em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15c3--elegibilidade-da-biblioteca-por-mensalidade) e guias Martial Arts. A política inicia desativada até configuração explícita.
+
+## GOAL 15C.4 — Avaliações acadêmicas e diário infantil
+
+Implementação local de modelos configuráveis, avaliações com snapshots, feedback compartilhado, notas internas e Minha Evolução. Validação isolada e aplicação local registradas em PROJECT_STATUS.md.
+
+## GOAL 15D — Conquistas verificadas
+
+Conquistas configuráveis baseadas em registros oficiais e reconhecimentos manuais auditados. Administração e portal acadêmico mantêm escopos separados. O estado de implementação e a validação constam de `PROJECT_STATUS.md`.
+
+## GOAL 15E.1 — Eventos escolares e participação verificada
+
+Eventos administrativos, inscrições com capacidade e cobrança manual explícita, portal de eventos e presença confirmada/auditada. Estado, migrations, evidências e limitações em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15e1--eventos-escolares-e-participação-verificada).
+
+## GOAL 15E.2 — Certificados digitais e verificação de autenticidade
+
+Modelos, emissão individual/em lote com presença oficial, PDFs privados com QR, verificação pública com privacidade, portal do estudante, revogação e substituição. Implementação, migrations aplicadas e validação em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-15e2--certificados-digitais-e-verificação-de-autenticidade).
+
+## GOAL 15E.3 — Estrutura de turmas da escola
+
+A estrutura oficial tem Kung Fu Adulto, Kung Fu Infantil e Krav Maga. A mesma turma recebe alunos com diferentes limites semanais, com chamada por horário contratado. Consulte o mapeamento e a configuração pendente em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15e3--estrutura-de-turmas-da-escola).
+
+## GOAL 15F — Carteirinha digital do aluno
+
+Identificação privada no portal acadêmico com dados institucionais, modalidades, situação e graduação atual por modalidade. Consulte a disponibilidade e a validação em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15f--carteirinha-digital-do-aluno).
+
+## GOAL 15G — Portal instalável e Web Push
+
+PWA com escopo restrito ao portal, modo offline genérico e Web Push opcional com preferências por dispositivo. O processador usa registros oficiais e o histórico continua disponível independentemente do push. Consulte a [operação do portal](../requirements/MARTIAL_ARTS_PORTAL.md#instalação-e-notificações-push--goal-15g).
+
+## GOAL 16A — Auditoria de prontidão
+
+Concluído. O [relatório](../qa/GOAL_16A_READINESS.md) registra a verificação local de certificados, histórico Automotive e Docker, os defeitos priorizados, a configuração da escola e a sequência de correções e validações 16B–16G. Produção e refinamento visual continuam nos GOALs 12 e 17.
+
+## GOAL 16B — Aceitação complementar Automotive (tecnicamente concluído)
+
+Chromium na organização Automotive local confirmou veículo, estados comerciais e histórico; imagens, conversão de chegada, agendamento e mídia institucional passaram. O caminho de vídeo foi corrigido para a diferença real de schema entre Automotive e Martial Arts; links antigos que não passam no validador deixaram de derrubar a lista. Upload inválido, retry e substituição processada pelo worker atualizado passaram. O bloqueio anterior da remoção de upload processado era: PostgreSQL `video_media_check` impede o estado `removed` quando `source_key` foi consumido. A migration Automotive 018 foi autorizada separadamente e aplicada após validação isolada. Fixtures e arquivos GOAL16B foram limpos; nenhum registro operacional foi alterado. Adendo local: dois snapshots incompatíveis com o contrato do Admin causavam banners apesar de ambos endpoints responderem 200; o contrato agora aceita version/manufactureYear ausentes sem consultar veículo atual. Chromium confirmou busca, filtros, vazio, retry e 403 para o papel member sem permissões Automotive. O bloqueio de migration foi resolvido. Evidência e bloqueio em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-16b--aceitação-complementar-automotive-tecnicamente-concluído) e [`GOAL_16A_READINESS.md`](../qa/GOAL_16A_READINESS.md).
+
+- **Conclusão do ciclo de vídeo:** migration Automotive 018 aplicada primeiro em `automotive_test` e depois no Automotive local, após os testes de integridade. Ordem de locks job → mídia alinhada em remoção, substituição e retry; tokens antigos são invalidados. Remoção repetida é idempotente. Chaves de tombstones permitem repetir limpeza; referências vivas compartilhadas são preservadas. Teste isolado de serviço + PostgreSQL passou substituição, retry, falha de limpeza/recuperação e 12 disputas concorrentes finalização/remoção, com limpeza integral das fixtures. Evidência e limites em [AUTOMOTIVE_VIDEO_REMOVAL.md](../architecture/AUTOMOTIVE_VIDEO_REMOVAL.md). Os banners de interessados permanecem corrigidos; evidência anterior reutilizada.
+
+- **Aceitação final:** API HTTP 200 com os três bancos up; serviços locais saudáveis e worker reconstruído/iniciado. Zero jobs ou eventos órfãos no Automotive. TypeScript e 4/4 contratos de vídeo passaram. Conversão ffmpeg real, fluxos comerciais, Radar/WhatsApp e interessados reutilizam evidência anterior bem-sucedida. GOAL 16B tecnicamente concluído; aprovação visual permanece manual. Limite de recuperação: arquivos antigos sem referência após substituição são reconciliados no startup após 24 horas.
+
+## GOAL 16C.0 — Correções P1 confirmadas
+
+Concluído. A SQL já usava `display_order`. Chromium autenticado confirmou o `200` do proxy e igualdade do JSON com a API, carregamento React Query, filtragem por modalidade, seleção, criação/reabertura do evento e graduação persistida. A causa do aparente seletor vazio era o locator exato do teste, cujo nome acessível incluía as opções. PDFs sintéticos Unicode passaram extração integral, fonte DejaVu incorporada, rasterização, verificação de limites de página via bounding boxes, QR e autorização. O teste focado rodou em bancos `_test`; nenhuma migration ou registro operacional/demo foi alterado. Consulte [status](../PROJECT_STATUS.md#goal-16c0--correções-p1-confirmadas-concluído) e [auditoria](../qa/GOAL_16A_READINESS.md).
+
+## GOAL 17A.1 — Auditoria visual e direções
+
+Auditoria visual autenticada concluída e direção A+ refinada em uma única proposta, combinando o fundamento editorial A com densidade operacional B. A+ aguarda aprovação visual; sem alterações no produto. Consulte as [capturas e o protótipo A+](../design/goal17a1/a-plus/README.md) e o [relatório de auditoria](../design/goal17a1/README.md).
+
+## GOAL 14C.1 + 14C.2 — Radar de Veículos
+
+Concluído e validado no Docker local e nos bancos isolados. O [estado do projeto](../PROJECT_STATUS.md#goal-14c1--14c2--radar-de-veículos-concluído) registra a migration e as evidências já coletadas. A integração oficial de WhatsApp segue no GOAL 14C.3.
+
+## GOAL 14C.3 + 14C.4 — WhatsApp oficial do Radar
+
+Integração implementada localmente com envio real desativado. A habilitação operacional depende da conta, dos modelos aprovados, do webhook HTTPS e do faturamento. Consulte o [guia de configuração](../architecture/AUTOMOTIVE_RADAR_WHATSAPP.md).
+
+## GOAL 17A.2 — Base visual compartilhada e shell do Admin
+
+Base A+ concluída e aprovada visualmente. O Chromium confirmou o acesso autorizado ao Radar pelo menu Comercial e a separação entre consulta e configuração do WhatsApp. Os GOALs 17C e 17E permanecem como etapas futuras para aplicar a base às demais telas autorizadas de cada negócio. Consulte o [design system do Admin](../ADMIN_DESIGN_SYSTEM.md#base-compartilhada-a-goal-17a2).
+
+## GOAL 17B — Redesign público Guara Motors
+
+Tecnicamente concluído. A Direção 2 foi aplicada ao site público. Os fluxos de Radar, contato, consulta de veículo e agendamento passaram na organização Automotive local existente, com limpeza dos dados sintéticos e restauração da configuração original. Capturas Chromium em 1440, 768 e 390 px disponíveis para aprovação visual. Consulte o [estado do projeto](../PROJECT_STATUS.md#goal-17b--redesign-público-guara-motors-tecnicamente-concluído).
+
+## GOAL 17C — Administração Guara Motors
+
+Tecnicamente concluído. O painel e o Radar preenchido foram validados na organização existente. A integração do webhook passou no PostgreSQL isolado, com eventos Meta sintéticos, entrega desativada e limpeza confirmada. A aprovação visual segue com a usuária.
+
+## GOAL 17D — Site público Shen Zhen Tao
+
+Tecnicamente concluído. O site público foi validado na organização local configurada, incluindo inscrição controlada, aula experimental, catálogo, ficha, carrinho, retirada e consulta de disponibilidade. A limpeza dos dados sintéticos foi confirmada. A agenda e o catálogo originais continuam sem horários ou produtos elegíveis publicados. A aprovação visual permanece com a usuária.
+
+## GOAL 17E.1 — Administração acadêmica e financeira
+
+Tecnicamente concluído. A base A+ foi aplicada às áreas acadêmica e financeira sem alterar regras ou permissões. Chromium na organização local confirmou criação/vínculo sintético de aluno e responsável, pagamento manual e estorno; o papel instrutor existente permaneceu restrito, e a troca de organização continuou isolada. A suíte Chromium/PostgreSQL `_test` cobriu horários, acordos, frequência, financeiro, progressão e negativas. Fixtures recentes foram limpas e verificadas. Capturas desktop/tablet/mobile e claro/escuro estão em [`screenshots/goal17e1/`](../screenshots/goal17e1/). A aprovação visual permanece com a usuária; limites e evidências em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-17e1--concluído-tecnicamente-aprovação-visual-pendente).
+
+## GOAL 17E.2 — Treinamento, progressão e eventos
+
+Tecnicamente concluído. Biblioteca, rotinas, avaliações, conquistas, eventos e certificados reutilizam A+ e Contemporary Tradition. O Chromium autenticado na organização Martial Arts local abriu as seis telas e suas abas e formulários; a matriz 1440/768/390 em claro/escuro não apresentou overflow nem erro de API. Os formulários locais foram cancelados sem gravar dados. As validações anteriores de mutação de backend em PostgreSQL `_test` foram reutilizadas; escopo, evidências, estado vazio local e limites estão em [`PROJECT_STATUS.md`](../PROJECT_STATUS.md#goal-17e2--concluído-tecnicamente-aprovação-visual-pendente). Capturas: [`screenshots/goal17e2/`](../screenshots/goal17e2/) e [índice de imagens](../screenshots/goal17e2/README.md). A aprovação visual permanece com a usuária.
+
+## GOAL 17E.3 — Loja, comunicação e conteúdo institucional
+
+Tecnicamente concluído. Produtos, categorias, estoque, pedidos e vendas; avisos e preferências de notificação; galeria, vídeos, promoção institucional; e administração do portal foram refinados com A+ e Contemporary Tradition. Chromium autenticado validou as rotas reais em `Martial Arts Smoke`, abas e detalhes somente leitura, prévia de público e 48 capturas em 1440/768/390 px nos dois temas, sem overflow. Uma consulta de público foi alinhada ao campo `classes.active` existente, sem migration. Nenhum dado ou configuração da organização foi alterado; push permaneceu desativado. Consulte as [evidências e limites](../PROJECT_STATUS.md#goal-17e3--concluído-tecnicamente-aprovação-visual-pendente), as [capturas](../screenshots/goal17e3/README.md) e o [design administrativo](../ADMIN_DESIGN_SYSTEM.md#loja-comunicação-e-conteúdo-institucional--goal-17e3). A aprovação visual permanece com a usuária.
+
+## GOAL 17F — Portal do aluno e PWA
+
+Tecnicamente concluído; revisão visual com a usuária. Shell responsivo e temas A+/Contemporary Tradition aplicados ao portal autenticado. Chromium validou contas locais autorizadas e restritas, rotas acadêmicas, financeiras e de notificações, encerramento normal de sessão, cache privado `no-store` e 0 overflow em 1440/768/390 px. Push permaneceu desligado; não houve envio externo. As notificações automáticas materializadas durante a leitura foram removidas por IDs exatos e as 18 anteriores foram preservadas. A política de service worker/PWA permaneceu inalterada e reutilizou a evidência anterior do GOAL 15G. [Status, checks e limites](../PROJECT_STATUS.md#goal-17f--portal-do-aluno-e-pwa-concluído-tecnicamente-aprovação-visual-pendente) e [capturas Chromium](../screenshots/goal17f/README.md).
+
+## GOAL 16D — Aceitação complementar do portal do aluno
+
+Concluído tecnicamente. Chromium na organização local validou Admin→Portal: convite/ativação sintéticos, escopo acadêmico permitido, financeiro negado sem grant, aviso direcionado publicado e lido, e logout. Fixtures e sessões foram removidas e conferidas. Os demais fluxos reutilizam evidência anterior dos GOALs 15B–15G, 16C e 17F. A biblioteca local continua desligada e sem vídeos privados prontos; a configuração não foi alterada. Push externo permanece desligado. [Relatório de aceitação, evidências e limites](../qa/GOAL_16D_ACCEPTANCE.md).
+
+## GOAL 16C — Aceitação complementar Martial Arts (tecnicamente concluído)
+
+Revisão de evidências iniciada; 17E.1 e 15B–15E fornecem mutações reutilizáveis, enquanto abertura de telas 17E.2/17E.3 não comprova submissão. Probe sintético revertido em martial_arts_test confirmou SQLSTATE 23514 ao remover vídeo processado sem source_key; zero resíduos. A correção requer migration Martial Arts separadamente autorizada. Estorno específico de evento e reconciliação de formulários seguem pendentes. Evidência em docs/qa/GOAL_16C_ACCEPTANCE.md.
+
+GOAL 16C: teste focado de evento pago passou em martial_arts_test — aprovação, pagamento manual, cancelamento preservando cobrança, estorno, duplicidade rejeitada, auditoria única e cobrança independente inalterada. Limpeza final confirmada (zero alunos/eventos sintéticos). Submissões do Admin redesenhado e mídia continuam pendentes; migration Martial Arts ainda aguarda autorização.
+
+GOAL 16C: formulário real de avisos validado em Martial Arts Smoke — rascunho/publicação/arquivo 201. Corrigido 503 ao arquivar publicado: serviço agora limpa published_at conforme constraint vigente (23514 portal_announcements_check1). Público exclusivo sintético sem conta gerou zero notificações. Limpeza confirmou zero alunos/avisos sintéticos; TypeScript da API e diff-check passaram. Materiais, rotinas e demais lacunas de submissão seguem em investigação; migration de vídeo continua pendente de autorização.
+
+GOAL 16C: Chromium local validou categoria/material privado textual e rotina com alvo, dois exercícios e inversão de ordem persistida. Salvamento, publicação, retirada e arquivo retornaram 201; política de acesso preservada. Limpeza por registros sintéticos confirmou zero rotinas, materiais e categorias. Readiness: três bancos up. Permanecem lacunas de avaliações/conquistas, loja/mídia pública e migration de vídeo ainda sem autorização separada. Evidência: docs/qa/GOAL_16C_ACCEPTANCE.md.
+
+GOAL 16C: ordem job → vídeo alinhada também em retry/remoção de vídeo privado. Teste focado em martial_arts_test passou retry, remoção concorrente com falha tardia e rejeição de conclusão obsoleta; fixtures/arquivos limpos, TypeScript passou. Formulários de conquistas/modelo de avaliação seguem pendentes: preflight respeitou limitador ativo e não tentou novo login. Expiração automática aguardada; contadores inalterados.
+
+GOAL 16C: defeito confirmado de submit corrigido em conquistas e avaliação individual (Button compartilhado usa type=button; ações de envio agora declaram submit). Chromium local passou definição de conquista 201/200 e modelo de avaliação 201/200 com critério persistido; fixtures limpas e Admin TypeScript passou. Reconhecimento manual e avaliação individual ainda exigem regressão dos controles corrigidos. Limitador expirou normalmente; nenhum contador alterado.
+
+GOAL 16C: regressão real local de reconhecimento manual 201, revogação auditada 200, avaliação individual 201 e correção/publicação/retirada 200 passou. Galeria: upload 201, publicação/remover 200; registros e três variantes sintéticas limpos. Matriz de evidências consolidada em docs/qa/GOAL_16C_ACCEPTANCE.md. Sessão do browser de galeria interrompido ficou para expiração normal, sem revogar sessões preexistentes. Bloqueio técnico restante: remoção de vídeo processado Martial Arts exige migration separadamente autorizada; autorização continua pendente.
+
+### GOAL 16C — bloqueio de vídeo resolvido com autorização separada
+
+Migration Martial Arts 057 reutiliza a constraint Automotive 018, após comparação
+com 032/047: visibility público/privado preservado; upload em fila continua
+exigindo original. Aplicada primeiro em martial_arts_test; os dois escopos passaram
+remoção processada/idempotente, substituição, retry, referências compartilhadas,
+falha/recuperação de limpeza e 12 corridas finalização/remoção por escopo. Jobs
+obsoletos não restauraram tombstones. Fixtures, eventos, jobs e arquivos isolados
+foram limpos. TypeScript passou. Só então 057 foi aplicada localmente: hash integral
+dos metadados de vídeo idêntico, 6 eventos preservados, zero jobs ativos e zero
+jobs/eventos órfãos. Nenhum conteúdo operacional/DEMO removido. A sessão de teste
+interrompida permanece para expiração normal. Evidências completas e limites em
+GOAL_16C_ACCEPTANCE.md; worker reconstruído e recriado; readiness final HTTP 200 com os três bancos up, serviços locais saudáveis. Push externo permanece desativado. GOAL 16C tecnicamente concluído; aprovação visual é manual. Limitação de recuperação de arquivos sem referência: reconciliação no startup após 24 horas.

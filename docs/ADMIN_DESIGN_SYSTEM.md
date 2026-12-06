@@ -1,6 +1,6 @@
 # Design system da administração
 
-A interface usa superfícies neutras, oliva para ações e Georgia em títulos. Essa combinação adapta a hierarquia editorial da Direção 2 à leitura frequente de formulários e navegação. O painel tem uma paleta administrativa própria em CSS. A identidade pública da escola permanece para aprovação na etapa correspondente.
+A interface usa superfícies neutras, oliva para ações e Georgia em títulos. Essa combinação adapta a hierarquia editorial da Direção 2 à leitura frequente de formulários e navegação. O painel tem uma paleta administrativa própria em CSS. O tema administrativo de Martial Arts usa terracota e marfim com títulos editoriais seletivos.
 
 As referências de composição foram o formulário de login simples e os padrões de sidebar agrupada e recolhível do shadcn/ui. Foram consultados os recursos de design e ferramentas disponíveis. Huashu Design estava indisponível. [Direção 2](DESIGN_SYSTEM.md) · [Login](https://ui.shadcn.com/blocks/login) · [Sidebar](https://ui.shadcn.com/blocks/sidebar)
 
@@ -10,11 +10,11 @@ Os tokens vivem em `apps/admin/src/styles/admin.css`. `--background`, `--surface
 
 Tailwind organiza espaçamento e layout. Botão, campo, painel e feedback seguem convenções de composição do shadcn/ui. O dropdown de conta usa Radix e a iconografia é Lucide. O drawer usa diálogo nativo com título, Escape e retorno de foco. Campos têm rótulos, controles têm pelo menos 44 px e os estados anunciam carregamento e erro. As transições decorativas obedecem a `prefers-reduced-motion`.
 
-O tema claro é o padrão. A chave `admin-theme` é a preferência visual persistida. A largura da sidebar recolhida permanece restrita à sessão de navegação da página.
+O tema claro é o padrão. A chave `admin-theme` é a preferência visual persistida. A largura da barra lateral e os grupos abertos são preferências locais do navegador.
 
 ## Navegação e organizações
 
-A Visão geral mostra os módulos autorizados. A navegação lateral agrupa as páginas por módulo e expande o módulo ativo ao trocar. No celular, o mesmo menu está no drawer. A sessão continua validando os vínculos no servidor, inclusive quando o usuário escolhe o módulo pelo atalho na Visão geral.
+A Visão geral mostra os módulos autorizados. A navegação lateral agrupa as páginas da organização vigente e destaca a rota ativa. No celular, o mesmo menu está no drawer. A sessão continua validando os vínculos no servidor, inclusive quando o usuário escolhe o módulo pelo atalho na Visão geral.
 
 ## Sessão e cache
 
@@ -35,3 +35,29 @@ O formulário separa identificação, especificações, dados comerciais, equipa
 Huashu Design, Context7, shadcn/ui MCP e Playwright MCP estavam indisponíveis na sessão. A validação visual usa Chromium e Playwright pelo perfil Docker existente. [Capturas do GOAL 06B](screenshots/goal06b/)
 
 A galeria na ficha e na edição usa miniaturas em grade e os tokens existentes. A ordenação aceita arraste ou os botões Subir e Descer. O progresso do envio é anunciado por arquivo. A remoção pede confirmação em diálogo nativo.
+
+## Base compartilhada A+ (GOAL 17A.2)
+
+O painel usa os tokens de `admin.css` e `foundation.css`. A fonte local DejaVu Sans cobre a interface e DejaVu Serif é reservada aos títulos da escola. O tema de Automotive usa os controles comerciais da Direção 2. A organização da escola usa marfim e terracota, com superfícies próprias no modo escuro. A sessão selecionada define qual tema e quais atalhos são usados.
+
+A barra superior contém o seletor de organização, tema e conta. Os menus agrupam links já autorizados por contexto. O navegador salva o tema, o estado compacto da barra lateral e as preferências dos grupos por organização. O mesmo menu aparece no diálogo móvel, que fecha ao navegar. Cada página operacional mantém seus títulos e ações dentro do conteúdo.
+
+Para formulários da escola, use `school-page`, `school-panel`, `school-form-grid` e `school-form-wide`. Os componentes existentes `Button`, `Feedback`, `Loading` e as tabelas de domínio continuam disponíveis. Use a ação primária para a próxima operação da tela e a cor de ação destrutiva para remoção. A prioridade da tabela muda com os cartões existentes do estoque no celular. Os exemplos de implementação são o painel da escola, as rotinas e o estoque Automotive.
+
+## Administração Guara Motors
+
+Use as superfícies, tipografia, navegação e temas da fundação A+. No Radar, a navegação por links separa visão operacional, interesses, fila e WhatsApp. Cada interesse abre seus critérios, consentimento, verificação, correspondências e ações existentes. A configuração WhatsApp separa disponibilidade da integração, permissão de envio no servidor e parada de emergência.
+
+No cadastro de veículo, os atalhos levam às seções do mesmo formulário. A edição mantém as regras e os atalhos alcançam fotos e publicação sem ocultar campos com erros. No estoque, a miniatura tem tamanho estável mesmo quando o veículo está sem foto. Preços usam números tabulares.
+
+## Aplicação acadêmica e financeira — GOAL 17E.1
+
+As telas acadêmicas reutilizam PageHeading, painéis, tabelas com rolagem interna e os tokens Contemporary Tradition, em claro e escuro. Modalidades e Professores também usam o cabeçalho compartilhado. A ficha do aluno organiza informações em seções e oferece acesso contextual às cobranças condicionado à permissão existente. O financeiro mantém valores históricos e saldo calculado no servidor; o detalhe da cobrança apresenta o resumo financeiro, o histórico e os pagamentos autorizados em um painel compacto. O formulário do aluno empilha rótulos e controles em mobile. Os fluxos locais e a integração isolada foram validados; o aceite técnico está concluído. Capturas representativas: `screenshots/goal17e1/`. A aprovação visual final permanece com a usuária.
+
+## Treinamento, evolução e eventos — GOAL 17E.2
+
+A biblioteca separa materiais, acesso/mensalidades e categorias em abas; filtros e estados distinguem os materiais privados e seus públicos autorizados. O editor de rotina agrupa escopo, público e exercícios ordenados, mantendo prévia, referências privadas e estados de publicação. Avaliações separam modelos e avaliação individual por modalidade; conquistas separam catálogo e reconhecimento oficial. Eventos e certificados usam seções distintas para listagem, inscrições, modelos, emissão e histórico. Os componentes `PageHeading`, `SchoolTabs`, `SchoolStatus`, `SchoolTable`, `school-panel` e os tokens da Direção 3 sustentam claro, escuro e layout móvel. As regras e endpoints existentes não foram alterados. Chromium autenticado local verificou abas, formulários, filtros e 36 combinações de viewport/tema sem overflow; as evidências estão em `screenshots/goal17e2/`. Huashu Design não estava disponível; a direção aprovada foi mantida. A aprovação visual final permanece com a usuária.
+
+## Loja, comunicação e conteúdo institucional — GOAL 17E.3
+
+As telas restantes de Martial Arts usam `PageHeading`, `school-panel`, `SchoolTabs`, `SchoolStatus` e `SchoolTable` com os tokens A+ e Contemporary Tradition. O cadastro de produto divide associação, descrição, preços/variações e publicação. A gestão de estoque mantém números de quantidade e histórico; pedidos e vendas continuam com suas ações e permissões atuais. Avisos separam editor/listagem das preferências internas e push. A administração do portal separa emissão de convites, contas/vínculos e solicitações contratuais; os links de ativação e recuperação continuam temporários e visíveis somente após emissão. Configurações, galeria, vídeos e promoção institucional preservam autorização e publicação de mídia. Tabelas rolam dentro do painel em mobile; formulários reorganizam controles em coluna. Chromium na organização local cobriu 1440/768/390 px em claro/escuro sem overflow, com imagens identificáveis desfocadas nas evidências de documentação. Consulte `screenshots/goal17e3/README.md`. A aprovação visual final permanece com a usuária.

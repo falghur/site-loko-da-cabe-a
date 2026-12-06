@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 import { adminRequest, type Identity } from "../../../lib/auth-api";
 import { Button, Loading } from "../../../components/ui";
@@ -53,34 +54,48 @@ export function ArrivalsPage({ user }: { user: Identity }) {
   const videos = useQuery({ queryKey: ["video-library", "automotive", organization.id], queryFn: async ({ signal }) => z.array(z.object({ id: z.string(), title: z.string(), state: z.string() })).parse((await (await adminRequest(`/admin/automotive/${encodeURIComponent(organization.id)}/videos`, { signal })).json()).items), enabled: canManage });
   const archive = useMutation({ mutationFn: (item: Arrival) => send(`/${item.id}/archive`, "POST", { revision: item.revision }), onSuccess: async () => { setNotice("Anúncio arquivado."); await cache.invalidateQueries({ queryKey: key }); } });
   const convert = useMutation({ mutationFn: (item: Arrival) => send(`/${item.id}/convert`, "POST", {}), onSuccess: async (_result, item) => { setNotice("Veículo criado como rascunho. Complete os campos obrigatórios para publicar."); await cache.invalidateQueries({ queryKey: key }); await invalidate(); } });
-  const edit = (item: Arrival) => setForm({ id: item.id, revision: item.revision, title: item.title, category: item.category ?? "", brandId: item.brandId ?? "", modelId: item.modelId ?? "",
+  const editor = useRef<HTMLDetailsElement>(null);
+  const edit = (item: Arrival) => {
+    if (editor.current) {
+      editor.current.open = true;
+      editor.current.querySelector("summary")?.focus();
+    }
+    setForm({ id: item.id, revision: item.revision, title: item.title, category: item.category ?? "", brandId: item.brandId ?? "", modelId: item.modelId ?? "",
     modelYear: item.modelYear ? String(item.modelYear) : "", mileage: item.mileage ? String(item.mileage) : "", description: item.description ?? "", expectedOn: item.expectedOn ?? "",
     price: item.priceCents !== null ? (item.priceCents / 100).toFixed(2).replace(".", ",") : "", featured: item.featured, published: item.published, videoIds: item.videos.map(video => video.id) });
-  return <main className="stock-page"><header className="stock-header"><div><h1>O que vem por aí</h1><p>Teasers não precisam de todos os dados do estoque. Previsões e preços são opcionais.</p></div></header>
-    {canManage && <form className="stock-form" onSubmit={event => { event.preventDefault(); save.mutate(); }}><fieldset><legend>{form.id ? "Editar anúncio" : "Novo anúncio"}</legend>
+  };
+  return <main className="stock-page"><header className="stock-header"><div><h1>O que vem por aí</h1><p>Gerencie anúncios, publicação e conversão para o estoque.</p></div></header>
+    {canManage && <details ref={editor} className="stock-section automotive-disclosure">
+      <summary>{form.id ? "Editar anúncio" : "Novo anúncio"}</summary>
+      <form className="stock-form automotive-arrival-form" onSubmit={event => { event.preventDefault(); save.mutate(); }}><fieldset><legend>Identificação</legend>
       <label className="field">Título do anúncio<input className="input" required maxLength={160} value={form.title} onChange={e => setForm(s => ({ ...s, title: e.target.value }))}/></label>
       <label className="field">Categoria (opcional)<select className="input" value={form.category} onChange={e => setForm(s => ({ ...s, category: e.target.value }))}><option value="">Não informada</option>{(categories.data??[]).map(item=><option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
       <label className="field">Marca (opcional)<select className="input" value={form.brandId} onChange={e => setForm(s => ({ ...s, brandId: e.target.value, modelId: "" }))}><option value="">Ainda não confirmada</option>{(brands.data?.items??[]).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="field">Modelo (opcional)<select className="input" value={form.modelId} disabled={!form.brandId} onChange={e => setForm(s => ({ ...s, modelId: e.target.value }))}><option value="">Ainda não confirmado</option>{(models.data?.items??[]).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      </fieldset>
+      <fieldset><legend>Previsão e informações comerciais</legend>
       <div className="stock-fields"><label className="field">Ano-modelo<input className="input" type="number" min="1886" max={new Date().getFullYear()+2} value={form.modelYear} onChange={e => setForm(s => ({ ...s, modelYear: e.target.value }))}/></label>
         <label className="field">Quilometragem<input className="input" type="number" min="0" value={form.mileage} onChange={e => setForm(s => ({ ...s, mileage: e.target.value }))}/></label>
         <label className="field">Previsão de chegada<input className="input" type="date" value={form.expectedOn} onChange={e => setForm(s => ({ ...s, expectedOn: e.target.value }))}/></label>
         <label className="field">Preço estimado (R$)<input className="input" inputMode="decimal" placeholder="Ex.: 89.900,00" value={form.price} onChange={e => setForm(s => ({ ...s, price: e.target.value }))}/></label></div>
       <label className="field">Descrição<textarea className="input" maxLength={5000} rows={4} value={form.description} onChange={e => setForm(s => ({ ...s, description: e.target.value }))}/></label>
+      </fieldset>
+      <fieldset><legend>Mídia e publicação</legend>
       <label className="field">Vídeos <select className="input" multiple value={form.videoIds} onChange={e => setForm(s => ({ ...s, videoIds: Array.from(e.target.selectedOptions, option => option.value) }))}>
         {(videos.data ?? []).filter(video => video.state === "ready").map(video => <option key={video.id} value={video.id}>{video.title}</option>)}</select></label>
       <label><input type="checkbox" checked={form.featured} onChange={e => setForm(s => ({ ...s, featured: e.target.checked }))}/> Destacar na página inicial</label>
       <label><input type="checkbox" checked={form.published} onChange={e => setForm(s => ({ ...s, published: e.target.checked }))}/> Publicar anúncio</label>
       {form.id && <Button type="button" className="secondary" onClick={() => setForm({ id: "", revision: 0, title: "", category: "", brandId: "", modelId: "", modelYear: "", mileage: "", description: "", expectedOn: "", price: "", featured: false, published: false, videoIds: [] })}>Cancelar edição</Button>}
       <Button type="submit" className="primary" disabled={save.isPending || !form.title.trim()}>{save.isPending ? "Salvando…" : "Salvar anúncio"}</Button>
-    </fieldset></form>}
+    </fieldset></form></details>}
     {notice && <p role="status">{notice}</p>}{save.isError && <p role="alert">{save.error.message}</p>}{convert.isError && <p role="alert">{convert.error.message}</p>}
     {query.isPending ? <Loading>Carregando anúncios…</Loading> : query.isError ? <p role="alert">Não foi possível carregar os anúncios.</p> : query.data.length === 0 ? <p>Nenhuma chegada cadastrada.</p> :
-      <section className="commercial-cards">{query.data.map(item => <article className="stock-card" key={item.id}><span>{item.archived ? "Arquivado" : item.published ? "Publicado" : "Rascunho"}</span>
+      <section className="commercial-cards">{query.data.map(item => <article className="stock-card" key={item.id}><span className="stock-badge">{item.archived ? "Arquivado" : item.published ? "Publicado" : "Rascunho"}</span>
         <h2>{item.title}</h2><p>{[item.brand,item.model,item.modelYear].filter(Boolean).join(" · ") || "Detalhes ainda não confirmados"}</p>
         {item.expectedOn && <p>Previsão: {new Date(`${item.expectedOn}T12:00:00`).toLocaleDateString("pt-BR")}</p>}{item.priceCents !== null && <p>Estimativa: {(item.priceCents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>}
         {item.convertedVehicleId && <p>Convertido em veículo: <a href={`/automotive/vehicles/${item.convertedVehicleId}`}>abrir estoque</a></p>}
         <div className="stock-actions">{canManage && <Button className="secondary" onClick={() => edit(item)}>Editar</Button>}
+          {allowed("leads.read") && <Link className="button" to={`/automotive/leads?chegada=${item.id}`}>Ver interessados</Link>}
           {canManage && !item.convertedVehicleId && <Button className="secondary" onClick={() => convert.mutate(item)}>Converter em veículo rascunho</Button>}
           {canManage && !item.archived && <Button className="secondary" onClick={() => { if (window.confirm(`Arquivar “${item.title}”?`)) archive.mutate(item); }}>Arquivar</Button>}
           {!item.archived && <a className="button" href={`/o-que-vem-por-ai/#${item.id}`} target="_blank" rel="noopener noreferrer">Prévia pública ↗</a>}</div>
@@ -145,7 +160,7 @@ export function VisitsPage({ user }: { user: Identity }) {
   const saveNotes=(event:FormEvent,item:Appointment)=>{event.preventDefault();update.mutate({item,notes:internalNotes[item.id]??item.internalNotes});};
   const days = useMemo(()=>{const map=new Map<string,Appointment[]>();for(const item of query.data??[]){const raw=item.confirmedAt??item.requestedAt;const key=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));map.set(key,[...(map.get(key)??[]),item]);}return [...map.entries()].sort(([a],[b])=>a.localeCompare(b));},[query.data]);
   return <main className="stock-page"><header className="stock-header"><div><h1>Agendamentos</h1><p>Solicitações pendentes, visitas confirmadas e histórico comercial.</p></div></header>
-    {schedule && canManage && <details className="stock-form"><summary>Configurar horários e disponibilidade</summary><fieldset><label><input type="checkbox" checked={schedule.enabled} onChange={e=>setSchedule(s=>s&&({...s,enabled:e.target.checked}))}/> Agendamento público habilitado</label>
+    {schedule && canManage && <details className="stock-form stock-section automotive-disclosure"><summary>Configurar horários e disponibilidade</summary><fieldset><label><input type="checkbox" checked={schedule.enabled} onChange={e=>setSchedule(s=>s&&({...s,enabled:e.target.checked}))}/> Agendamento público habilitado</label>
       <p>Os horários usam o fuso America/Sao_Paulo. Solicitações permanecem pendentes até confirmação.</p>
       <label className="field">Dias da semana (1=segunda, 7=domingo)<input className="input" value={schedule.weekdays.join(",")} onChange={e=>setSchedule(s=>s&&({...s,weekdays:e.target.value.split(",").map(x=>Number(x.trim())).filter(x=>Number.isInteger(x)&&x>=1&&x<=7)}))}/></label>
       <div className="stock-fields"><label>Abertura <input type="time" value={schedule.openingTime} onChange={e=>setSchedule(s=>s&&({...s,openingTime:e.target.value}))}/></label><label>Fechamento <input type="time" value={schedule.closingTime} onChange={e=>setSchedule(s=>s&&({...s,closingTime:e.target.value}))}/></label>
@@ -154,7 +169,7 @@ export function VisitsPage({ user }: { user: Identity }) {
       <label className="field">Datas bloqueadas (uma data ISO por linha)<textarea className="input" rows={4} value={schedule.blockedDates.join("\n")} onChange={e=>setSchedule(s=>s&&({...s,blockedDates:e.target.value.split(/\s+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))}))}/></label>
       <Button className="secondary" disabled={saveSettings.isPending} onClick={()=>saveSettings.mutate()}>Salvar horários</Button>
     </fieldset></details>}
-    {canManage&&<details className="stock-form"><summary>Adicionar visita manualmente</summary><form onSubmit={event=>{event.preventDefault();createManual.mutate();}}>
+    {canManage&&<details className="stock-form stock-section automotive-disclosure"><summary>Adicionar visita manualmente</summary><form onSubmit={event=>{event.preventDefault();createManual.mutate();}}>
       <label className="field">Nome<input className="input" required maxLength={120} value={manual.name} onChange={e=>setManual(s=>({...s,name:e.target.value}))}/></label>
       <label className="field">Telefone<input className="input" required placeholder="(42) 99999-9999" value={manual.phone} onChange={e=>setManual(s=>({...s,phone:e.target.value}))}/></label>
       <label className="field">E-mail (opcional)<input className="input" type="email" value={manual.email} onChange={e=>setManual(s=>({...s,email:e.target.value}))}/></label>
@@ -163,11 +178,11 @@ export function VisitsPage({ user }: { user: Identity }) {
       <label className="field">Data e horário<input className="input" type="datetime-local" required value={manual.desiredAt} onChange={e=>setManual(s=>({...s,desiredAt:e.target.value}))}/></label>
       {createManual.isError&&<p role="alert">{createManual.error.message}</p>}<Button type="submit" className="primary" disabled={createManual.isPending}>Criar e confirmar</Button>
     </form></details>}
-    <section className="stock-form"><h2>Calendário</h2><div className="stock-actions"><label>Visualização<select value={view} onChange={e=>setView(e.target.value as typeof view)}><option value="day">Dia</option><option value="week">Semana</option><option value="month">Mês</option></select></label>
-      <label>Data<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></div>
+    <section className="stock-form stock-section"><h2>Calendário</h2><div className="automotive-field-grid"><label className="field">Visualização<select value={view} onChange={e=>setView(e.target.value as typeof view)}><option value="day">Dia</option><option value="week">Semana</option><option value="month">Mês</option></select></label>
+      <label className="field">Data<input type="date" value={date} onChange={e=>{if(e.target.value) setDate(e.target.value);}}/></label></div>
       <p>Pendentes: {(query.data??[]).filter(x=>x.status==="requested").length} · Hoje confirmadas: {(query.data??[]).filter(x=>["confirmed","rescheduled"].includes(x.status)&&new Date(x.confirmedAt??"").toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"})===new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"})).length} · Próximas: {(query.data??[]).filter(x=>["confirmed","rescheduled"].includes(x.status)).length}</p>
       {query.isPending?<Loading>Carregando agenda…</Loading>:query.isError?<p role="alert">Não foi possível carregar os agendamentos.</p>:days.length===0?<p>Nenhum agendamento neste período.</p>:days.map(([day,items])=><section key={day}><h3>{new Date(`${day}T12:00:00`).toLocaleDateString("pt-BR",{dateStyle:"full",timeZone:"America/Sao_Paulo"})}</h3>
-        <div className="commercial-cards">{items.map(item=><article className="stock-card" key={item.id}><h4>{item.name}</h4><p>{labels[item.status]} · {dateTime(item.confirmedAt??item.requestedAt)}</p><p>{purposes[item.purpose]||item.purpose} · {item.arrivalTitle?`Em breve: ${item.arrivalTitle}`:[item.brand,item.model].filter(Boolean).join(" ")||"Visita geral"}</p>
+        <div className="commercial-cards">{items.map(item=><article className="stock-card" key={item.id}><h4>{item.name}</h4><div className="stock-badges"><span className="stock-badge">{labels[item.status]}</span><time dateTime={item.confirmedAt??item.requestedAt}>{dateTime(item.confirmedAt??item.requestedAt)}</time></div><p>{purposes[item.purpose]||item.purpose} · {item.arrivalTitle?`Em breve: ${item.arrivalTitle}`:[item.brand,item.model].filter(Boolean).join(" ")||"Visita geral"}</p>
           <p><a href={`https://wa.me/${item.phone.replace(/\D/g,"")}`} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp ↗</a> {item.vehicleSlug&&<a href={`/veiculos/${item.vehicleSlug}/`} target="_blank" rel="noopener noreferrer">Abrir veículo ↗</a>} {item.leadId&&<a href={`/automotive/leads/${item.leadId}`}>Abrir interessado ↗</a>}</p>
           {canManage&&<div className="stock-actions">{item.status==="requested"&&<Button className="secondary" onClick={()=>update.mutate({item,status:"confirmed",confirmedAt:item.requestedAt})}>Confirmar pedido</Button>}
             {!["completed","cancelled","no_show"].includes(item.status)&&<><label>Reagendar para <input type="datetime-local" value={dateField} onChange={e=>setDateField(e.target.value)}/></label><Button className="secondary" disabled={!dateField} onClick={()=>update.mutate({item,status:"rescheduled",confirmedAt:new Date(dateField).toISOString()})}>Reagendar</Button>

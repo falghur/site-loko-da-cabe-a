@@ -285,7 +285,7 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
       {errorId && <small id={errorId} className="stock-field-error">{errors[name]?.message}</small>}
     </div>;
   };
-  const section = (title: string, children: ReactNode) => <fieldset className="stock-section"><legend>{title}</legend>
+  const section = (id: string, title: string, children: ReactNode) => <fieldset id={id} className="stock-section automotive-form-target"><legend>{title}</legend>
     <div className="stock-fields">{children}</div></fieldset>;
   let price: number | null = null;
   try { price = parsePrice(fields.price); } catch { /* Display the invalid price in readiness. */ }
@@ -297,12 +297,16 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
     <header className="stock-header"><div><h1>{entry ? "Editar veículo" : duplicateFrom ? "Duplicar veículo" : "Novo veículo"}</h1>
       <p>Os campos com * são obrigatórios para publicar. Você pode salvar um rascunho e completar depois.</p>
       {duplicateFrom && <p>Revise os dados copiados antes de salvar. Cadastre as fotos e os links do novo veículo depois.</p>}</div></header>
+    <nav className="automotive-sections automotive-form-nav" aria-label="Seções do cadastro">
+      {[["identificacao", "Identificação"], ["especificacoes", "Especificações"], ["comercial", "Comercial"], ["equipamentos", "Equipamentos"], ["descricao", "Descrição"], ["privado", "Privado"], ["publicacao", "Publicação"], ["fotos", "Fotos e vídeos"]].map(([id, title]) =>
+        <a key={id} href={"#" + id}>{title}</a>)}
+    </nav>
     {notice && <p className="loading" role="status">{notice}</p>}
     {categories.isError && <Problem error={categories.error} retry={() => void categories.refetch()} />}
     {baseline?.archivedAt && <p className="error" role="alert">O veículo foi arquivado e não pode mais ser editado.</p>}
     <form ref={formElement} onSubmit={handleSubmit(submit)} noValidate>
       <fieldset className="stock-form-body" disabled={mutation.isPending || Boolean(baseline?.archivedAt)}>
-        {section("Identificação", <>
+        {section("identificacao", "Identificação", <>
           <div className="field"><label htmlFor="vehicle-category">{label("category")}</label><select id="vehicle-category" name="category" value={fields.category} onChange={(event) => changeCategory(event.target.value)}>
             <option value="">Selecione</option>{categories.data?.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}</select>
             {errors.category && <small className="stock-field-error">{errors.category.message}</small>}</div>
@@ -317,7 +321,7 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
             {editCatalog && <Button disabled={!fields.brandId || !fields.category} onClick={() => setInline("models")}>Cadastrar modelo</Button>}</div>
           {input("version")}{input("stockCode")}{input("slug")}
         </>)}
-        {section("Especificações", <>
+        {section("especificacoes", "Especificações", <>
           {select("manufactureYear", yearOptions)}{select("modelYear", yearOptions)}{input("mileage", true)}{editableChoice("color", colors)}
           {select("fuel", Object.entries(fuels))}{select("transmission", Object.entries(transmissions))}{input("engine")}
           {(fields.category === "car" || selectedCategory?.requiresBody || fields.bodyType) && editableChoice("bodyType", bodyTypes)}
@@ -327,11 +331,11 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
             {fields.fuel === "electric" && <p className="stock-hint">Cilindrada é opcional para motocicletas elétricas.</p>}
           </>}
         </>)}
-        {section("Comercial", <>
+        {section("comercial", "Comercial", <>
           {input("price")}<label className="stock-check"><input type="checkbox" {...register("featured")} /> Destacar na página inicial</label>
           <p>Situação atual: {statuses[baseline?.status ?? "available"]}. As transições ficam na ficha do veículo.</p>
         </>)}
-        {section("Equipamentos", <div className="stock-wide">
+        {section("equipamentos", "Equipamentos", <div className="stock-wide">
           <Picker key={fields.category} kind="features" label="Equipamento" value="" category={fields.category}
             disabled={fields.featureIds.length >= 50} onChange={addFeature} />
           <ul className="stock-selection">{fields.featureIds.map((id, index) => <li key={id}>
@@ -341,12 +345,12 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
           <p>{fields.featureIds.length} de 50 equipamentos selecionados.</p>
           {editCatalog && <Button onClick={() => setInline("features")}>Cadastrar equipamento</Button>}
         </div>)}
-        {section("Descrição", <label className="field stock-wide">{label("description")}
+        {section("descricao", "Descrição", <label className="field stock-wide">{label("description")}
           <textarea className="input" rows={4} maxLength={6000} {...register("description")}
             aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? "error-description" : undefined} />
           {errors.description && <small id="error-description" className="stock-field-error">{errors.description.message}</small>}</label>)}
-        {section("Privado", <>{input("licensePlate")}<p className="stock-hint">A placa fica apenas no painel.</p></>)}
-        {section("Publicação", <div className="stock-wide"><p>O site mostra identificação, fotos, preço, situação, descrição, especificações e equipamentos. Código de estoque e placa são internos. O tipo de carroceria da lista serve para filtrar o catálogo.</p><p>Situação: {publications[baseline?.publication ?? "draft"]}.</p>
+        {section("privado", "Privado", <>{input("licensePlate")}<p className="stock-hint">A placa fica apenas no painel.</p></>)}
+        {section("publicacao", "Publicação", <div className="stock-wide"><p>O site mostra identificação, fotos, preço, situação, descrição, especificações e equipamentos. Código de estoque e placa são internos. O tipo de carroceria da lista serve para filtrar o catálogo.</p><p>Situação: {publications[baseline?.publication ?? "draft"]}.</p>
           {missing.length ? <><p><strong>Faltam {missing.length} requisitos para publicar</strong></p><ul className="stock-missing">{missing.map((field) => <li key={field}>{field}</li>)}</ul></>
             : <p>Tudo preenchido. Salve as alterações e publique na ficha do veículo.</p>}</div>)}
       </fieldset>
@@ -366,13 +370,17 @@ export function VehicleForm({ entry, duplicateFrom }: { entry?: Vehicle; duplica
         <Button type="submit" className="primary" disabled={mutation.isPending || conflict || Boolean(baseline?.archivedAt)}>
           {mutation.isPending ? "Salvando…" : entry ? "Salvar alterações" : "Salvar rascunho"}</Button></div>
     </form>
+    <div id="fotos" className="automotive-form-target">
     {entry ? <Suspense fallback={<Loading>Carregando galeria…</Loading>}>
       <VehicleGallery vehicle={entry} onRevision={(previous, result) => {
         setBaseline((current) => current?.revision === previous && result.revision === previous + 1
           ? { ...current, revision: result.revision, coverId: result.items.find((item) => item.cover)?.id ?? null }
           : current);
       }} />
-    </Suspense> : <section className="stock-section"><h2>Fotos do veículo</h2><p>Salve o rascunho para adicionar fotos.</p></section>}
+    </Suspense> : <section className="stock-section"><h2>Fotos e vídeos</h2><p>Salve o rascunho para adicionar mídia.</p></section>}
+    {entry && (allowed("videos.read") || allowed("videos.manage")) &&
+      <Link className="button" to={`${base}/${entry.id}#videos`}>Ver vídeos na ficha do veículo</Link>}
+    </div>
     {editCatalog && inline && <EntryDialog kind={inline} startBrand={fields.brandId} startCategory={fields.category}
       close={() => setInline(null)} saved={(entry) => {
         if (inline === "brands") changeBrand(entry);

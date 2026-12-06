@@ -46,7 +46,7 @@ Na fila, revise os dados, corrija erros, confira possíveis duplicidades e regis
 
 Use **Anonimizar solicitações** somente quando houver uma decisão de retenção aprovada. Informe uma data de corte não futura e revise a prévia antes de confirmar: a operação remove dados pessoais e declarações de modalidade/graduação de solicitações rejeitadas e de solicitações pendentes cujas campanhas expiraram; solicitações aprovadas e eventos de auditoria são preservados. A operação é manual, em lotes limitados, e não escolhe prazo nem executa limpeza periódica automaticamente. A escola ainda precisa definir aviso de privacidade, prazo e responsáveis antes de coletar informações de pessoas reais.
 
-As migrations aditivas `martial-arts/039_student_registration.sql` e `040_student_registration_retention.sql` guardam campanhas, solicitações, verificação, auditoria e operação de anonimização. Não há portal/login de aluno, geração de senha, envio de e-mail nem matrícula ou cobrança automática.
+As migrations aditivas `martial-arts/039_student_registration.sql` e `040_student_registration_retention.sql` guardam campanhas, solicitações, verificação, auditoria e operação de anonimização. O envio de uma campanha não cria matrícula, contrato ou cobrança. O portal de aluno é descrito no documento próprio.
 
 ## Fonte de dados e acesso
 
@@ -78,7 +78,7 @@ As migrations aditivas `martial-arts/039_student_registration.sql` e `040_studen
 - Os recebíveis financeiros são a posição atual; `asOf` limita a classificação de vencidos, não produz fotografia contábil histórica. Isso não é um sistema contábil/fiscal.
 - Sessões recorrentes são horários públicos; presenças só existem após abertura explícita de sessão realizada. Não há job de geração de sessões/cobranças.
 - Dados de horários são consultados pelo Astro a cada requisição (`Cache-Control: no-store`); exceções estão limitadas aos próximos 90 dias, 200 registros e turmas ativas/publicadas. Observações internas não são expostas.
-- Não há portal de estudante/responsável, pagamentos online, CRM, integração Meta, ou publicação automática de fotos de estudantes.
+- Não há pagamentos online, CRM, integração Meta, ou publicação automática de fotos de estudantes.
 
 ## Privacidade, retenção e decisões de negócio
 
@@ -125,6 +125,42 @@ Corrigir uma cobrança exige justificativa e revisão atual. Qualquer pagamento 
 
 Planos podem ser consultados, editados, duplicados, ativados, desativados e arquivados. O plano com atribuição fica no histórico. Excluir um plano sem atribuição exige confirmação. O arquivamento impede novas atribuições. As anteriores conservam o preço e intervalo acordados, e cobranças emitidas permanecem vinculadas a essas condições.
 
+### Planos configuráveis — GOAL 15B.2.1A
+
+Cada plano tem nome, descrição, público-alvo (adultos, crianças/adolescentes ou ambos), preço em BRL, intervalo e situação. O plano pode incluir uma ou mais modalidades e registra a quantidade semanal de aulas de cada uma. A soma não define o preço: um plano combinado guarda um único preço comercial independente. Não há fórmula permanente de adicional entre modalidades.
+
+Um rascunho não aceita novas matrículas. Um plano ativo também pode ficar indisponível para novos vínculos. A atribuição valida no servidor a disponibilidade, a organização e o público: adulto significa 18 anos ou mais; crianças/adolescentes significa menos de 18. O público inicial de um plano criado pelo Admin é adulto. Para oferecer o mesmo plano a crianças, selecione explicitamente **Ambos**; não use preços adultos para crianças sem aprovação.
+
+Na lista de planos, filtre individuais ou combinados, público e situação. O resumo mostra modalidades e aulas semanais. Para combinar modalidades, marque cada uma e informe seu limite separadamente. Planos combinados duplicados ou criados sem confirmação começam como rascunho e indisponíveis. Editar o preço do catálogo não altera o valor acordado em atribuições existentes, cobranças emitidas, pagamentos, estornos ou descontos familiares. O fluxo não reatribui alunos nem gera cobranças.
+
+Planos antigos são preservados. A migration aditiva `martial-arts/041_membership_plan_configuration.sql` mantém vínculos cujo limite semanal não existia como não definido, em vez de inventar uma quantidade; planos anteriores com valor ativo continuam disponíveis até alteração administrativa. A exclusão continua bloqueada quando há histórico de atribuição.
+
+Para provisionar as sete ofertas iniciais da organização local, configure em `.env` o mesmo `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` usado pelo site e pela API e execute:
+
+```bash
+bash infra/scripts/compose-local.sh --profile tools run --rm db-tools --filter @platform/database provision:martial-plans
+```
+
+O provisionador exige a migration 041, configuração escolar, modalidades oficiais e usuário ativo com `martial_arts.plans.manage`. É idempotente e preserva qualquer plano com sua chave de provisionamento já registrada, inclusive preço ou limites editados pelo Admin. A execução seleciona um operador autorizado para registrar a auditoria. As ofertas infantis e combinações adicionais não são criadas sem preço aprovado. Detalhes da configuração local e validação ficam em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15b21a--planos-e-preços-de-mensalidade-configuráveis).
+
+### Acordos de matrícula e horários contratados — GOAL 15B.2.1B
+
+Em **Matrículas**, **Novo contrato** associa um aluno a um plano comercial disponível. Informe início hoje ou futuro, vencimento e preço acordado. Se o preço divergir do catálogo, a API exige uma justificativa. Um plano combinado cria um único acordo financeiro e uma matrícula acadêmica independente por modalidade, mantendo progressão e histórico separados.
+
+Para cada modalidade, selecione exatamente a quantidade semanal definida pelo plano, dentre horários de turmas ativos e configurados. Dias e horários vêm do cadastro escolar: não há grade presumida nem horário criado automaticamente. O servidor valida público/idade, modalidade, capacidade, revisão da turma, conflito entre horários, vigência e limites semanais. Pode-se vincular uma matrícula existente ou solicitar explicitamente a criação de uma nova.
+
+Os horários e os nomes das modalidades ficam gravados como snapshots do acordo. Alterar o plano ou a turma depois não reescreve a grade contratada. Uma troca de plano exige data efetiva e escolha do acordo anterior a substituir; a matrícula anterior encerra no dia anterior. Preços acordados, cobranças emitidas, pagamentos, estornos e descontos familiares anteriores são preservados. A geração idempotente continua usando o serviço Financeiro existente; um plano combinado produz uma única cobrança mensal e o desconto familiar conta o aluno uma vez.
+
+Chamadas regulares contam para uma obrigação somente quando a aula corresponde a um horário contratado dentro da vigência. Sessões canceladas, futuras, sem chamada e aulas sem contrato não criam ausência. Aula extra não altera o percentual. Uma reposição pode quitar uma falta anterior uma única vez e o histórico da turma a contabiliza na sessão original. Registrar presença extra ou reposição exige `martial_arts.attendance.manage`; chamadas regulares mantêm a autorização existente de instrutor atribuído. Matrículas legadas sem horários contratados continuam seguindo as regras anteriores; o sistema não deduz contratos ou faltas passadas.
+
+### Seleção em campanhas e planilhas — GOAL 15B.2.1C
+
+O formulário de campanha permite informar um plano disponível e os horários semanais desejados; esse preenchimento é opcional. O servidor valida público, modalidades, revisões e horários e guarda uma cópia dos termos solicitados. Na revisão individual, a escola confirma vigência, vencimento, preço e horários. Mudanças de plano ou preço desde a solicitação exigem confirmação explícita. A aprovação usa o serviço de acordos, após revisão de identidade e duplicidades; não gera cobranças operacionais.
+
+Na importação, os campos opcionais **Plano de matrícula existente**, **Aulas semanais contratadas** e **Dias e horários contratados** usam configurações existentes. Separe horários por ponto e vírgula e use nome da turma, número do dia (domingo 0 a sábado 6) e hora inicial. Confira o resultado na prévia: nomes desconhecidos ou ambíguos exigem escolha manual. A linha contratual exige as modalidades correspondentes, data, vencimento e preço; preço especial exige justificativa. A atualização de aluno existente não substitui contratos automaticamente. Colunas e associações legadas continuam disponíveis.
+
+A migration aditiva `martial-arts/043_membership_agreements_and_attendance.sql` guarda modalidade, matrícula e horário acordados e estende a chamada com tipo de crédito e referência à sessão original. O seed gera snapshots somente para novos acordos; uma nova execução não reatribui alunos demo existentes. Migração, regras financeiras e limites de compatibilidade estão em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15b21b--acordos-horários-contratados-e-frequência).
+
 ## Graduações e exames
 
 A página de graduações lista matrículas ativas com e sem nível registrado. Contagens e distribuição mostram a progressão por modalidade. Use os filtros para localizar alunos, turmas, níveis e situações. Abra o histórico para registrar graduação inicial, promoção ou correção. Uma graduação anterior pode ser registrada com a data e a origem nas observações.
@@ -142,3 +178,61 @@ A chave ativa e as chaves de leitura ficam na configuração privada do processo
 Mantenha a coleta pública desabilitada até a escola aprovar perguntas, aviso, base legal, prazo de retenção e responsáveis pelo acesso. A eliminação de dados expirados está disponível para operador autorizado e deve fazer parte da rotina de retenção. O questionário não emite diagnóstico nem atestado de aptidão.
 
 Antes de conceder uma permissão sensível com o provisionador `role-permission`, verifique todos os vínculos do papel. Papéis são globais na plataforma. Use um papel dedicado com os vínculos autorizados para evitar concessões em outra organização. Para instrutores, conceda somente `martial_arts.assessments.assigned.read` quando aprovado e confira a atribuição de turma.
+
+### Biblioteca privada de treinamento — GOAL 15C.1
+
+Em **Biblioteca de treinamento**, operadores com `martial_arts.content.manage` criam categorias e materiais como rascunho, editam texto Markdown seguro, anexos, ordem e público adulto/infantil e definem uma ou mais combinações exatas de modalidade e graduação oficial, com restrição opcional por turma. A prévia administrativa mostra alunos elegíveis atuais para revisar a segmentação. Materiais podem ser publicados, retirados da publicação ou arquivados; filtros por estado e categoria e ordenação ajudam a manter o acervo. O módulo é separado da galeria pública de vídeos.
+
+Imagens são decodificadas e reprocessadas para WebP usando o pipeline local existente; PDFs têm limite de 20 MiB e validação básica de cabeçalho; vídeos MP4 reutilizam processamento, armazenamento e reprodução existentes, marcados como privados. Arquivos permanecem em storage não público com chaves opacas. Nenhuma URL de storage, rota pública ou cache compartilhado é usado. A autorização é verificada em cada solicitação de conteúdo, miniatura, PDF e trecho de vídeo.
+
+A disponibilidade para estudantes começa desligada e só pode ser ativada após salvar a política do GOAL 15C.3. Esta área não altera cobrança, graduação ou regras financeiras.
+
+### Rotinas estruturadas de treinamento — GOAL 15C.2
+
+Em **Rotinas de treino**, operadores com `martial_arts.content.manage` criam e editam rascunhos, configuram título, descrição, público adulto/infantil, modalidade, graduação oficial e turma opcional, além de duração estimada e frequência semanal recomendada. Cada rotina contém etapas ordenadas com nome, instruções, séries/repetições, duração, descanso, supervisão (prática independente, responsável, instrutor ou estudo teórico) e referência opcional a material privado já publicado.
+
+A API valida os alvos e garante que público, modalidade, graduação e restrição de turma de cada material referenciado cubram os da rotina. Rotinas podem ser pré-visualizadas, publicadas, retiradas, arquivadas, reordenadas e duplicadas; a cópia mantém referências existentes sem duplicar mídia e nasce em rascunho. Mudanças concorrentes de rascunho são protegidas por revisão.
+
+A migration aditiva `martial-arts/048_training_routines.sql` grava configuração e sessões de treino com snapshots imutáveis dos exercícios. Exclusão de rotina com histórico é impedida pela relação do banco; use arquivamento. O progresso é autorrelatado e não altera frequência, avaliação do instrutor ou graduação. A disponibilidade no portal segue bloqueada em ambiente operacional até o GOAL 15C.3.
+
+Evidências de compatibilidade e autorização estão em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15c2--rotinas-estruturadas-de-treinamento).
+
+### Elegibilidade por mensalidade — GOAL 15C.3
+
+Antes de liberar a biblioteca e as rotinas, a escola deve salvar a política financeira: aplicação da restrição e dias de carência (0 a 365). O Admin permite consultar a elegibilidade por aluno/modalidade e registrar ou revogar isenção temporária com período e motivo. Essas operações exigem permissões financeiras; mudanças ficam auditadas. A avaliação usa acordo ligado explicitamente à matrícula, cobranças recorrentes, pagamentos não estornados e fuso da escola. Não cria cobranças, não altera lançamentos financeiros e não infere vínculo financeiro legado. Migration 049 e validação estão em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15c3--elegibilidade-da-biblioteca-por-mensalidade).
+
+## Avaliações acadêmicas — GOAL 15C.4
+
+Operadores com gestão de graduações acessam Avaliações e evolução. Cada modelo pertence a uma modalidade e define público adulto ou infantil, graduação e turma opcionais. Critérios ordenados usam escalas numéricas inteiras ou opções qualitativas configuradas pelo professor. Modelos podem ser editados ou arquivados.
+
+A avaliação individual registra a graduação atual, data, resultados, feedback compartilhado e notas internas. O formulário salva rascunhos, permite corrigir resultados usando as escalas originais e controla publicação no portal. Publicação, retirada e correção geram eventos com autor e revisão. Cada avaliação guarda snapshot do modelo e da graduação, preservando o histórico quando o modelo muda.
+
+## Conquistas verificadas — GOAL 15D
+
+Operadores com permissão de gestão de graduações configuram conquistas por modalidade, público, ícone, visibilidade e estado. O catálogo de regras permite presença oficial, dias de matrícula ativa, marcos de graduação registrados e número de modalidades ativas. A meta é um inteiro positivo. Reconhecimentos manuais registram aluno, data, mensagem compartilhada e justificativa interna.
+
+Cada concessão guarda uma cópia da definição. Repetições são impedidas pela combinação aluno e conquista. Correções e revogações de reconhecimentos manuais são auditadas. Conquistas automáticas são reavaliadas na leitura do portal: se um registro oficial corrigido deixar de satisfazer a meta, a concessão é revogada com evento; caso volte a satisfazer, é restaurada com novo evento. Alterações da definição não reescrevem a cópia histórica já concedida.
+
+## Eventos escolares — GOAL 15E.1
+
+Em **Eventos**, operadores autorizados definem título, descrição, tipo, início/fim, local, capacidade opcional, período de inscrição, gratuidade ou preço em BRL e restrições por modalidade, graduação, público e turma. Estados disponíveis: rascunho, publicado, cancelado e concluído. A área não substitui exames de graduação.
+
+Inscrições administrativas e solicitações de alunos ou responsáveis autorizados têm estados pendente, confirmada, rejeitada ou cancelada. A API valida elegibilidade e capacidade em transação, impede repetição e só cria cobrança separada da mensalidade após aprovação explícita de evento pago. Cancelar evento não gera estorno automático; use o fluxo financeiro manual e auditado existente. Presença e participação são registradas/corrigidas por operadores e instrutores autorizados, com trilha de auditoria; não há auto confirmação pelo portal.
+
+## Certificados digitais — GOAL 15E.2
+
+Em **Certificados**, operadores com permissão de gestão configuram modelos de participação ou conclusão, texto, carga horária e identificação do instrutor responsável. A instituição e o logo aprovado vêm das configurações existentes. A tela consulta eventos encerrados e alunos com presença e participação oficialmente confirmadas. Conclusão exige evento marcado como concluído. Emissão individual e em lote é auditada e impede mais de um certificado ativo por aluno, evento e tipo. Matrícula, solicitação ou pagamento não substituem a participação registrada; não existe auto emissão nem emissão operacional automática.
+
+Cada emissão congela os dados usados, gera PDF com QR/código único e guarda o arquivo no storage privado. Modelos futuros não alteram documentos anteriores. É possível revogar com motivo e emitir substituto com vínculo auditável. Uma correção de presença ou estado do evento revoga certificados cuja elegibilidade deixou de existir. O nome/título do instrutor aparece como identificação impressa, sem representar assinatura criptográfica. A página pública de verificação informa apenas se o código é válido, revogado ou desconhecido; ela não publica PDF ou dados pessoais e aplica limite de consultas. Detalhes de schema, permissões e validação estão em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15e2--certificados-digitais-e-verificação-de-autenticidade).
+
+## Estrutura de turmas — GOAL 15E.3
+
+Cadastre uma turma por grupo físico. Em Shen Zhen Tao, os grupos oficiais são **Kung Fu Adulto** e **Kung Fu Infantil**. Em Krav Maga Bukan, o grupo oficial é **Krav Maga**. O cadastro continua aberto a outras turmas quando a escola precisar.
+
+Adicione os horários semanais na mesma turma. Para Kung Fu Adulto, a referência é segunda, quarta e sábado, ainda a confirmar. Para Krav Maga, a referência é terça, quinta e sábado. Os horários exatos e a agenda infantil dependem de configuração da escola.
+
+Na matrícula, selecione um, dois ou três horários conforme o limite semanal do acordo, entre os horários elegíveis da turma. Abra uma única chamada por aula. A lista de presença usa o horário contratado, e aulas extras e reposições seguem os fluxos autorizados existentes. Uma troca permanente usa nova vigência e mantém o preço acordado se o limite semanal continuar igual. Nos planos combinados, mantenha um acordo comercial e matrículas acadêmicas separadas por modalidade.
+
+As turmas com prefixo **DEMO** são cenários sintéticos privados. Preserve seus vínculos e históricos. Confirme o mapeamento de cadastros antigos antes de usar qualquer turma existente como oferta oficial.
+
+A capacidade é opcional. Deixe o campo em branco para permitir matrículas sem limite automático de vagas. Limites informados continuam sendo aplicados. Configure os horários antes de publicar a turma na agenda.

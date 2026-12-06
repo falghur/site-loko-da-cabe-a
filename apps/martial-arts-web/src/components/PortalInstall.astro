@@ -1,0 +1,70 @@
+<aside class="portal-panel" data-portal-install hidden aria-label="Instalação do portal">
+  <button type="button" class="button" data-install hidden>Instalar portal</button>
+  <button type="button" class="button" data-update hidden>Atualizar portal</button>
+  <p data-ios hidden>No Safari, toque em Compartilhar e em Adicionar à Tela de Início.</p>
+</aside>
+<script>
+  interface InstallPrompt extends Event {
+    prompt(): Promise<void>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  }
+
+  const panel = document.querySelector<HTMLElement>("[data-portal-install]");
+  const install = panel?.querySelector<HTMLButtonElement>("[data-install]");
+  const update = panel?.querySelector<HTMLButtonElement>("[data-update]");
+  const instructions = panel?.querySelector<HTMLElement>("[data-ios]");
+  const display = matchMedia("(display-mode: standalone)");
+  const installed = () => display.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const appleTouchDevice = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  let prompt: InstallPrompt | undefined;
+  let applying = false;
+  function render() {
+    if (!panel || !install || !update || !instructions) return;
+    document.documentElement.dataset.portalInstalled = String(installed());
+    install.hidden = installed() || !prompt;
+    instructions.hidden = installed() || !appleTouchDevice || Boolean(prompt);
+    panel.hidden = install.hidden && update.hidden && instructions.hidden;
+  }
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    prompt = event as InstallPrompt;
+    render();
+  });
+  install?.addEventListener("click", async () => {
+    const current = prompt;
+    prompt = undefined;
+    render();
+    if (current) {
+      await current.prompt();
+      await current.userChoice;
+    }
+  });
+  window.addEventListener("appinstalled", () => { prompt = undefined; render(); });
+  display.addEventListener("change", render);
+  render();
+
+  if (update && "serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (applying) location.reload();
+    });
+    void navigator.serviceWorker.register("/portal/sw.js", { scope: "/portal/", updateViaCache: "none" })
+      .then(registration => {
+        const offerUpdate = () => {
+          update.hidden = !registration.waiting || !navigator.serviceWorker.controller;
+          render();
+        };
+        offerUpdate();
+        registration.addEventListener("updatefound", () => {
+          registration.installing?.addEventListener("statechange", offerUpdate);
+        });
+        update.addEventListener("click", () => {
+          if (!registration.waiting) return;
+          applying = true;
+          registration.waiting.postMessage("activate-update");
+        });
+      }).catch(() => { /* The portal remains usable when installation is unavailable. */ });
+  }
+</script>

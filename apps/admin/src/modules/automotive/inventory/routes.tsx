@@ -1,3 +1,4 @@
+import "./automotive.css";
 import { Link, Route, Routes } from "react-router-dom";
 import { Feedback } from "../../../components/ui";
 import type { Identity, Organization } from "../../../lib/auth-api";
@@ -11,6 +12,7 @@ import { VehicleForm } from "./form";
 import { InventoryList } from "./list";
 import { CommercialSettingsPage } from "./settings";
 import { LeadsPage, LeadDetailPage } from "./leads";
+import { RadarPage } from "./radar";
 import { CrossPromotionSettings, TestimonialManager, VideoManager } from "../../video-manager";
 import { ArrivalsPage, VisitsPage } from "./commercial";
 
@@ -33,6 +35,7 @@ export function InventoryRoutes({ user, organization, setDirty }: { user: Identi
       <Route path="vehicles/:id/edit" element={read && can(organization, "vehicles.update") ? <VehicleRoute edit /> : denied} />
       <Route path="settings" element={can(organization, "settings.read") || can(organization, "settings.manage") ? <CommercialSettingsPage /> : denied} />
       <Route path="leads" element={can(organization, "leads.read") ? <LeadsPage /> : denied} />
+      <Route path="radar" element={can(organization, "leads.read") ? <RadarPage /> : denied} />
       <Route path="leads/:id" element={can(organization, "leads.read") ? <LeadDetailPage /> : denied} />
       <Route path="videos" element={can(organization, "videos.read") || can(organization, "videos.manage")
         ? <VideoManager business="automotive" organization={organization} user={user} canManage={can(organization, "videos.manage")} /> : denied} />

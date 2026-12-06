@@ -2,6 +2,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Sun, Users, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { navigationGroups } from "./navigation-groups";
 import { Button } from "../components/ui";
 import type { Identity, Organization } from "../lib/auth-api";
 import type { AdminModule } from "../modules/module";
@@ -14,9 +15,22 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
   const main = useRef<HTMLElement>(null);
   const location = useLocation();
   const previousPath = useRef(location.pathname);
-  const [collapsed, setCollapsed] = useState(false);
-  const [closedModule, setClosedModule] = useState<string | null>(null);
-  useEffect(() => setClosedModule(null), [user.organization?.id]);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("admin-sidebar") === "collapsed");
+  const [groupPreferences, setGroupPreferences] = useState<Record<string, boolean>>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem("admin-navigation-groups") ?? "{}");
+      return Object.fromEntries(Object.entries(stored && typeof stored === "object" ? stored : {})
+        .filter(([, value]) => typeof value === "boolean"));
+    } catch { return {}; }
+  });
+  useEffect(() => localStorage.setItem("admin-sidebar", collapsed ? "collapsed" : "expanded"), [collapsed]);
+  useEffect(() => localStorage.setItem("admin-navigation-groups", JSON.stringify(groupPreferences)), [groupPreferences]);
+  const business = user.organization?.kind;
+  useEffect(() => {
+    if (business) document.documentElement.dataset.adminBusiness = business;
+    else delete document.documentElement.dataset.adminBusiness;
+    return () => { delete document.documentElement.dataset.adminBusiness; };
+  }, [business]);
   const [dark, setDark] = useState(() => localStorage.getItem("admin-theme") === "dark");
 
   useEffect(() => {
@@ -27,13 +41,17 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
   useEffect(() => {
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
+    if (drawer.current?.open) drawer.current.close();
     main.current?.focus();
   }, [location.pathname]);
 
   const activeModule = modules.find(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"));
-  const activeInventory = inventory.find(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"));
+  const selected = choices.find(({ company }) => company.id === user.organization?.id);
+  const pages = business === "automotive" ? inventory : school;
+  const activePage = pages.filter(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"))
+    .sort((a, b) => b.path.length - a.path.length)[0];
   const wideContent = location.pathname === "/automotive" || location.pathname.startsWith("/automotive/") || location.pathname.startsWith("/martial-arts/");
-  const inventoryLeaf = location.pathname.endsWith("/duplicate") ? "Duplicar veículo"
+  const inventoryLeaf = business !== "automotive" ? undefined : location.pathname.endsWith("/duplicate") ? "Duplicar veículo"
     : location.pathname.endsWith("/edit") ? "Editar veículo"
     : location.pathname.endsWith("/new") ? "Novo veículo"
       : location.pathname.startsWith("/automotive/vehicles/") ? "Ficha do veículo"
@@ -43,27 +61,26 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
     <nav aria-label="Navegação principal" className="navigation">
       <NavLink to="/" end onClick={close} title="Visão geral"><LayoutDashboard size={19} /><span>Visão geral</span></NavLink>
       {user.platformAdmin && <NavLink to="/usuarios" onClick={close} title="Usuários e acessos"><Users size={19} /><span>Usuários e acessos</span></NavLink>}
-      {choices.map(({ company, module: { path, name, icon: Icon } }) => {
-        const selected = user.organization?.id === company.id;
-        const expanded = selected && closedModule !== company.id;
-        const pages = path === "/automotive" ? inventory : school;
-        const label = choices.filter(({ module }) => module.path === path).length > 1 ? `${name} · ${company.name}` : name;
-        return <div key={company.id}>
-          <button type="button" className="module-toggle" data-active={selected} title={label} aria-expanded={expanded && (!collapsed || !!close)} disabled={busy}
-            onClick={() => {
-              if (!selected) { onSelect(company.id); close?.(); return; }
-              if (collapsed && !close) { setCollapsed(false); setClosedModule(null); return; }
-              setClosedModule(expanded ? company.id : null);
-            }}>
-            <Icon size={19} aria-hidden="true" /><span>{label}</span><ChevronDown className="module-chevron" size={15} aria-hidden="true" />
-          </button>
-          {expanded && (!collapsed || !!close) && <div className="inventory-navigation">
-            <NavLink to={path} end onClick={close}><span>Visão do módulo</span></NavLink>
-            {pages.map((entry) => <NavLink key={entry.path} to={entry.path} onClick={close} title={entry.name}>
-              <span>{entry.name}</span></NavLink>)}
-          </div>}
-        </div>;
-      })}
+      {selected && <>
+        <NavLink to={selected.module.path} end onClick={close} title="Visão do módulo">
+          <selected.module.icon size={19} aria-hidden="true" /><span>Visão do módulo</span>
+        </NavLink>
+        {navigationGroups(selected.module.path, pages).map(({ name, Icon, entries }) => {
+          const key = selected.company.id + ":" + name;
+          const containsRoute = entries.some(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"));
+          const open = (!collapsed || !!close) && (groupPreferences[key] ?? containsRoute);
+          return <div key={key}>
+            <button type="button" className="module-toggle" aria-expanded={open} data-active={containsRoute} title={name}
+              onClick={() => {
+                if (collapsed && !close) setCollapsed(false);
+                setGroupPreferences(current => ({ ...current, [key]: !open }));
+              }}><Icon size={19} aria-hidden="true" /><span>{name}</span><ChevronDown className="module-chevron" size={15} aria-hidden="true" /></button>
+            {open && <div className="inventory-navigation">
+              {entries.map(({ name, path }) => <NavLink key={path} to={path} end={path !== activePage?.path} onClick={close} title={name}><span>{name}</span></NavLink>)}
+            </div>}
+          </div>;
+        })}
+      </>}
     </nav>
   );
 
@@ -76,7 +93,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
     <div className={collapsed ? "shell collapsed" : "shell"}>
       <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark"><LayoutDashboard size={19} /></span><strong>Administração</strong></div>
+        <div className="brand"><span className="brand-mark"><LayoutDashboard size={19} /></span><strong>{selected?.company.name ?? "Administração"}</strong></div>
         {navigation()}
       </aside>
       <dialog ref={drawer} className="drawer" aria-labelledby="drawer-title" onClick={(event) => {
@@ -96,6 +113,17 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
               onClick={() => drawer.current?.showModal()}><Menu size={20} /></Button>
             <Button className="icon-button desktop-trigger" aria-label={collapsedTitle} aria-pressed={collapsed}
               onClick={() => setCollapsed(!collapsed)}><PanelLeft size={20} /></Button>
+            <Dropdown.Root>
+              <Dropdown.Trigger asChild>
+                <Button className="organization-trigger" aria-label="Trocar organização" disabled={busy || !choices.length}>
+                  <span>{selected?.company.name ?? "Organizações"}</span><ChevronDown size={14} aria-hidden="true" />
+                </Button>
+              </Dropdown.Trigger>
+              <Dropdown.Portal><Dropdown.Content className="account-menu" align="start" sideOffset={8}>
+                {choices.map(({ company }) => <Dropdown.Item key={company.id} className="menu-item"
+                  disabled={company.id === selected?.company.id} onSelect={() => onSelect(company.id)}>{company.name}</Dropdown.Item>)}
+              </Dropdown.Content></Dropdown.Portal>
+            </Dropdown.Root>
           </div>
           <div className="toolbar-actions">
             <Button className="icon-button" aria-label={dark ? "Usar tema claro" : "Usar tema escuro"}
@@ -120,10 +148,10 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
         </header>
         <main ref={main} id="conteudo" tabIndex={-1} className={wideContent ? "content content-wide" : "content"}>
           {!busy && activeModule &&
-            <nav className="breadcrumb" aria-label="Localização"><NavLink to="/">Visão geral</NavLink><span aria-hidden="true">/</span>{activeInventory || inventoryLeaf ? <NavLink to={activeModule.path}>{activeModule.name}</NavLink> : <span aria-current="page">{activeModule.name}</span>}
-              {activeInventory && <><span aria-hidden="true">/</span>{inventoryLeaf && activeInventory.name !== inventoryLeaf
-                ? <NavLink to={activeInventory.path}>{activeInventory.name}</NavLink> : <span aria-current="page">{activeInventory.name}</span>}</>}
-              {inventoryLeaf && activeInventory?.name !== inventoryLeaf && <><span aria-hidden="true">/</span><span aria-current="page">{inventoryLeaf}</span></>}
+            <nav className="breadcrumb" aria-label="Localização"><NavLink to="/">Visão geral</NavLink><span aria-hidden="true">/</span>{activePage || inventoryLeaf ? <NavLink to={activeModule.path}>{activeModule.name}</NavLink> : <span aria-current="page">{activeModule.name}</span>}
+              {activePage && <><span aria-hidden="true">/</span>{inventoryLeaf && activePage.name !== inventoryLeaf
+                ? <NavLink to={activePage.path}>{activePage.name}</NavLink> : <span aria-current="page">{activePage.name}</span>}</>}
+              {inventoryLeaf && activePage?.name !== inventoryLeaf && <><span aria-hidden="true">/</span><span aria-current="page">{inventoryLeaf}</span></>}
             </nav>}
           {children}
         </main>

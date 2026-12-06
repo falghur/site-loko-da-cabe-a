@@ -1,6 +1,6 @@
 import { ArrowLeft, Search } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../components/ui";
 import { Modal } from "../../components/modal";
 
@@ -19,6 +19,43 @@ export function SchoolTable({ label, columns, children }: { label: string; colum
       <tbody>{children}</tbody>
     </table>
   </div>;
+}
+
+export type SchoolTabOption = { id: string; label: string; count?: number };
+
+export function SchoolTabs({ label, items, active, onChange, idPrefix }: {
+  label: string; items: SchoolTabOption[]; active: string; onChange: (id: string) => void; idPrefix: string;
+}) {
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const keys: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, Home: -items.length, End: items.length };
+    const step = keys[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")];
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + step + items.length) % items.length;
+    buttons[next]?.focus();
+    onChange(items[next]?.id ?? active);
+  }
+  return <div className="school-tabs" role="tablist" aria-label={label} onKeyDown={moveFocus}>
+    {items.map(item => <button key={item.id} id={`${idPrefix}-tab-${item.id}`} type="button" role="tab"
+      aria-selected={active === item.id} aria-controls={`${idPrefix}-panel-${item.id}`} tabIndex={active === item.id ? 0 : -1}
+      onClick={() => onChange(item.id)}>
+      {item.label}{item.count !== undefined && <span className="school-tab-count">{item.count}</span>}
+    </button>)}
+  </div>;
+}
+
+export function SchoolTabPanel({ id, tabId, active, children }: {
+  id: string; tabId: string; active: boolean; children: ReactNode;
+}) {
+  return <section id={id} className="school-tab-panel" role="tabpanel" aria-labelledby={tabId} tabIndex={0} hidden={!active}>
+    {children}
+  </section>;
+}
+
+export function SchoolStatus({ tone, children }: { tone: "neutral" | "positive" | "warning" | "danger"; children: ReactNode }) {
+  return <span className="school-status" data-tone={tone}>{children}</span>;
 }
 
 export function FormDialog({ title, children, control }: {

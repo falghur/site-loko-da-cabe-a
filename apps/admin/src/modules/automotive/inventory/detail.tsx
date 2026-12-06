@@ -88,7 +88,8 @@ function VehicleDetail({ entry }: { entry: Vehicle }) {
     ["Vendido em", date(entry.soldAt)], ["Arquivado em", date(entry.archivedAt)], ["Placa (privada)", entry.licensePlate],
   ];
   return <div className="stock-page">
-    <header className="stock-header"><div><p>{entry.stockCode}</p><h1>{vehicleName(entry)}</h1><Badges entry={entry} /></div>
+    <header className="stock-header"><div><p>{entry.stockCode}</p><h1>{vehicleName(entry)}</h1><Badges entry={entry} />
+      <p><strong className="automotive-price">{formatPrice(entry.price)}</strong></p></div>
       <div className="stock-actions"><Link className="button" to={base}>Voltar ao estoque</Link>
         {allowed("vehicles.create") && <Link className="button" to={`${base}/${entry.id}/duplicate`}>Duplicar veículo</Link>}
         {allowed("vehicles.update") && !entry.archivedAt && <Link className="button primary" to={`${base}/${entry.id}/edit`}>Editar veículo</Link>}</div>
@@ -104,7 +105,7 @@ function VehicleDetail({ entry }: { entry: Vehicle }) {
         onClick={() => { mutation.reset(); setNotice(""); setSelected(action); }}>{action.label}</Button>)}</div>
     </section>
     <Suspense fallback={<Loading>Carregando galeria…</Loading>}><VehicleGallery vehicle={entry} /></Suspense>
-    <VehicleVideosPanel organization={organization} user={user} vehicleId={entry.id} canManage={allowed("videos.manage") && !entry.archivedAt} />
+    <div id="videos" className="automotive-form-target"><VehicleVideosPanel organization={organization} user={user} vehicleId={entry.id} canManage={allowed("videos.manage") && !entry.archivedAt} /></div>
     {allowed("leads.read") && <VehicleLeadsPanel organization={organization} vehicleId={entry.id} />}
     <SocialLinksPanel vehicleId={entry.id} revision={entry.revision} disabled={!!entry.archivedAt} />
     <section className="stock-section"><h2>Dados do veículo</h2>
@@ -112,20 +113,21 @@ function VehicleDetail({ entry }: { entry: Vehicle }) {
       <h3>Equipamentos</h3><p>{entry.equipment.map(({ name }) => name).join(", ") || "Nenhum equipamento associado."}</p>
       <h3>Descrição comercial</h3><p className="stock-description">{entry.description ?? "—"}</p>
     </section>
-    <section className="stock-section"><h2>Histórico</h2>
+    <section className="stock-section automotive-history"><h2>Histórico</h2>
       {history.isPending && <Loading>Carregando histórico…</Loading>}
       {history.isError && <Problem error={history.error} retry={() => void history.refetch()} />}
-      {history.data && <><ol className="stock-history">{history.data.items.map((event) => <li key={event.id}>
-        <strong>{events[event.event] ?? "Alteração registrada"}</strong><time dateTime={event.createdAt}>{date(event.createdAt)}</time>
-        <p>Por {event.actorName ?? `usuário ${event.actorId}`}</p>
-        <p>{event.previous && <>{statuses[event.previous.status]} / {publications[event.previous.publication]} → </>}
-          {statuses[event.current.status]} / {publications[event.current.publication]}{event.current.archived ? " / Arquivado" : ""}
-          {" · "}revisão {event.current.revision}</p>
-        {event.current.socialLinks && <p>{event.previous?.socialLinks?.length ?? 0} → {event.current.socialLinks.length} links associados</p>}
-        {event.reason && <p>Justificativa: {event.reason}</p>}
-      </li>)}</ol>
-        {!history.data.items.length && <p>Nenhum evento nesta página.</p>}
-        <PageButtons page={history.data.page} hasMore={history.data.hasMore} setPage={setPage} /></>}
+      {history.data && <>
+        {history.data.items.length ? <ol className="stock-history">{history.data.items.map((event) => <li key={event.id}>
+          <strong>{events[event.event] ?? "Alteração registrada"}</strong><time dateTime={event.createdAt}>{date(event.createdAt)}</time>
+          <p>Por {event.actorName ?? "usuário não identificado"}</p>
+          <p>{event.previous && <>{statuses[event.previous.status]} / {publications[event.previous.publication]} → </>}
+            {statuses[event.current.status]} / {publications[event.current.publication]}{event.current.archived ? " / Arquivado" : ""}
+            {" · "}revisão {event.current.revision}</p>
+          {event.current.socialLinks && <p>{event.previous?.socialLinks?.length ?? 0} → {event.current.socialLinks.length} links associados</p>}
+          {event.reason && <p>Justificativa: {event.reason}</p>}
+        </li>)}</ol> : <p role="status">{history.data.page === 1 ? "Nenhum histórico registrado para este veículo." : "Nenhum evento nesta página."}</p>}
+        {(history.data.page > 1 || history.data.hasMore) && <PageButtons page={history.data.page} hasMore={history.data.hasMore} setPage={setPage} />}
+      </>}
     </section>
     {selected && <ActionDialog key={selected.label} action={selected} revision={entry.revision} pending={mutation.isPending}
       error={mutation.error} close={() => setSelected(null)} submit={(value) => mutation.mutate(value)} />}

@@ -6,7 +6,7 @@ import { buildSafeCsv, parseMoneyCents } from "./student-import-data";
 
 const optionsSchema = z.object({
   modalities: z.array(z.object({ id: z.string(), slug: z.string(), name: z.string() })),
-  classes: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), capacity: z.number() })),
+  classes: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), capacity: z.number().nullable() })),
   graduations: z.array(z.object({ id: z.string(), name: z.string(), disciplineId: z.string(), displayOrder: z.number() })),
   plans: z.array(z.object({ id: z.string(), name: z.string(), priceCents: z.string(), intervalMonths: z.number(), disciplineIds: z.array(z.string()) })),
 });

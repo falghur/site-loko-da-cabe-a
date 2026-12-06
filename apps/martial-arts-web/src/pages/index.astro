@@ -1,5 +1,108 @@
 ---
-import Base from '../layouts/Base.astro';import ContentState from '../components/ContentState.astro';import {loadContent,loadCrossPromotion,loadVideos} from '../lib/live';import CrossPromotion from '../components/CrossPromotion.astro';import VideoGallery from '../components/VideoGallery.astro';
-const [result,promotion,videos]=await Promise.all([loadContent(),loadCrossPromotion(),loadVideos({placement:'homepage'})]);const homepageVideos=videos.filter(video=>video.id!==promotion?.videoId).slice(0,3);Astro.response.headers.set('Cache-Control','no-store');if(result.state==='unavailable')Astro.response.status=503;const data=result.state==='ready'?result.data:null;const school=data?.school;
+import Base from '../layouts/Base.astro';
+import ContentState from '../components/ContentState.astro';
+import CrossPromotion from '../components/CrossPromotion.astro';
+import PublicSchedule from '../components/PublicSchedule.astro';
+import VideoGallery from '../components/VideoGallery.astro';
+import { loadContent, loadCrossPromotion, loadVideos } from '../lib/live';
+import { isPublicClassName } from '../lib/public-schedule';
+import { brl, loadProducts } from '../lib/store';
+
+const [result, promotion, videos, store] = await Promise.all([
+  loadContent(), loadCrossPromotion(), loadVideos({ placement: 'homepage' }),
+  loadProducts('', 1, '').catch(() => null),
+]);
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (result.state === 'unavailable') Astro.response.status = 503;
+
+const data = result.state === 'ready' ? result.data : null;
+const school = data?.school;
+const gallery = data?.gallery.slice(0, 3) ?? [];
+const disciplines = data?.disciplines ?? [];
+const schedule = data?.schedule ?? [];
+const hasSchedule = schedule.some(slot => isPublicClassName(slot.class));
+const products = store?.items.slice(0, 3) ?? [];
+const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).slice(0, 3);
 ---
-<Base title="Início" description={school?.introduction || 'Conheça a escola de artes marciais.'} schoolName={school?.name} configured={!!school}><section class="hero"><div class="hero-copy"><span class="eyebrow">Artes marciais</span><h1>O movimento também é um caminho.</h1><p>{school?.homepageText || 'Tradição e prática se encontram em uma experiência feita para evoluir.'}</p><a class="button" href="/sobre/">Descubra a escola +</a></div><div class="art" role="img" aria-label="Composição gráfica provisória"><span aria-hidden="true">III</span><small>IMAGEM PROVISÓRIA</small></div></section>{result.state!=='ready' && <section class="section"><ContentState state={result.state}/></section>}<section class="section split border"><div><span class="eyebrow">01 / A escola</span><h2>Um lugar para aprender com propósito.</h2></div><p>{school?.introduction || 'Informações sobre a escola ainda não foram publicadas.'}</p></section><section class="section"><span class="eyebrow">02 / Modalidades</span><h2>Diferentes caminhos de prática.</h2>{data?.disciplines.length ? <div class="cards">{data.disciplines.slice(0,3).map(item=><article class="empty">{item.photoMediaId&&item.photoWidth&&item.photoHeight&&<img src={`/media/${item.photoMediaId}/medium`} alt={`Fotografia da modalidade ${item.name}`} width={item.photoWidth} height={item.photoHeight} loading="lazy"/>}<h3>{item.name}</h3><p>{item.summary}</p><a href={`/modalidades/${item.slug}/`}>Conhecer +</a></article>)}</div> : <div class="empty">Nenhuma modalidade publicada.</div>}</section><section class="section split"><div><span class="eyebrow">03 / A experiência</span><h2>Aprendizado que acompanha o seu ritmo.</h2><p>{school?.philosophy || 'Informações sobre a experiência ainda não foram publicadas.'}</p></div><div class="placeholder">Imagem de treino provisória</div></section><section class="section soft"><span class="eyebrow">04 / Próximo passo</span><h2>Comece uma conversa.</h2><p>Conheça os canais de contato e informações sobre aula experimental.</p><a class="button" href="/contato/#aula-experimental">Aula experimental +</a></section><VideoGallery videos={homepageVideos}/><CrossPromotion promotion={promotion}/></Base>
+
+<Base title="Início" description={school?.introduction || 'Conheça a escola de artes marciais.'} schoolName={school?.name} configured={!!school}>
+  <section class="public-hero">
+    <div>
+      <p class="eyebrow">Escola de artes marciais</p>
+      <h1>{school?.name || 'Artes marciais'}</h1>
+      {school?.homepageText && <p class="public-lead">{school.homepageText}</p>}
+      <div class="public-actions">
+        {disciplines.length > 0 && <a class="button" href="/modalidades/">Conhecer modalidades</a>}
+        {school?.experimentalEnabled && <a class="button secondary" href="/contato/#aula-experimental">Solicitar aula experimental</a>}
+      </div>
+    </div>
+  </section>
+
+  {result.state !== 'ready' && <section class="section"><ContentState state={result.state} /></section>}
+
+  {disciplines.length > 0 && <section class="section border" aria-labelledby="home-modalities">
+    <h2 id="home-modalities">Modalidades</h2>
+    <div class="cards">
+      {disciplines.map(item => <article class="empty">
+        {item.photoMediaId && item.photoWidth && item.photoHeight && <img src={`/media/${item.photoMediaId}/medium`} alt={`Fotografia da modalidade ${item.name}`} width={item.photoWidth} height={item.photoHeight} loading="lazy" decoding="async" />}
+        <h3><a href={`/modalidades/${item.slug}/`}>{item.name}</a></h3>
+        {item.summary && <p>{item.summary}</p>}
+      </article>)}
+    </div>
+  </section>}
+
+  {(school?.introduction || school?.philosophy) && <section class="section split border" aria-labelledby="home-school">
+    <div><h2 id="home-school">A escola</h2><a href="/sobre/">Conheça a escola</a></div>
+    <div>{school.introduction && <p>{school.introduction}</p>}{school.philosophy && <p>{school.philosophy}</p>}</div>
+  </section>}
+
+  {hasSchedule && <section class="section border" aria-labelledby="home-classes">
+    <h2 id="home-classes">Turmas e horários</h2>
+    <PublicSchedule schedule={schedule} />
+    <a class="button secondary" href="/horarios/">Ver agenda publicada</a>
+  </section>}
+
+  {!!data?.instructors.length && <section class="section border" aria-labelledby="home-instructors">
+    <h2 id="home-instructors">Professores</h2>
+    <div class="cards">
+      {data.instructors.map(instructor => <article class="empty">
+        {instructor.photoMediaId && instructor.photoWidth && instructor.photoHeight && <img src={`/media/${instructor.photoMediaId}/medium`} alt={instructor.name} width={instructor.photoWidth} height={instructor.photoHeight} loading="lazy" decoding="async" />}
+        <h3>{instructor.name}</h3>
+        {instructor.qualifications && <p>{instructor.qualifications}</p>}
+      </article>)}
+    </div>
+    <a class="button secondary" href="/professores/">Ver perfis</a>
+  </section>}
+
+  {gallery.length > 0 && <section class="section border" aria-labelledby="home-gallery">
+    <h2 id="home-gallery">Galeria</h2>
+    <div class="cards public-gallery-preview">
+      {gallery.map(photo => <a href="/galeria/"><img src={`/media/${photo.id}/medium`} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" /></a>)}
+    </div>
+    <a class="button secondary" href="/galeria/">Ver galeria</a>
+  </section>}
+
+  <VideoGallery videos={homepageVideos} />
+
+  {products.length > 0 && <section class="section border" aria-labelledby="home-store">
+    <h2 id="home-store">Loja da escola</h2>
+    <div class="cards">
+      {products.map(product => <article class="empty">
+        {product.photos[0] && <img src={`/loja/fotos/${product.photos[0].id}/medium`} alt={product.photos[0].alt} width={product.photos[0].width} height={product.photos[0].height} loading="lazy" decoding="async" />}
+        <h3><a href={`/loja/${product.slug}/`}>{product.name}</a></h3>
+        <p><strong>{brl(product.priceCents)}</strong></p>
+      </article>)}
+    </div>
+    <a class="button secondary" href="/loja/">Ver catálogo</a>
+  </section>}
+
+  <section class="section public-contact" aria-labelledby="home-contact">
+    <h2 id="home-contact">Contato e matrícula</h2>
+    <p>Fale com a escola para saber como começar ou pedir informações sobre matrícula.</p>
+    <div class="public-actions">
+      <a class="button" href="/contato/">Falar com a escola</a>
+      <a class="button secondary" href="/portal/">Portal do Aluno</a>
+    </div>
+  </section>
+  <CrossPromotion promotion={promotion} />
+</Base>

@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { DatabaseService } from '../../../core/database/database.service.js';
 import type { MartialTransaction } from '../database-types.js';
 import type { studentInput, guardianInput, guardianLink, listing } from './contracts.js';
+import { decryptStudentPrivateText, encryptStudentPrivateText } from './private-data.js';
 type Student=z.infer<typeof studentInput>; type Guardian=z.infer<typeof guardianInput>; type Link=z.infer<typeof guardianLink>; type Listing=z.infer<typeof listing>;
 @Injectable()
 export class Students {
@@ -15,18 +16,48 @@ export class Students {
     return {items:rows.slice(0,20),hasNext:rows.length>20,page:query.page};
   }
   async detail(org:string,id:string){
-    const {rows:[student]}=await this.db.execute(sql`SELECT id,full_name AS "fullName",preferred_name AS "preferredName",date_of_birth AS "dateOfBirth",phone,email,address,"external_student_identifier" AS "externalStudentIdentifier",enrollment_date AS "enrollmentDate",emergency_contact AS "emergencyContact",observations,status,revision FROM platform.students WHERE organization_id=${org} AND id=${id}`);
+    const {rows:[student]}=await this.db.execute(sql`SELECT id,full_name AS "fullName",preferred_name AS "preferredName",date_of_birth AS "dateOfBirth",phone,email,address,"external_student_identifier" AS "externalStudentIdentifier",enrollment_date AS "enrollmentDate",status,revision FROM platform.students WHERE organization_id=${org} AND id=${id}`);
     if(!student)throw new NotFoundException('Aluno não encontrado.');
     const {rows:guardians}=await this.db.execute(sql`SELECT g.id,g.name,g.phone,g.email,g.revision,sg.relationship,sg.authorized_contact AS "authorizedContact",sg.responsible_payer AS "responsiblePayer" FROM platform.student_guardians sg JOIN platform.guardians g ON g.organization_id=sg.organization_id AND g.id=sg.guardian_id WHERE sg.organization_id=${org} AND sg.student_id=${id} ORDER BY g.name,g.id`);
     return {student,guardians};
+  }
+  async privateField(org:string,id:string,actor:string,field:'emergency_contact'|'observations'){
+    const column=field==='emergency_contact'?'emergency_contact_ciphertext':'observations_ciphertext';
+    const revisionColumn=field==='emergency_contact'?'emergency_revision':'observations_revision';
+    return this.db.transaction(async tx=>{
+      const {rows:[row]}=await tx.execute(sql`SELECT pdata.${sql.raw(column)} AS ciphertext,pdata.${sql.raw(revisionColumn)} AS revision FROM platform.students s LEFT JOIN platform.student_private_data pdata ON pdata.organization_id=s.organization_id AND pdata.student_id=s.id WHERE s.organization_id=${org} AND s.id=${id} FOR SHARE OF s`);
+      if(!row)throw new NotFoundException('Aluno não encontrado.');
+      const value=decryptStudentPrivateText(row.ciphertext===null?null:String(row.ciphertext),org,id,field);
+      await tx.execute(sql`INSERT INTO platform.student_private_data_events (organization_id,student_id,actor_id,action) VALUES (${org},${id},${actor},${field==='emergency_contact'?'emergency_read':'observations_read'})`);
+      return {value,revision:Number(row.revision??0)};
+    });
+  }
+  async savePrivateField(org:string,id:string,actor:string,field:'emergency_contact'|'observations',value:string|null,revision:number){
+    const column=field==='emergency_contact'?'emergency_contact_ciphertext':'observations_ciphertext';
+    const revisionColumn=field==='emergency_contact'?'emergency_revision':'observations_revision';
+    const otherRevision=field==='emergency_contact'?'observations_revision':'emergency_revision';
+    const otherCipher=field==='emergency_contact'?'observations_ciphertext':'emergency_contact_ciphertext';
+    const ciphertext=encryptStudentPrivateText(value,org,id,field);
+    return this.db.transaction(async tx=>{
+      const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${id} FOR UPDATE`);
+      if(!student)throw new NotFoundException('Aluno não encontrado.');
+      const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.student_private_data (organization_id,student_id,${sql.raw(column)},${sql.raw(revisionColumn)},${sql.raw(otherRevision)},${sql.raw(otherCipher)}) SELECT ${org},${id},${ciphertext},1,0,NULL
+        WHERE ${revision}=0 OR EXISTS (SELECT 1 FROM platform.student_private_data current_data WHERE current_data.organization_id=${org}
+          AND current_data.student_id=${id} AND current_data.${sql.raw(revisionColumn)}=${revision})
+        ON CONFLICT (organization_id,student_id) DO UPDATE SET ${sql.raw(column)}=excluded.${sql.raw(column)},${sql.raw(revisionColumn)}=platform.student_private_data.${sql.raw(revisionColumn)}+1,updated_at=now()
+        WHERE platform.student_private_data.${sql.raw(revisionColumn)}=${revision} RETURNING ${sql.raw(revisionColumn)} AS revision`);
+      if(!row)throw new ConflictException('Dado privado alterado. Recarregue e tente novamente.');
+      await tx.execute(sql`INSERT INTO platform.student_private_data_events (organization_id,student_id,actor_id,action) VALUES (${org},${id},${actor},${field==='emergency_contact'?'emergency_updated':'observations_updated'})`);
+      return {revision:Number(row.revision)};
+    });
   }
   async save(org:string,id:string|null,actor:string,input:Student){
     return this.db.transaction(tx=>this.saveInTransaction(tx,org,id,actor,input));
   }
   async saveInTransaction(tx:MartialTransaction,org:string,id:string|null,actor:string,input:Student){
       let saved:string;
-      if(id){const {rows:[row]}=await tx.execute(sql`UPDATE platform.students SET full_name=${input.fullName},preferred_name=${input.preferredName??null},date_of_birth=${input.dateOfBirth},phone=${input.phone},email=${input.email},address=${input.address??null},external_student_identifier=${input.externalStudentIdentifier??null},enrollment_date=${input.enrollmentDate},emergency_contact=${input.emergencyContact},observations=${input.observations},status=${input.status},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} RETURNING id`);if(!row)throw new ConflictException('Aluno ausente ou alterado. Atualize e tente novamente.');saved=String(row.id);}
-      else {if(input.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.students (organization_id,full_name,preferred_name,date_of_birth,phone,email,address,external_student_identifier,enrollment_date,emergency_contact,observations,status) VALUES (${org},${input.fullName},${input.preferredName??null},${input.dateOfBirth},${input.phone},${input.email},${input.address??null},${input.externalStudentIdentifier??null},${input.enrollmentDate},${input.emergencyContact},${input.observations},${input.status}) RETURNING id`);saved=String(row.id);}
+      if(id){const {rows:[row]}=await tx.execute(sql`UPDATE platform.students SET full_name=${input.fullName},preferred_name=${input.preferredName??null},date_of_birth=${input.dateOfBirth},phone=${input.phone},email=${input.email},address=${input.address??null},external_student_identifier=${input.externalStudentIdentifier??null},enrollment_date=${input.enrollmentDate},status=${input.status},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} RETURNING id`);if(!row)throw new ConflictException('Aluno ausente ou alterado. Atualize e tente novamente.');saved=String(row.id);}
+      else {if(input.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.students (organization_id,full_name,preferred_name,date_of_birth,phone,email,address,external_student_identifier,enrollment_date,status) VALUES (${org},${input.fullName},${input.preferredName??null},${input.dateOfBirth},${input.phone},${input.email},${input.address??null},${input.externalStudentIdentifier??null},${input.enrollmentDate},${input.status}) RETURNING id`);saved=String(row.id);}
       await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'student',${saved},${id?'updated':'created'},${input.revision+1})`);
       return {id:saved,revision:input.revision+1};
   }

@@ -30,3 +30,7 @@ Com a stack local em execução, abra `http://localhost:4322/design-preview/`; a
 ## Decisão e implementação — GOAL 09
 
 A proprietária aprovou a Direção 3. A homepage e as páginas institucionais usam sua paleta, Georgia/Arial, composição editorial e arte provisória. A navegação foi ampliada para as páginas reais e cartões demonstrativos foram substituídos por estados vazios; nenhum conteúdo de negócio foi presumido. Os estudos anteriores continuam disponíveis apenas no servidor de desenvolvimento. Conteúdo, instrutores, modalidades, horários, fotografias, canais de contato e disponibilidade de aula experimental precisam de confirmação.
+
+## Aplicação no site público
+
+A fundação pública usa marfim, carvão, terracota, títulos em Georgia e texto em Arial. Cabeçalho amplo, menu móvel nativo e rodapé oferecem acesso ao Portal do Aluno. A homepage usa o nome e o texto configurados. Fotografias publicadas aparecem com o contexto da galeria, da modalidade ou do perfil. A agenda agrupa os horários publicados por turma, com modalidade identificada e horário legível no celular. Campanhas de matrícula continuam acessíveis apenas pelo link controlado. O portal autenticado conserva sua apresentação.

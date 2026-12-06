@@ -18,6 +18,10 @@ const inventoryRoles = {
   supervisor: ["automotive.vehicles.status.correct"],
 };
 const inventoryRoleNames = Object.keys(inventoryRoles).map((name) => "automotive_inventory_" + name);
+const automotiveOwnerPermissions = [...inventoryRoles.reader, ...inventoryRoles.manager, ...inventoryRoles.supervisor,
+  "automotive.social_links.manage", "automotive.settings.read", "automotive.settings.manage",
+  "automotive.leads.read", "automotive.leads.manage"];
+const automotiveRoleNames = [...inventoryRoleNames, "automotive_owner"];
 const schoolPermissions = [
   "martial_arts.settings.read", "martial_arts.settings.manage", "martial_arts.content.read", "martial_arts.content.manage",
   "martial_arts.disciplines.read", "martial_arts.disciplines.manage", "martial_arts.instructors.read", "martial_arts.instructors.manage",
@@ -51,6 +55,7 @@ const schoolRoles = {
 const schoolRoleNames = Object.keys(schoolRoles).map((name) => "martial_arts_" + name);
 const assignablePermissions = new Set([
   "automotive.settings.read", "automotive.settings.manage", "automotive.leads.read", "automotive.leads.manage", ...schoolPermissions,
+  "martial_arts.students.sensitive.read", "martial_arts.students.sensitive.manage",
   "automotive.videos.read", "automotive.videos.manage", "automotive.testimonials.read", "automotive.testimonials.manage",
   "automotive.arrivals.read", "automotive.arrivals.manage", "automotive.visits.read", "automotive.visits.manage",
   "martial_arts.store.products.read",
@@ -81,6 +86,32 @@ try {
       await connection.query("INSERT INTO platform.organizations (id, name, kind) VALUES ($1,$2,$3)", [first, name, second]);
     });
     console.info("Organização criada.");
+  } else if (action === "automotive-role" && first === "owner" && !second) {
+    const role = "automotive_owner";
+    await withClient(client, async (connection) => {
+      await verifyTarget(connection, core.database);
+      await connection.query("BEGIN");
+      try {
+        await connection.query("INSERT INTO platform.roles (key) VALUES ($1) ON CONFLICT DO NOTHING", [role]);
+        const { rows: missing } = await connection.query(`
+          SELECT expected.key FROM unnest($1::text[]) AS expected(key)
+          LEFT JOIN platform.permissions p ON p.key=expected.key WHERE p.key IS NULL
+        `, [automotiveOwnerPermissions]);
+        if (missing.length) throw new Error("Permissões do template ainda não existem. Aplique as migrations correspondentes primeiro.");
+        const { rows: unexpected } = await connection.query(`
+          SELECT permission_key AS key FROM platform.role_permissions
+          WHERE role_key=$1 AND NOT (permission_key=ANY($2::text[]))
+        `, [role, automotiveOwnerPermissions]);
+        if (unexpected.length) throw new Error("O papel automotive_owner já contém permissões fora do template; nenhuma alteração foi aplicada.");
+        await connection.query(`INSERT INTO platform.role_permissions (role_key,permission_key)
+          SELECT $1, expected.key FROM unnest($2::text[]) AS expected(key) ON CONFLICT DO NOTHING`, [role, automotiveOwnerPermissions]);
+        await connection.query("COMMIT");
+      } catch (error) {
+        await connection.query("ROLLBACK");
+        throw error;
+      }
+    });
+    console.info("Papel administrativo Automotive pronto para provisionamento explícito.");
   } else if (action === "inventory-role" && Object.hasOwn(inventoryRoles, first) && !second) {
     const role = "automotive_inventory_" + first;
     const permissions = [...inventoryRoles.reader,
@@ -139,7 +170,7 @@ try {
       }
     });
     console.info("Permissão atribuída explicitamente ao papel solicitado.");
-  } else if (action === "link-user" && uuid.test(first) && [...inventoryRoleNames, ...schoolRoleNames].includes(second) && !third) {
+  } else if (action === "link-user" && uuid.test(first) && [...automotiveRoleNames, ...schoolRoleNames].includes(second) && !third) {
     const email = normalizeAdminEmail(await prompts.question("E-mail da conta existente: "));
     if (!isValidAdminEmail(email)) throw new Error("E-mail inválido.");
     const kind = schoolRoleNames.includes(second) ? "martial_arts" : "automotive";
@@ -156,7 +187,7 @@ try {
       if (!rowCount) throw new Error("Conta, organização ou papel indisponível, ou vínculo já existente.");
     });
     console.info("Vínculo criado.");
-  } else if (action === "user" && uuid.test(first) && ["organization_admin", "member", ...inventoryRoleNames, ...schoolRoleNames].includes(second) &&
+  } else if (action === "user" && uuid.test(first) && ["organization_admin", "member", ...automotiveRoleNames, ...schoolRoleNames].includes(second) &&
       (third === undefined || third === "--platform-admin")) {
     const name = (await prompts.question("Nome: ")).trim();
     const email = normalizeAdminEmail(await prompts.question("E-mail: "));
@@ -173,7 +204,7 @@ try {
       await verifyTarget(connection, core.database);
       await connection.query("BEGIN");
       try {
-        if (inventoryRoleNames.includes(second)) {
+        if (automotiveRoleNames.includes(second)) {
           const { rowCount } = await connection.query("SELECT 1 FROM platform.organizations WHERE id=$1 AND kind='automotive'", [first]);
           if (!rowCount || third) throw new Error("Papéis de estoque exigem uma organização Automotive.");
         }
@@ -192,7 +223,7 @@ try {
     });
     console.info("Conta criada com o papel solicitado.");
   } else {
-    throw new Error("Use organization UUID automotive|martial_arts, inventory-role reader|manager|supervisor, school-role owner|staff|instructor|finance, role-permission PAPEL PERMISSÃO_AUTOMOTIVE_OU_MARTIAL_ARTS link-user UUID PAPEL ou user UUID PAPEL [--platform-admin].");
+    throw new Error("Use organization UUID automotive|martial_arts, automotive-role owner, inventory-role reader|manager|supervisor, school-role owner|staff|instructor|finance, role-permission PAPEL PERMISSÃO_AUTOMOTIVE_OU_MARTIAL_ARTS, link-user UUID PAPEL ou user UUID PAPEL [--platform-admin].");
   }
 } catch (error) {
   console.error("Operação interrompida.", error?.code ? `Código: ${error.code}.` : error?.message);

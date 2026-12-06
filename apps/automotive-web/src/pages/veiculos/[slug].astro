@@ -4,7 +4,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
 import PublicVehicleGallery from "../../components/PublicVehicleGallery.astro";
-import { liveInventory } from "../../features/catalog/live";
+import { liveInventory, liveVisitSchedule } from "../../features/catalog/live";
 import { browserPhoto } from "../../features/catalog/photo-path";
 import { priceInCents } from "../../features/catalog/vehicle";
 import { formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
@@ -16,9 +16,12 @@ export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
 const slug = Astro.params.slug ?? "";
-const result = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
-  ? await liveInventory.detail(slug) : { state: "missing" as const };
-const contactResult = await liveContactSettings();
+const [result, contactResult, schedule] = await Promise.all([
+  /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
+    ? liveInventory.detail(slug) : { state: "missing" as const },
+  liveContactSettings(),
+  liveVisitSchedule(),
+]);
 const commercialSettings = contactResult.state === "ready" ? contactResult.data : null;
 const logoUrl = contactResult.state === "ready" ? brandingImageUrl(contactResult.images.find(({ slot }) => slot === "logo"), "medium") : undefined;
 const vehicle = result.state === "ready" ? result.data : undefined;
@@ -41,7 +44,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
 
 <BaseLayout title={`${title} | ${commercialSettings?.commercialName ?? siteIdentity.name}`} description={description} siteName={commercialSettings?.commercialName ?? siteIdentity.name} publicPath={path} noIndex={!vehicle} imagePath={cover || undefined} faviconPath={logoUrl} breadcrumbs={vehicle ? breadcrumbs : undefined}>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-  <div class="detail-navigation"><SiteHeader settings={commercialSettings} logoUrl={logoUrl} /></div>
+  <SiteHeader settings={commercialSettings} logoUrl={logoUrl} />
   <main id="conteudo" class="container detail">
     {vehicle ? <>
       <nav aria-label="Caminho da página" class="detail-breadcrumbs">
@@ -58,18 +61,23 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
         </header>
         <div class="detail-media"><PublicVehicleGallery vehicle={vehicle} /></div>
         <div class="detail-copy">
-          {vehicle.description && <p>{vehicle.description}</p>}
+          <div class="detail-summary">
           <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
             <span aria-hidden="true"></span>{statusLabels[vehicle.status]}
           </p>
-          {commercialSettings?.whatsappNumber && <a class="button detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
-            {vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"}
-          </a>}
           <div class="vehicle-price-row">
             <span>{vehicle.status === "sold" ? "Preço registrado" : "Preço"}</span>
             <strong>{formatBrlFromCents(priceInCents(vehicle.price))}</strong>
           </div>
 
+            <div class="detail-actions">
+          {commercialSettings?.whatsappNumber && <a class="button button--primary detail-contact" href={vehicleWhatsAppUrl(commercialSettings, vehicle, process.env.APP_ORIGIN ?? "http://localhost:4321")} target="_blank" rel="noopener noreferrer">
+            {vehicle.status === "sold" ? "Consultar veículos semelhantes no WhatsApp" : vehicle.status === "reserved" ? "Consultar situação no WhatsApp" : "Consultar pelo WhatsApp"}
+          </a>}
+              {schedule && vehicle.status !== "sold" && <a class="button button--secondary" href={`/agendar-visita/?veiculo=${encodeURIComponent(vehicle.slug)}`}>Solicitar visita</a>}
+            </div>
+          </div>
+          {vehicle.description && <p>{vehicle.description}</p>}
           <h2>Especificações</h2>
           <dl class="detail-specs">
             <div><dt>Categoria</dt><dd>{category}</dd></div>
@@ -112,8 +120,6 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
 </BaseLayout>
 
 <style>
-  .detail-navigation { background: var(--color-night); }
-  .detail-navigation :global(.site-header) { position: relative; }
   .detail { padding-block: var(--space-8) var(--space-section); }
   .detail-breadcrumbs ol {
     display: flex;
@@ -148,7 +154,10 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
   .detail-copy h2 { margin: var(--space-6) 0 var(--space-3); font-size: clamp(1.5rem, 3vw, 2rem); }
   .detail-version { color: var(--color-muted); }
   .detail-copy :global(.demo-note) { margin-block: var(--space-4); }
-  .detail-copy :global(.vehicle-status) { margin-block: var(--space-4); }
+  .detail-summary { border-block: 1px solid var(--color-line); padding-block: var(--space-4); margin-bottom: var(--space-5); }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+  .detail-actions a { max-width: 100%; white-space: normal; text-align: center; }
+  .detail-media { min-width: 0; }
   .detail-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-6); }
   .detail-specs div { border-top: 1px solid var(--color-line); padding-top: var(--space-2); }
   .detail-specs dt { color: var(--color-muted); font-size: var(--font-size-body-small); }
@@ -162,6 +171,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
   .video-external span { display: inline-block; margin-top: .75rem; text-decoration: underline; text-underline-offset: .18em; }
 
   @media (max-width: 760px) {
+    .detail-actions a { width: 100%; justify-content: center; }
     .detail-grid {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "heading" "media" "copy";

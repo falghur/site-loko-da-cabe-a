@@ -1,3 +1,7 @@
+import { RadarDelivery } from "./modules/automotive/radar/delivery.js";
+import { RadarMetaWebhook } from "./modules/automotive/radar/meta-webhook.js";
+import { AdminVehicleRadarController } from "./modules/automotive/radar/admin-controller.js";
+import { PublicVehicleRadarController } from "./modules/automotive/radar/controller.js";
 import { AutomotiveBrandingMedia } from "./modules/automotive/contacts/branding-media.js";
 import { Module } from "@nestjs/common";
 import { DatabaseService } from "./core/database/database.service.js";
@@ -78,9 +82,26 @@ import { SchoolDashboardController } from './modules/martial-arts/dashboard/cont
 import { AdminPortalAccessController, PortalController } from './modules/martial-arts/portal/controller.js';
 import { PortalAccess } from './modules/martial-arts/portal/access.service.js';
 import { PortalAuth } from './modules/martial-arts/portal/auth.service.js';
+import { PortalPushWorker } from './modules/martial-arts/portal/push/worker.js';
+import { PortalPush } from './modules/martial-arts/portal/push/service.js';
+import { PortalAnnouncements } from './modules/martial-arts/portal/announcements.service.js';
+import { TrainingLibrary } from './modules/martial-arts/training-library/service.js';
+import { TrainingLibraryEligibility } from './modules/martial-arts/training-library/eligibility.service.js';
+import { AdminTrainingLibraryController } from './modules/martial-arts/training-library/controller.js';
+import { AdminTrainingRoutinesController } from './modules/martial-arts/training-library/routines.controller.js';
+import { TrainingRoutines } from './modules/martial-arts/training-library/routines.service.js';
+
+import { AcademicAssessments } from './modules/martial-arts/academic-assessments/service.js';
+import { AcademicAssessmentsController } from './modules/martial-arts/academic-assessments/controller.js';
+import { Achievements } from './modules/martial-arts/achievements/service.js';
+import { AchievementsController } from './modules/martial-arts/achievements/controller.js';
+import { AdminSchoolEventsController, PortalSchoolEventsController } from './modules/martial-arts/events/controller.js';
+import { SchoolEvents } from './modules/martial-arts/events/service.js';
+import { AdminSchoolCertificatesController, PortalSchoolCertificatesController, PublicSchoolCertificatesController } from './modules/martial-arts/certificates/controller.js';
+import { SchoolCertificates } from './modules/martial-arts/certificates/service.js';
 
 @Module({
-  controllers: [AutomotiveExpansionController, VideoController, AdminPortalAccessController, PortalController, AdminAssessmentsController, PublicAssessmentsController, AdminStoreMediaController, PublicStoreMediaController, AdminStoreSalesController, PublicStoreOrdersController, PublicStoreCatalogController, AdminStoreOrdersController, AdminStoreCatalogController, AdminStoreInventoryController, SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, StudentRegistrationsController, PublicStudentRegistrationsController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, StudentOperationsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
-  providers: [PortalAuth, PortalAccess, UpcomingArrivalMedia, AutomotiveExpansion, VideoLibrary, AutomotiveBrandingMedia, Assessments, StoreMedia, StoreSales, OrderSubmission, OrderReservations, StoreCatalog, StoreInventory, SchoolDashboard, SchoolMedia, Inquiries, StudentRegistrations, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, StudentImports, StudentBulkOperations, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
+  controllers: [RadarMetaWebhook, AdminVehicleRadarController, PublicVehicleRadarController, AdminSchoolCertificatesController, PortalSchoolCertificatesController, PublicSchoolCertificatesController, AdminSchoolEventsController, PortalSchoolEventsController, AchievementsController, AcademicAssessmentsController, AutomotiveExpansionController, VideoController, AdminPortalAccessController, PortalController, AdminTrainingLibraryController, AdminTrainingRoutinesController, AdminAssessmentsController, PublicAssessmentsController, AdminStoreMediaController, PublicStoreMediaController, AdminStoreSalesController, PublicStoreOrdersController, PublicStoreCatalogController, AdminStoreOrdersController, AdminStoreCatalogController, AdminStoreInventoryController, SchoolDashboardController, AdminSchoolMediaController, PublicSchoolMediaController, AdminInquiriesController, PublicInquiriesController, StudentRegistrationsController, PublicStudentRegistrationsController, FinanceController, ProgressionController, AttendanceController, EnrollmentsController, ClassesController, StudentsController, StudentOperationsController, AdminSchoolContentController, PublicSchoolContentController, HealthController, AuthController, AdminInventoryController, PublicInventoryController, AdminVehicleMediaController, PublicVehicleMediaController, AdminVehicleSocialLinksController, AdminAutomotiveContactsController, PublicAutomotiveContactsController],
+  providers: [RadarDelivery, SchoolCertificates, SchoolEvents, Achievements, AcademicAssessments, PortalAuth, PortalAnnouncements, PortalPush, PortalPushWorker, PortalAccess, TrainingLibrary, TrainingLibraryEligibility, TrainingRoutines, UpcomingArrivalMedia, AutomotiveExpansion, VideoLibrary, AutomotiveBrandingMedia, Assessments, StoreMedia, StoreSales, OrderSubmission, OrderReservations, StoreCatalog, StoreInventory, SchoolDashboard, SchoolMedia, Inquiries, StudentRegistrations, Finance, FamilyDiscounts, Progression, Attendance, Enrollments, Classes, Students, StudentImports, StudentBulkOperations, SchoolAccess, SchoolContent, DatabaseService, AuthService, PanelAccess, InventoryAccess, InventoryCatalog, Vehicles, VehicleMediaRepository, VehicleMedia, ImageProcessing, VehicleSocialLinks, AutomotiveContacts],
 })
 export class AppModule {}

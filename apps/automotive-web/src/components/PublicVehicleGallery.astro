@@ -7,7 +7,11 @@ const photos = vehicle.images.flatMap((photo) => {
   const medium = browserPhoto(photo.src, "medium");
   const main = browserPhoto(photo.src, "main");
   const thumb = browserPhoto(photo.src, "thumb");
-  return medium && main && thumb ? [{ ...photo, medium, main, thumb }] : [];
+  const variants = photo.variants;
+  const srcset = variants && main && medium && variants.main.width > variants.medium.width
+    ? `${medium} ${variants.medium.width}w, ${main} ${variants.main.width}w`
+    : undefined;
+  return medium && main && thumb ? [{ ...photo, medium, main, thumb, srcset }] : [];
 });
 const selected = Math.max(0, photos.findIndex((photo) => photo.cover || photo.id === vehicle.cover.id));
 const primary = photos[selected];
@@ -16,7 +20,7 @@ const primary = photos[selected];
 <section class="public-gallery" data-gallery aria-label="Fotos do veículo" tabindex="0">
   {primary ? <>
     <a class="gallery-stage" href={primary.main} data-enlarge aria-label="Ampliar foto">
-      <img data-photo src={primary.medium} alt={primary.alt} width={primary.width} height={primary.height} fetchpriority="high" />
+      <img data-photo src={primary.medium} srcset={primary.srcset} sizes="(max-width: 760px) 100vw, 55vw" alt={primary.alt} width={primary.width} height={primary.height} fetchpriority="high" />
     </a>
     <p data-image-error hidden>Foto temporariamente indisponível.</p>
     <div class="gallery-navigation">
@@ -26,7 +30,7 @@ const primary = photos[selected];
     </div>
     {photos.length > 1 && <ol class="gallery-thumbnails">
       {photos.map((photo, index) => <li>
-        <a href={photo.main} data-medium={photo.medium} data-alt={photo.alt}
+        <a href={photo.main} data-medium={photo.medium} data-srcset={photo.srcset} data-alt={photo.alt}
           aria-label={`Foto ${index + 1}: ${photo.alt}`} aria-current={index === selected ? "true" : undefined}>
           <img src={photo.thumb} alt="" width={photo.width} height={photo.height} loading="lazy" decoding="async" />
         </a>
@@ -64,6 +68,8 @@ const primary = photos[selected];
       index = (next + items.length) % items.length;
       const item = items[index];
       error.hidden = true;
+      if (item.dataset.srcset) main.srcset = item.dataset.srcset;
+      else main.removeAttribute("srcset");
       main.src = item.dataset.medium ?? "";
       main.alt = item.dataset.alt ?? "";
       enlarge.href = item.href;

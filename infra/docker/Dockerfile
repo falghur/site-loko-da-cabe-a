@@ -29,7 +29,7 @@ ENTRYPOINT ["pnpm"]
 FROM dependencies AS browser-test
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium fonts-liberation \
+    && apt-get install -y --no-install-recommends chromium fonts-liberation poppler-utils zbar-tools \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --prefix /opt/browser --no-audit --no-fund playwright-core@1.58.2
 USER node

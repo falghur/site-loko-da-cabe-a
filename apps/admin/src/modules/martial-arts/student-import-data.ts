@@ -4,7 +4,7 @@ export type StudentImportField =
   | "externalStudentIdentifier" | "enrollmentDate" | "status" | "modality" | "class"
   | "graduation" | "graduationDate" | "plan" | "agreedMonthlyPrice" | "planStartDate"
   | "dueDay" | "guardianName" | "guardianPhone" | "guardianEmail" | "guardianRelationship"
-  | "responsiblePayer";
+  | "responsiblePayer" | "membershipPlan" | "weeklyLessons" | "contractedDays";
 
 export const fieldLabels: Record<StudentImportField, string> = {
   fullName: "Nome completo",
@@ -29,6 +29,9 @@ export const fieldLabels: Record<StudentImportField, string> = {
   guardianEmail: "E-mail do responsável",
   guardianRelationship: "Vínculo com o aluno",
   responsiblePayer: "Responsável pelo pagamento",
+  membershipPlan: "Plano de matrícula existente",
+  weeklyLessons: "Aulas semanais contratadas",
+  contractedDays: "Dias e horários contratados",
 };
 
 export const importFields = Object.keys(fieldLabels) as StudentImportField[];
@@ -56,6 +59,9 @@ const aliases: Record<StudentImportField, string[]> = {
   guardianEmail: ["email do responsavel", "e-mail do responsavel", "e-mail do responsável"],
   guardianRelationship: ["vinculo", "vínculo", "relacao", "relação", "parentesco"],
   responsiblePayer: ["pagador", "responsavel financeiro", "responsável financeiro", "responsavel pelo pagamento", "responsável pelo pagamento"],
+  membershipPlan: ["plano de matricula", "plano de matrícula", "plano contratado"],
+  weeklyLessons: ["aulas semanais", "quantidade semanal", "aulas por semana"],
+  contractedDays: ["dias contratados", "horarios contratados", "horários contratados", "dias de treino"],
 };
 
 export function normalizeHeader(value: ImportCell): string {

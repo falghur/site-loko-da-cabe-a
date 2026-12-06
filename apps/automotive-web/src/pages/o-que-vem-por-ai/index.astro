@@ -15,7 +15,7 @@ const settings = contact.state === "ready" ? contact.data : null;
 const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(item => item.slot === "logo"), "medium") : undefined;
 ---
 <BaseLayout title="O que vem por aí" siteName={settings?.commercialName ?? siteIdentity.name} description="Acompanhe as próximas chegadas anunciadas pela loja." publicPath="/o-que-vem-por-ai/" noIndex={false} imagePath="/images/hero-city-atmosphere.webp" faviconPath={logo}>
-  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><div class="detail-navigation"><SiteHeader settings={settings} logoUrl={logo}/></div>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a><SiteHeader settings={settings} logoUrl={logo}/>
   <main id="conteudo" class="container arrivals-page"><p class="eyebrow">Novidades anunciadas</p><h1>O que vem<br/><em>por aí.</em></h1>
     {arrivals.length === 0 ? <section class="catalog-empty-state"><h2>Nenhuma chegada anunciada</h2><p>Quando houver novidades confirmadas, elas aparecerão nesta página.</p><a href="/veiculos/">Ver estoque publicado</a></section>
       : <div class="arrival-list">{arrivals.map(item => <article class="arrival-item" id={item.id}>
@@ -40,7 +40,7 @@ const logo = contact.state === "ready" ? brandingImageUrl(contact.images.find(it
   </main><SiteFooter settings={settings} logoUrl={logo}/>
 </BaseLayout>
 <style>
-  .detail-navigation{background:var(--color-night)}.arrivals-page{padding-block:clamp(3rem,8vw,7rem)}.arrivals-page>h1{font-size:clamp(2.7rem,6vw,5rem)}
+  .arrivals-page{padding-block:clamp(3rem,8vw,7rem)}.arrivals-page>h1{font-size:clamp(2.7rem,6vw,5rem)}
   .arrival-list{display:grid;gap:3rem}.arrival-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:2rem;padding-block:2rem;border-top:1px solid var(--color-line)}
   .arrival-status{display:inline-block;padding:.25rem .6rem;border:1px solid currentColor;text-transform:uppercase;letter-spacing:.1em;font-size:.72rem}
   .arrival-content h2{font-family:var(--font-display);font-size:2rem}.arrival-media{display:grid;gap:1rem;align-content:start}.arrival-media figure{margin:0}.arrival-media video,.arrival-media img{display:block;width:100%;aspect-ratio:16/9;max-height:25rem;object-fit:cover;background:#111}.arrival-media figcaption{margin-top:.4rem}

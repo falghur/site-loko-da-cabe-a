@@ -17,8 +17,8 @@ export async function validatePortalTargets(database: DatabaseService, organizat
           ? "Conta individual de menor exige autorização explícita da escola."
           : "A autorização de conta individual só se aplica a menores de idade.");
       }
-      if (student.minor && grant.financialAccess) {
-        throw new BadRequestException("Contas individuais de menores não podem receber acesso financeiro.");
+      if (student.minor && (grant.financialAccess || grant.contractAccess)) {
+        throw new BadRequestException("Contas individuais de menores não podem receber acesso financeiro ou contratual.");
       }
       continue;
     }
@@ -35,7 +35,7 @@ export async function validatePortalTargets(database: DatabaseService, organizat
         AND student_id=${grant.studentId} AND guardian_id=${grant.guardianId}
     `);
     if (!relationship) throw new ConflictException("O vínculo entre responsável e aluno precisa existir e ser confirmado no cadastro escolar.");
-    if ((grant.personalAccess || grant.academicAccess) && !relationship.authorizedContact) {
+    if ((grant.personalAccess || grant.academicAccess || grant.contractAccess) && !relationship.authorizedContact) {
       throw new ConflictException("A ficha escolar ainda não autoriza este responsável para informações pessoais ou acadêmicas.");
     }
     if (grant.financialAccess && !relationship.responsiblePayer) {

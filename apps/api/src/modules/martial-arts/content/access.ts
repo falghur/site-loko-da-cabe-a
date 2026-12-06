@@ -64,4 +64,26 @@ export class SchoolAccess {
     return actor;
   }
 
+  async authorizeEmergencyContact(request:AuthRequest,organizationId:string,studentId:string) {
+    try {
+      const actor=await this.authorize(request,organizationId,'martial_arts.students.read');
+      await this.authorize(request,organizationId,'martial_arts.guardians.read');
+      return actor;
+    } catch(error) {
+      if(!(error instanceof ForbiddenException)) throw error;
+    }
+    const actor=await this.authorize(request,organizationId,'martial_arts.attendance.assigned.read');
+    const {rows}=await this.database.connections.martialArts.db.execute(sql`
+      SELECT 1 FROM platform.enrollments e
+      JOIN platform.enrollment_classes ec ON ec.organization_id=e.organization_id AND ec.enrollment_id=e.id AND ec.ended_at IS NULL
+      JOIN platform.class_instructors ci ON ci.organization_id=ec.organization_id AND ci.class_id=ec.class_id
+      JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id AND i.active
+      JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id AND s.status='active'
+      WHERE e.organization_id=${organizationId} AND e.student_id=${studentId} AND e.status='active'
+        AND i.platform_user_id=${actor} LIMIT 1
+    `);
+    if(!rows.length) throw new ForbiddenException('Acesso não autorizado.');
+    return actor;
+  }
+
 }

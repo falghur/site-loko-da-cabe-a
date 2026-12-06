@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolTable } from './school-ui';
+import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
 
 const category = z.object({ id: z.uuid(), name: z.string(), active: z.boolean(), revision: z.number() });
 type Category = z.infer<typeof category>;
@@ -27,15 +28,15 @@ export function StoreCategories({ org, user }: { org: Organization; user: Identi
     onSuccess: async () => { edit(null); await cache.invalidateQueries({ queryKey: key }); },
     onError: () => cache.invalidateQueries({ queryKey: key }),
   });
-  return <section className="stock-page">
-    <h1>Categorias da loja</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Categorias da loja" description="Organize os produtos sem alterar suas associações existentes." />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     {result.isPending ? <p role="status">Carregando categorias…</p> : result.isError ? <p role="alert">Categorias indisponíveis.</p> :
       result.data.length ? <SchoolTable label="Categorias" columns={['Nome', 'Situação', 'Ações']}>
-        {result.data.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.active ? 'Ativa' : 'Inativa'}</td>
+        {result.data.map(row => <tr key={row.id}><td>{row.name}</td><td><SchoolStatus tone={row.active ? 'positive' : 'neutral'}>{row.active ? 'Ativa' : 'Inativa'}</SchoolStatus></td>
           <td>{canManage && <button disabled={save.isPending} onClick={() => { save.reset(); edit(row); }}>Editar</button>}</td></tr>)}
       </SchoolTable> : <p>Nenhuma categoria cadastrada.</p>}
-    {canManage && <form key={editing?.id ?? (save.isSuccess ? save.submittedAt : 'new')} className="stock-form" onSubmit={event => {
+    {canManage && <form key={editing?.id ?? (save.isSuccess ? save.submittedAt : 'new')} className="stock-form school-panel" onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       save.mutate({ current: editing, name: String(data.get('name')).trim(), active: data.has('active') });

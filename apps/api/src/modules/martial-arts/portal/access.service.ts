@@ -71,7 +71,7 @@ export class PortalAccess {
       `),
       this.core.execute(sql`
         SELECT id,user_id AS "userId",access_kind AS kind,student_id AS "studentId",guardian_id AS "guardianId",
-          personal_access AS "personalAccess",academic_access AS "academicAccess",financial_access AS "financialAccess",
+          personal_access AS "personalAccess",academic_access AS "academicAccess",financial_access AS "financialAccess",contract_access AS "contractAccess",
           child_account_authorized AS "childAccountAuthorized",verified_by AS "verifiedBy",verified_at AS "verifiedAt",
           revoked_at AS "revokedAt"
         FROM platform.portal_access WHERE organization_id=${organizationId}
@@ -143,7 +143,7 @@ export class PortalAccess {
     if (old.consumedAt) throw new ConflictException("Convite já utilizado; use recuperação assistida para a conta existente.");
     const { rows: accessRows } = await this.core.execute(sql`
       SELECT access_kind AS kind,student_id AS "studentId",guardian_id AS "guardianId",personal_access AS "personalAccess",
-        academic_access AS "academicAccess",financial_access AS "financialAccess",child_account_authorized AS "childAccountAuthorized",
+        academic_access AS "academicAccess",financial_access AS "financialAccess",contract_access AS "contractAccess",child_account_authorized AS "childAccountAuthorized",
         relationship_verified_at IS NOT NULL AS "relationshipVerified"
       FROM platform.portal_invitation_access WHERE organization_id=${organizationId} AND invitation_id=${oldId}
     `);
@@ -249,11 +249,11 @@ export class PortalAccess {
     for (const grant of invite.accesses) {
       await tx.execute(sql`
         INSERT INTO platform.portal_invitation_access (
-          organization_id,invitation_id,access_kind,student_id,guardian_id,personal_access,academic_access,financial_access,
+          organization_id,invitation_id,access_kind,student_id,guardian_id,personal_access,academic_access,financial_access,contract_access,
           child_account_authorized,relationship_verified_by,relationship_verified_at
         ) VALUES (
           ${organizationId},${invite.id},${grant.kind},${grant.studentId},${grant.guardianId},${grant.personalAccess},${grant.academicAccess},
-          ${grant.financialAccess},${grant.childAccountAuthorized},${grant.relationshipVerified ? actorId : null},${grant.relationshipVerified ? sql`now()` : null}
+          ${grant.financialAccess},${grant.contractAccess},${grant.childAccountAuthorized},${grant.relationshipVerified ? actorId : null},${grant.relationshipVerified ? sql`now()` : null}
         )
       `);
     }

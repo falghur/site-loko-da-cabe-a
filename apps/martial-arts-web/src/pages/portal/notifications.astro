@@ -1,0 +1,7 @@
+---
+import Base from "../../layouts/Base.astro";
+import { PortalApp } from "../../components/PortalApp";
+---
+<Base title="Notificações do portal" description="Avisos autorizados da escola." privatePage>
+  <section class="section portal-section"><PortalApp client:load mode="notifications" /></section>
+</Base>

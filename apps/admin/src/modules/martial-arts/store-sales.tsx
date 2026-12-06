@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
-import { Feedback, Loading } from '../../components/ui';
+import { Feedback, Loading, PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
 import { SchoolBack, SchoolTable } from './school-ui';
 
@@ -32,20 +32,20 @@ export function StoreSalesList({ org, user }: Props) {
       `/admin/martial-arts/${org.id}/store/sales?page=${page}`, { signal },
     )).json()),
   });
-  return <section className="stock-page">
-    <h1>Vendas da loja</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Vendas da loja" description="Consulte os comprovantes e acompanhe as vendas registradas no caixa." />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     {["sales.manage", "inventory.read", "payments.record"].every(permission => org.permissions.includes("martial_arts.store." + permission)) && <Link className="button" to={path + "/new"}>Nova venda</Link>}
     {result.isPending ? <Loading>Carregando vendas…</Loading> : result.isError
       ? <Feedback title="Vendas indisponíveis" error><button onClick={() => void result.refetch()}>Tentar novamente</button></Feedback>
       : <>
-        {result.data.items.length ? <SchoolTable label="Vendas" columns={['Data', 'Total', 'Ações']}>
+        {result.data.items.length ? <section className="school-panel"><SchoolTable label="Vendas" columns={['Data', 'Total', 'Ações']}>
           {result.data.items.map(item => <tr key={item.id}>
             <td>{new Date(item.createdAt).toLocaleString('pt-BR')}</td>
             <td>{money(item.netCents)}</td>
             <td><Link className="button" to={`${path}/${item.id}`}>Ver venda</Link></td>
           </tr>)}
-        </SchoolTable> : <p>Nenhuma venda nesta página.</p>}
+        </SchoolTable></section> : <p className="school-empty-state">Nenhuma venda nesta página.</p>}
         <div className="stock-actions">
           <button disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
           <span>Página {page}</span>
@@ -78,21 +78,21 @@ export function StoreSaleReceipt({ org, user }: Props) {
       ]);
     },
   });
-  return <section className="stock-page">
-    <h1>Comprovante interno de venda</h1>
+  return <section className="school-page stock-page school-store-page">
+    <PageHeading title="Comprovante interno de venda" description="Documento interno sem valor fiscal." />
     <SchoolBack to={path}>Voltar às vendas</SchoolBack>
     {result.isPending ? <Loading>Carregando venda…</Loading> : result.isError
       ? <Feedback title="Venda indisponível" error/>
       : <>
         <p>Documento sem valor fiscal.</p>
         <p>Referência {result.data.id} · {new Date(result.data.createdAt).toLocaleString('pt-BR')}</p>
-        <SchoolTable label="Itens da venda" columns={['Produto', 'SKU', 'Quantidade', 'Preço unitário', 'Desconto']}>
+        <section className="school-panel"><SchoolTable label="Itens da venda" columns={['Produto', 'SKU', 'Quantidade', 'Preço unitário', 'Desconto']}>
           {result.data.items.map(item => <tr key={item.id}>
             <td>{[item.name, ...Object.values(item.attributes)].join(' · ')}</td>
             <td>{item.sku}</td><td>{item.quantity}</td>
             <td>{money(item.unitCents)}</td><td>{money(item.discountCents)}</td>
           </tr>)}
-        </SchoolTable>
+        </SchoolTable></section>
         <p><strong>Total {money(result.data.netCents)}</strong></p>
         {result.data.reversedAt && <p role="status">
           Venda estornada em {new Date(result.data.reversedAt).toLocaleString('pt-BR')}.

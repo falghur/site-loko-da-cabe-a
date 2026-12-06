@@ -54,7 +54,7 @@ const pageLink = (number: number) => {
         fetchpriority="high"
       />
       <div class="catalog-hero-shade" aria-hidden="true"></div>
-      <SiteHeader settings={commercialSettings} logoUrl={logoUrl} />
+      <SiteHeader overPhoto settings={commercialSettings} logoUrl={logoUrl} />
 
       <div class="container catalog-hero-copy">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Catálogo de veículos</p>
@@ -81,31 +81,31 @@ const pageLink = (number: number) => {
         </div>
 
         <form class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
-          <label>Busca<input type="search" name="search" value={values.search} maxlength="100" /></label>
-          <label>Categoria<select name="category">
+          <label>Busca<input class="form-control" type="search" name="search" placeholder="Marca, modelo ou versão" value={values.search} maxlength="100" /></label>
+          <label>Categoria<select class="form-control" name="category">
             <option value="">Todas</option>
             {Object.entries(categories).map(([value, label]) => <option value={value} selected={values.category === value}>{label}</option>)}
           </select></label>
-          <label>Marca<select name="brand">
+          <label>Marca<select class="form-control" name="brand">
             <option value="">Todas</option>
             {brands.map((brand) => <option value={brand} selected={values.brand === brand}>{brand}</option>)}
           </select></label>
-          <label>Modelo<input name="model" placeholder="Digite o nome do modelo" value={values.model} maxlength="100" /></label>
-          <label>Carroceria<select name="bodyType">
+          <label>Modelo<input class="form-control" name="model" placeholder="Digite o nome do modelo" value={values.model} maxlength="100" /></label>
+          <label>Carroceria<select class="form-control" name="bodyType">
             <option value="">Todas</option>
             {Object.entries(bodyTypeOptions).map(([value, label]) => <option value={value} selected={values.bodyType === value}>{label}</option>)}
           </select></label>
-          <label>Preço mínimo (R$)<input name="min" inputmode="decimal" value={values.min} /></label>
-          <label>Preço máximo (R$)<input name="max" inputmode="decimal" value={values.max} /></label>
-          <label>Situação<select name="status">
+          <label>Preço mínimo (R$)<input class="form-control" name="min" inputmode="decimal" value={values.min} /></label>
+          <label>Preço máximo (R$)<input class="form-control" name="max" inputmode="decimal" value={values.max} /></label>
+          <label>Situação<select class="form-control" name="status">
             <option value="">Todas</option>
             {Object.entries(statusOptions).map(([value, label]) => <option value={value} selected={values.status === value}>{label}</option>)}
           </select></label>
-          <label>Ordenar por<select name="sort">
+          <label>Ordenar por<select class="form-control" name="sort">
             {Object.entries(sortOptions).map(([value, label]) => <option value={value} selected={values.sort === value}>{label}</option>)}
           </select></label>
           <div class="catalog-filter-actions">
-            <button class="button" type="submit">Aplicar filtros</button>
+            <button class="button button--primary" type="submit">Aplicar filtros</button>
             <a href="/veiculos/#veiculos">Limpar filtros</a>
           </div>
         </form>
@@ -121,7 +121,10 @@ const pageLink = (number: number) => {
               : inventory?.state === "unconfigured" ? "O estoque público ainda não foi configurado."
               : inventory?.state === "unavailable" ? "O catálogo está temporariamente indisponível."
               : filters.active || filters.page > 1 ? "Nenhum veículo encontrado." : "Nenhum veículo publicado no momento."}</h3>
-            {!filters.invalid && (filters.active || filters.page > 1) && <a href="/veiculos/#veiculos">Voltar ao catálogo</a>}
+            {!filters.invalid && inventory?.state === "ready" && <div class="catalog-filter-actions">
+              <a class="button button--primary" href="/radar/">Cadastrar busca no Radar</a>
+              {(filters.active || filters.page > 1) && <a href="/veiculos/#veiculos">Limpar filtros</a>}
+            </div>}
           </div>
         )}
         {result && (result.page > 1 || result.hasMore) && (
@@ -133,6 +136,7 @@ const pageLink = (number: number) => {
         )}
       </div>
     </section>
+    <p class="radar-catalog-link"><a href="/radar/">Não encontrou o veículo que procura?</a></p>
   </main>
 
   <SiteFooter settings={commercialSettings} logoUrl={logoUrl} />
@@ -142,21 +146,13 @@ const pageLink = (number: number) => {
   .catalog-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: 1rem;
-    padding-block: 1.25rem;
-    margin-block-end: 1rem;
-    border-block: 1px solid currentColor;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    margin-block-end: var(--space-5);
+    border: var(--border-width-default) solid var(--color-line);
+    background: var(--color-surface);
   }
-  .catalog-filters label { display: grid; gap: .35rem; min-width: 0; }
-  .catalog-filters :is(input, select) {
-    width: 100%;
-    min-height: 44px;
-    padding: .5rem;
-    border: 1px solid currentColor;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-  }
+  .catalog-filters label { display: grid; gap: var(--space-2); min-width: 0; font-weight: 650; }
   .catalog-filter-actions, .catalog-pagination {
     display: flex;
     flex-wrap: wrap;

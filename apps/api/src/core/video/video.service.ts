@@ -31,7 +31,7 @@ export const VIDEO_MAX_STORAGE_BYTES = 10 * 1024 * 1024 * 1024;
 export type VideoBusiness = z.infer<typeof videoBusiness>;
 type VideoVariant = "poster" | "optimized" | "source";
 type StoredVideo = {
-  id: string; organizationId: string; sourceType: "upload" | "youtube" | "instagram"; externalUrl: string | null;
+  id: string; organizationId: string; sourceType: "upload" | "youtube" | "instagram"; visibility: "public" | "training_library"; externalUrl: string | null;
   title: string; description: string | null; transcript: string | null; posterAlt: string | null; state: string;
   category: string; galleryVisible: boolean; homepageVisible: boolean; featured: boolean; displayOrder: number;
   publicationAuthorized: boolean; published: boolean; durationSeconds: number | null; width: number | null;
@@ -39,12 +39,17 @@ type StoredVideo = {
   failureMessage: string | null; revision: number; createdBy: string; updatedBy: string;
   createdAt: Date; updatedAt: Date; posterKey?: string | null; videoKey?: string | null; sourceKey?: string | null;
 };
-const columns = sql`id,organization_id AS "organizationId",source_type AS "sourceType",external_url AS "externalUrl",
+const videoColumns = (business: VideoBusiness) => sql`id,organization_id AS "organizationId",source_type AS "sourceType",
+  ${business === "automotive" ? sql`'public'::text` : sql`visibility`} AS visibility,external_url AS "externalUrl",
   title,description,transcript,poster_alt AS "posterAlt",category,gallery_visible AS "galleryVisible",
   homepage_visible AS "homepageVisible",featured,display_order AS "displayOrder",state,publication_authorized AS "publicationAuthorized",
   published,duration_seconds AS "durationSeconds",width,height,source_bytes AS "sourceBytes",output_bytes AS "outputBytes",
   failure_message AS "failureMessage",revision,created_by AS "createdBy",updated_by AS "updatedBy",
   created_at AS "createdAt",updated_at AS "updatedAt"`;
+const visibilityFilter = (business: VideoBusiness, visibility: "public" | "training_library" | "any" = "public") => {
+  if (business === "automotive") return visibility === "training_library" ? sql`false` : sql`true`;
+  return visibility === "any" ? sql`true` : sql`visibility=${visibility}`;
+};
 const objectKey = (id: string, variant: VideoVariant) => `${id.replaceAll("-", "")}-${variant === "source" ? "source" : variant === "optimized" ? "optimized" : "poster"}.${variant === "poster" ? "webp" : "mp4"}`;
 const execute = promisify(execFile);
 
@@ -94,6 +99,8 @@ export class VideoLibrary {
       await store.verifyRoot();
       await this.cleanupStaging(folder);
     }
+    await this.cleanupRemovedFiles("automotive");
+    await this.cleanupRemovedFiles("martial-arts");
     await this.cleanupOrphans("automotive");
     await this.cleanupOrphans("martial-arts");
   }
@@ -126,6 +133,27 @@ export class VideoLibrary {
     }
   }
 
+  private async deleteUnreferencedFile(business: VideoBusiness, key: string) {
+    const { rows } = await this.db(business).execute(sql`SELECT 1 FROM platform.video_media
+      WHERE state <> 'removed' AND ${key} IN (source_key,video_key,poster_key) LIMIT 1`);
+    if (!rows.length) await this.storage(business).delete(key);
+  }
+
+  // Tombstones retain keys so failed physical deletion can be retried after restart.
+  async cleanupRemovedFiles(business: VideoBusiness) {
+    const { rows } = await this.db(business).execute<{ key: string }>(sql`SELECT DISTINCT key FROM
+      platform.video_media m CROSS JOIN LATERAL unnest(ARRAY[m.source_key,m.video_key,m.poster_key]) AS key
+      WHERE m.state='removed' AND key IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM platform.video_media live WHERE live.state <> 'removed'
+        AND key IN (live.source_key,live.video_key,live.poster_key))`);
+    for (const { key } of rows) {
+      try { await this.deleteUnreferencedFile(business, key); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.logger.warn("Limpeza de vídeo removido pendente; será repetida.");
+      }
+    }
+  }
+
   private db(business: VideoBusiness) {
     return business === "automotive" ? this.database.connections.automotive.db : this.database.connections.martialArts.db;
   }
@@ -135,8 +163,8 @@ export class VideoLibrary {
   async list(business: VideoBusiness, organizationId: string, publicOnly = false,
     filters: { placement?: "gallery" | "homepage"; category?: string } = {}) {
     const { rows } = await this.db(business).execute<StoredVideo>(sql`
-      SELECT ${columns} FROM platform.video_media
-      WHERE organization_id=${organizationId} AND state <> 'removed'
+      SELECT ${videoColumns(business)} FROM platform.video_media
+      WHERE organization_id=${organizationId} AND ${visibilityFilter(business)} AND state <> 'removed'
         AND (${!publicOnly} OR (state='ready' AND published AND publication_authorized))
         AND (${!publicOnly || filters.placement !== "gallery"} OR gallery_visible)
         AND (${!publicOnly || filters.placement !== "homepage"} OR (homepage_visible OR featured))
@@ -148,10 +176,17 @@ export class VideoLibrary {
   }
 
   private view(row: StoredVideo, business: VideoBusiness, publicOnly = false) {
-    const external = row.externalUrl ? supportedExternalVideo(row.externalUrl) : null;
+    let external: ReturnType<typeof supportedExternalVideo> | null = null;
+    if (row.externalUrl) {
+      try { external = supportedExternalVideo(row.externalUrl); }
+      catch (error) {
+        if (business !== "automotive") throw error;
+        this.logger.warn("Link de vídeo Automotive existente omitido porque não corresponde aos provedores aceitos.");
+      }
+    }
     return {
       id: row.id, ...(publicOnly ? {} : { organizationId: row.organizationId }), sourceType: row.sourceType,
-      externalUrl: row.externalUrl, embedUrl: external?.embedUrl ?? null, title: row.title,
+      externalUrl: external?.externalUrl ?? null, embedUrl: external?.embedUrl ?? null, title: row.title,
       description: row.description, transcript: row.transcript, posterAlt: row.posterAlt,
       category: row.category, galleryVisible: row.galleryVisible, homepageVisible: row.homepageVisible,
       featured: row.featured, displayOrder: row.displayOrder,
@@ -170,17 +205,21 @@ export class VideoLibrary {
   async createExternal(business: VideoBusiness, organizationId: string, actor: string, url: string, metadata: z.infer<typeof videoMetadata>) {
     const external = supportedExternalVideo(url);
     const id = randomUUID();
+    const visibilityColumn = business === "automotive" ? sql`` : sql`,visibility`;
+    const visibilityValue = business === "automotive" ? sql`` : sql`,${"public"}`;
     const { rows: [row] } = await this.db(business).execute<StoredVideo>(sql`
-      INSERT INTO platform.video_media (organization_id,id,source_type,external_url,title,description,transcript,state,created_by,updated_by)
-      VALUES (${organizationId},${id},${external.sourceType},${external.externalUrl},${metadata.title},${metadata.description},${metadata.transcript},'ready',${actor},${actor})
-      RETURNING ${columns}
+      INSERT INTO platform.video_media (organization_id,id,source_type${visibilityColumn},external_url,title,description,transcript,state,created_by,updated_by)
+      VALUES (${organizationId},${id},${external.sourceType}${visibilityValue},${external.externalUrl},${metadata.title},${metadata.description},${metadata.transcript},'ready',${actor},${actor})
+      RETURNING ${videoColumns(business)}
     `);
     await this.event(business, organizationId, id, actor, "created", { sourceType: external.sourceType });
     return this.view(row, business);
   }
 
   async upload(business: VideoBusiness, organizationId: string, actor: string, file: Readable,
-    metadata: z.infer<typeof videoMetadata>, authorized: boolean, replaceId?: string, expectedRevision?: number) {
+    metadata: z.infer<typeof videoMetadata>, authorized: boolean, replaceId?: string, expectedRevision?: number,
+    visibility: "public" | "training_library" = "public") {
+    if (business === "automotive" && visibility !== "public") throw new BadRequestException("Vídeos privados estão disponíveis somente no módulo de Artes Marciais.");
     const db = this.db(business);
     const storage = this.storage(business);
     const id = replaceId ?? randomUUID();
@@ -202,9 +241,10 @@ export class VideoLibrary {
       const row = await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId + ":video-library"},140210))`);
         if (replaceId) {
+          await tx.execute(sql`SELECT id FROM platform.video_processing_jobs WHERE organization_id=${organizationId} AND media_id=${replaceId} FOR UPDATE`);
           const { rows: existing } = await tx.execute<{ sourceKey: string | null; videoKey: string | null; revision: number }>(sql`
             SELECT source_key AS "sourceKey",video_key AS "videoKey",revision FROM platform.video_media
-            WHERE organization_id=${organizationId} AND id=${replaceId} AND state <> 'removed' FOR UPDATE
+            WHERE organization_id=${organizationId} AND id=${replaceId} AND ${visibilityFilter(business, visibility)} AND state <> 'removed' FOR UPDATE
           `);
           if (!existing[0]) throw new NotFoundException("Vídeo não encontrado.");
           if (existing[0].revision !== expectedRevision) throw new ConflictException("O vídeo foi alterado. Atualize antes de substituir.");
@@ -218,7 +258,7 @@ export class VideoLibrary {
               transcript=${metadata.transcript},source_key=${sourceKey},video_key=NULL,state='queued',published=false,
               publication_authorized=${authorized},source_bytes=${size},output_bytes=NULL,duration_seconds=NULL,width=NULL,height=NULL,
               failure_message=NULL,revision=revision+1,updated_by=${actor},updated_at=now()
-            WHERE organization_id=${organizationId} AND id=${replaceId} AND revision=${expectedRevision} RETURNING ${columns}
+            WHERE organization_id=${organizationId} AND id=${replaceId} AND revision=${expectedRevision} RETURNING ${videoColumns(business)}
           `);
           if (!next.rows[0]) throw new ConflictException("O vídeo foi alterado. Atualize antes de substituir.");
           await tx.execute(sql`INSERT INTO platform.video_processing_jobs (organization_id,media_id,state,attempts,available_at,locked_until,last_error)
@@ -234,18 +274,20 @@ export class VideoLibrary {
           COALESCE(sum(output_bytes),0)+COALESCE(sum(CASE WHEN source_key IS NOT NULL THEN source_bytes ELSE 0 END),0)::bigint AS bytes
           FROM platform.video_media WHERE organization_id=${organizationId}`);
         if (Number(usage[0]?.bytes ?? 0) + size > VIDEO_MAX_STORAGE_BYTES) throw new ConflictException("A organização atingiu o limite de 10 GiB para vídeos.");
+        const visibilityColumn = business === "automotive" ? sql`` : sql`,visibility`;
+        const visibilityValue = business === "automotive" ? sql`` : sql`,${visibility}`;
         const { rows: [created] } = await tx.execute<StoredVideo>(sql`
-          INSERT INTO platform.video_media (organization_id,id,source_type,title,description,transcript,source_key,state,
+          INSERT INTO platform.video_media (organization_id,id,source_type${visibilityColumn},title,description,transcript,source_key,state,
             publication_authorized,source_bytes,created_by,updated_by)
-          VALUES (${organizationId},${id},'upload',${metadata.title},${metadata.description},${metadata.transcript},${sourceKey},'queued',${authorized},${size},${actor},${actor})
-          RETURNING ${columns}
+          VALUES (${organizationId},${id},'upload'${visibilityValue},${metadata.title},${metadata.description},${metadata.transcript},${sourceKey},'queued',${authorized},${size},${actor},${actor})
+          RETURNING ${videoColumns(business)}
         `);
         await tx.execute(sql`INSERT INTO platform.video_processing_jobs (organization_id,media_id) VALUES (${organizationId},${id})`);
         await tx.execute(sql`INSERT INTO platform.video_events (organization_id,media_id,actor_id,event_type,details)
           VALUES (${organizationId},${id},${actor},'created',${JSON.stringify({ sourceBytes: size })}::jsonb)`);
         return created;
       });
-      if (previous) await Promise.allSettled([previous.sourceKey, previous.videoKey].filter((key): key is string => Boolean(key)).map((key) => storage.delete(key)));
+      if (previous) await Promise.allSettled([previous.sourceKey, previous.videoKey].filter((key): key is string => Boolean(key)).map((key) => this.deleteUnreferencedFile(business, key)));
       return this.view(row, business);
     } catch (error) {
       await storage.delete(sourceKey).catch(() => undefined);
@@ -271,8 +313,8 @@ export class VideoLibrary {
         featured=COALESCE(${input.featured ?? null},featured),
         display_order=COALESCE(${input.displayOrder ?? null},display_order),
         revision=revision+1,updated_by=${actor},updated_at=now()
-      WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state <> 'removed'
-      RETURNING ${columns}
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} AND revision=${revision} AND state <> 'removed'
+      RETURNING ${videoColumns(business)}
     `);
     if (!rows[0]) throw new ConflictException("O vídeo foi alterado ou removido. Atualize a lista.");
     await this.event(business, organizationId, id, actor, "updated", { category: input.category, galleryVisible: input.galleryVisible,
@@ -284,9 +326,9 @@ export class VideoLibrary {
     const { rows } = await this.db(business).execute<StoredVideo>(sql`
       UPDATE platform.video_media SET published=${publish},publication_authorized=CASE WHEN ${publish} THEN ${authorized} ELSE publication_authorized END,
         revision=revision+1,updated_by=${actor},updated_at=now()
-      WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state='ready'
+      WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} AND revision=${revision} AND state='ready'
         AND (NOT ${publish} OR ${authorized})
-      RETURNING ${columns}
+      RETURNING ${videoColumns(business)}
     `);
     if (!rows[0]) throw new ConflictException("O vídeo precisa estar pronto, atualizado e com autorização de publicação confirmada.");
     await this.event(business, organizationId, id, actor, publish ? "published" : "unpublished", {});
@@ -296,9 +338,10 @@ export class VideoLibrary {
   async retry(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number) {
     const db = this.db(business);
     await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM platform.video_processing_jobs WHERE organization_id=${organizationId} AND media_id=${id} FOR UPDATE`);
       const { rows } = await tx.execute<{ sourceKey: string | null }>(sql`
         UPDATE platform.video_media SET state='queued',failure_message=NULL,published=false,revision=revision+1,updated_by=${actor},updated_at=now()
-        WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state='failed'
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} AND revision=${revision} AND state='failed'
         RETURNING source_key AS "sourceKey"
       `);
       if (!rows[0]?.sourceKey) throw new ConflictException("Somente um vídeo com falha pode ser reprocessado.");
@@ -310,11 +353,35 @@ export class VideoLibrary {
     return this.get(business, organizationId, id);
   }
 
+  async retryTrainingVideo(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number) {
+    const db = this.db(business);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM platform.video_processing_jobs
+        WHERE organization_id=${organizationId} AND media_id=${id} FOR UPDATE`);
+      const { rows } = await tx.execute<{ sourceKey: string | null }>(sql`
+        UPDATE platform.video_media SET state='queued',failure_message=NULL,published=false,revision=revision+1,updated_by=${actor},updated_at=now()
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business, "training_library")} AND revision=${revision} AND state='failed'
+        RETURNING source_key AS "sourceKey"
+      `);
+      if (!rows[0]?.sourceKey) throw new ConflictException("Somente um vídeo privado com falha pode ser reprocessado.");
+      if (!(await this.storage(business).exists(rows[0].sourceKey))) throw new ConflictException("O arquivo original não está disponível para nova tentativa.");
+      await tx.execute(sql`UPDATE platform.video_processing_jobs SET state='queued',attempts=0,available_at=now(),locked_until=NULL,claim_token=NULL,last_error=NULL,updated_at=now()
+        WHERE organization_id=${organizationId} AND media_id=${id}`);
+      await tx.execute(sql`INSERT INTO platform.video_events (organization_id,media_id,actor_id,event_type)
+        VALUES (${organizationId},${id},${actor},'retried')`);
+    });
+    return this.getByVisibility(business, organizationId, id, false, "training_library");
+  }
+
   async remove(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number) {
     await this.db(business).transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM platform.video_processing_jobs WHERE organization_id=${organizationId} AND media_id=${id} FOR UPDATE`);
+      const { rows: existing } = await tx.execute<{ state: string }>(sql`SELECT state FROM platform.video_media
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} FOR UPDATE`);
+      if (existing[0]?.state === 'removed') return;
       const { rows } = await tx.execute(sql`
         UPDATE platform.video_media SET state='removed',published=false,revision=revision+1,updated_by=${actor},updated_at=now()
-        WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state <> 'removed' RETURNING id
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} AND revision=${revision} AND state <> 'removed' RETURNING id
       `);
       if (!rows.length) throw new ConflictException("O vídeo foi alterado ou removido. Atualize a lista.");
       await tx.execute(sql`UPDATE platform.video_processing_jobs SET state='failed',locked_until=NULL,claim_token=NULL,last_error='Mídia removida',updated_at=now()
@@ -322,17 +389,44 @@ export class VideoLibrary {
       await tx.execute(sql`INSERT INTO platform.video_events (organization_id,media_id,actor_id,event_type)
         VALUES (${organizationId},${id},${actor},'removed')`);
     });
+    await this.cleanupRemovedFiles(business);
     return { id, removed: true };
   }
 
-  async get(business: VideoBusiness, organizationId: string, id: string, publicOnly = false) {
+  async removeTrainingVideo(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number) {
+    await this.db(business).transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM platform.video_processing_jobs
+        WHERE organization_id=${organizationId} AND media_id=${id} FOR UPDATE`);
+      const { rows: existing } = await tx.execute<{ state: string }>(sql`SELECT state FROM platform.video_media
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business, "training_library")} FOR UPDATE`);
+      if (existing[0]?.state === 'removed') return;
+      const { rows } = await tx.execute(sql`UPDATE platform.video_media SET state='removed',published=false,revision=revision+1,updated_by=${actor},updated_at=now()
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business, "training_library")} AND revision=${revision} AND state <> 'removed' RETURNING id`);
+      if (!rows.length) throw new ConflictException("Vídeo privado alterado ou removido.");
+      await tx.execute(sql`UPDATE platform.video_processing_jobs SET state='failed',locked_until=NULL,claim_token=NULL,last_error='Mídia removida',updated_at=now()
+        WHERE organization_id=${organizationId} AND media_id=${id} AND state IN ('queued','running')`);
+      await tx.execute(sql`INSERT INTO platform.video_events (organization_id,media_id,actor_id,event_type)
+        VALUES (${organizationId},${id},${actor},'removed')`);
+    });
+    await this.cleanupRemovedFiles(business);
+    return { id, removed: true };
+  }
+
+  private async getByVisibility(business: VideoBusiness, organizationId: string, id: string, publicOnly: boolean,
+    visibility: "public" | "training_library" | "any") {
     const { rows } = await this.db(business).execute<StoredVideo & { posterKey: string | null; videoKey: string | null; sourceKey: string | null }>(sql`
-      SELECT ${columns},poster_key AS "posterKey",video_key AS "videoKey",source_key AS "sourceKey" FROM platform.video_media
-      WHERE organization_id=${organizationId} AND id=${id} AND state <> 'removed'
+      SELECT ${videoColumns(business)},poster_key AS "posterKey",video_key AS "videoKey",source_key AS "sourceKey" FROM platform.video_media
+      WHERE organization_id=${organizationId} AND id=${id}
+        AND ${visibilityFilter(business, visibility)}
+        AND state <> 'removed'
         AND (${!publicOnly} OR (state='ready' AND published AND publication_authorized))
     `);
     if (!rows[0]) throw new NotFoundException("Vídeo não encontrado.");
     return rows[0];
+  }
+
+  async get(business: VideoBusiness, organizationId: string, id: string, publicOnly = false) {
+    return this.getByVisibility(business, organizationId, id, publicOnly, "public");
   }
 
   async setPoster(business: VideoBusiness, organizationId: string, id: string, actor: string, revision: number, alt: string, input: Buffer) {
@@ -346,7 +440,7 @@ export class VideoLibrary {
     try {
       const { rows } = await db.execute<StoredVideo>(sql`
         UPDATE platform.video_media SET poster_key=${key},poster_alt=${alt},revision=revision+1,updated_by=${actor},updated_at=now()
-        WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} AND state <> 'removed' RETURNING ${columns}
+        WHERE organization_id=${organizationId} AND id=${id} AND ${visibilityFilter(business)} AND revision=${revision} AND state <> 'removed' RETURNING ${videoColumns(business)}
       `);
       if (!rows[0]) throw new ConflictException("O vídeo foi alterado. Atualize antes de salvar a capa.");
       await this.event(business, organizationId, id, actor, "updated", { posterChanged: true });
@@ -357,21 +451,23 @@ export class VideoLibrary {
     }
     const previousPosterKey = previous.posterKey;
     if (typeof previousPosterKey === "string") {
-      try { await storage.delete(previousPosterKey); }
+      try { await this.deleteUnreferencedFile(business, previousPosterKey); }
       catch (failure) { this.logger.warn(`Falha limpando capa substituída: ${String(failure)}`); }
     }
     return this.view(updated, business);
   }
 
-  async poster(business: VideoBusiness, organizationId: string, id: string, publicOnly = false) {
-    const row = await this.get(business, organizationId, id, publicOnly);
+  async poster(business: VideoBusiness, organizationId: string, id: string, publicOnly = false,
+    visibility: "public" | "training_library" = "public") {
+    const row = await this.getByVisibility(business, organizationId, id, publicOnly, visibility);
     const key = row.posterKey;
     if (!key || !await this.storage(business).exists(key)) throw new NotFoundException("Capa de vídeo indisponível.");
     return new StreamableFile(await this.storage(business).read(key), { type: "image/webp", length: await this.storage(business).size(key) });
   }
 
-  async playback(business: VideoBusiness, organizationId: string, id: string, range: string | undefined, publicOnly = false) {
-    const row = await this.get(business, organizationId, id, publicOnly);
+  async playback(business: VideoBusiness, organizationId: string, id: string, range: string | undefined, publicOnly = false,
+    visibility: "public" | "training_library" = "public") {
+    const row = await this.getByVisibility(business, organizationId, id, publicOnly, visibility);
     if (row.sourceType !== "upload" || !row.videoKey || !row.outputBytes) throw new ConflictException("O vídeo enviado ainda está sendo processado.");
     const size = Number(row.outputBytes);
     const selected = parseRange(range, size);
@@ -385,7 +481,7 @@ export class VideoLibrary {
 
   async vehicleVideos(organizationId: string, vehicleId: string) {
     const { rows } = await this.database.connections.automotive.db.execute<StoredVideo & { displayOrder: number }>(sql`
-      SELECT ${columns},vv.display_order AS "displayOrder" FROM platform.vehicle_videos vv
+      SELECT ${videoColumns("automotive")},vv.display_order AS "displayOrder" FROM platform.vehicle_videos vv
       JOIN platform.video_media vm ON vm.organization_id=vv.organization_id AND vm.id=vv.video_id
       WHERE vv.organization_id=${organizationId} AND vv.vehicle_id=${vehicleId} AND vm.state <> 'removed'
       ORDER BY vv.display_order
@@ -553,7 +649,7 @@ export class VideoLibrary {
       if (rows[0].posterKey && data.posterKey) await this.storage(business).delete(data.posterKey).catch(() => undefined);
       return rows[0].sourceKey;
     });
-    if (sourceKey) await this.storage(business).delete(sourceKey).catch((error) => this.logger.warn(`Falha ao limpar vídeo fonte processado: ${String(error)}`));
+    if (sourceKey) await this.deleteUnreferencedFile(business, sourceKey).catch((error) => this.logger.warn(`Falha ao limpar vídeo fonte processado: ${String(error)}`));
   }
 
   async processJob(business: VideoBusiness, job: { organizationId: string; mediaId: string; attempts: number; claimToken: string }) {
@@ -562,7 +658,7 @@ export class VideoLibrary {
     const videoKey = objectKey(randomUUID(), "optimized"), posterKey = objectKey(randomUUID(), "poster");
     let storedVideo = false, storedPoster = false;
     try {
-      const record = await this.get(business, job.organizationId, job.mediaId);
+      const record = await this.getByVisibility(business, job.organizationId, job.mediaId, false, "any");
       if (!record.sourceKey) throw new Error("O arquivo fonte não está disponível.");
       await pipeline(await storage.read(record.sourceKey), createWriteStream(input, { flags: "wx", mode: 0o600 }));
       let probe: { format?: { format_name?: string; duration?: string }; streams?: Array<{ codec_type?: string; width?: number; height?: number }> };
@@ -605,7 +701,7 @@ export class VideoLibrary {
       storedVideo = false; storedPoster = false;
     } catch (error) {
       if (storedVideo || storedPoster) {
-        const current = await this.get(business, job.organizationId, job.mediaId).catch(() => null);
+        const current = await this.getByVisibility(business, job.organizationId, job.mediaId, false, "any").catch(() => null);
         if (current?.videoKey !== videoKey) {
           const cleanup = await Promise.allSettled([...(storedVideo ? [videoKey] : []), ...(storedPoster ? [posterKey] : [])].map((key) => storage.delete(key)));
           if (cleanup.some(({ status }) => status === "rejected")) this.logger.warn("Falha limpando vídeo de processamento sem referência.");

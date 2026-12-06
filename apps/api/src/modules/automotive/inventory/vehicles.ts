@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "@platform/database";
 import type { z } from "zod";
 import { DatabaseService } from "../../../core/database/database.service.js";
+import { lockRadar, reconcileVehicleRadar } from "../radar/persistence.js";
 import { VehicleMedia } from "../media/service.js";
 import { publicBodyTypes } from "./contracts.js";
 import type { adminList, publicList, draft, patch, commercialStatus, vehicleFields } from "./contracts.js";
@@ -177,6 +178,7 @@ export class Vehicles {
   async change(org: string, actor: string, id: string, revision: number, mutation: Mutation) {
     try {
       return await this.db.transaction(async (tx) => {
+        await lockRadar(tx, org);
         const { rows: [current] } = await tx.execute<Vehicle>(sql`
           SELECT ${adminProjection} FROM platform.vehicles v WHERE organization_id=${org} AND id=${id} FOR UPDATE
         `);
@@ -225,6 +227,7 @@ export class Vehicles {
           WHERE organization_id=${org} AND id=${id} RETURNING ${adminProjection}
         `);
         await this.event(tx, org, actor, row, event, current, reason);
+        await reconcileVehicleRadar(tx, org, row.id);
         return this.mutationResult(tx, org, row.id);
       });
     } catch (error) { databaseError(error); }

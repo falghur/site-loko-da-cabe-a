@@ -1,0 +1,27 @@
+---
+const { name, configured, links } = Astro.props as {
+  name: string;
+  configured: boolean;
+  links: [string, string][];
+};
+const primary = links.filter(([href]) => href !== '/portal/');
+const current = (href: string) => Astro.url.pathname.startsWith(href) ? 'page' : undefined;
+---
+<a class="public-skip" href="#conteudo">Pular para o conteúdo</a>
+<header class="public-header">
+  <a class="brand" href="/" aria-current={Astro.url.pathname === '/' ? 'page' : undefined}>
+    {configured && <img class="brand-logo" src="/images/shen-zhen-logo.webp" alt="" width="64" height="64"/>}
+    <span>{name}</span>
+  </a>
+  <nav class="public-nav" aria-label="Navegação principal">
+    {primary.map(([href, label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
+    <a class="public-portal-link" href="/portal/">Portal do Aluno</a>
+  </nav>
+  <details class="public-menu">
+    <summary>Menu</summary>
+    <nav aria-label="Navegação principal">
+      {primary.map(([href, label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
+      <a class="public-portal-link" href="/portal/">Portal do Aluno</a>
+    </nav>
+  </details>
+</header>

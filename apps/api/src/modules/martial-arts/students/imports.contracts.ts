@@ -36,6 +36,20 @@ export const importGuardian = z.strictObject({
   responsiblePayer: z.boolean().default(false),
 });
 
+export const importMembershipAgreement = z.strictObject({
+  planId: uuid,
+  planRevision: z.number().int().min(1).max(2147483646),
+  agreedCents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  priceOverrideReason: z.string().trim().min(1).max(500).nullable(),
+  startsOn: z.iso.date(),
+  dueDay: z.number().int().min(1).max(28),
+  modalities: z.array(z.strictObject({
+    disciplineId: uuid,
+    weeklyLessons: z.number().int().min(1).max(20),
+    slots: z.array(z.strictObject({ weeklySessionId: uuid, classRevision: z.number().int().min(1).max(2147483646) })).min(1).max(20),
+  })).min(1).max(10),
+});
+
 export const importStudent = z.strictObject({
   fullName: z.string().trim().min(1).max(150),
   preferredName: optionalText(150),
@@ -48,6 +62,7 @@ export const importStudent = z.strictObject({
   status: z.enum(["active", "inactive", "suspended", "former"]).default("active"),
   modalities: z.array(importAssociation).max(10),
   guardian: importGuardian.nullable().default(null),
+  membershipAgreement: importMembershipAgreement.nullable().default(null),
 });
 
 export const importPreviewRequest = z.strictObject({
