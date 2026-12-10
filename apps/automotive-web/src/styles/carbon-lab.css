@@ -1,0 +1,98 @@
+/* This direction is scoped to the development-only Carbono routes. */
+body.carbon-lab {
+  --color-page:#edf0ed;
+  --market-surface:#fdfefb;
+  --market-elevated:#e2e9e7;
+  --market-ink:#142630;
+  --market-muted:#465e68;
+  --market-line:#bacacf;
+  --market-control-border:#7895a0;
+  --market-blue:#175976;
+  --market-link:#12536f;
+  --color-surface:var(--market-surface);
+  --color-line:var(--market-line);
+  --color-ink:var(--market-ink);
+  --color-muted:var(--market-muted);
+  --color-ink-soft:var(--market-muted);
+  --color-accent:var(--market-link);
+  --carbon-dark:#102a3a;
+  --carbon-ice:#b9ecf3;
+  --carbon-gutter:clamp(1rem,4vw,4rem);
+}
+html[data-public-theme="dark"] body.carbon-lab {
+  --color-page:#101c25;
+  --market-surface:#182a36;
+  --market-elevated:#223b48;
+  --market-ink:#eef7f8;
+  --market-muted:#afc3ca;
+  --market-line:#405b68;
+  --market-control-border:#668794;
+  --market-link:#a4deed;
+  --market-blue:#175976;
+}
+.carbon-lab .market-wrap,.carbon-lab .grouped-header-bar { width:min(calc(100% - 2 * var(--carbon-gutter)), 1312px); }
+.carbon-lab .market-footer .market-wrap { width:min(calc(100% - 2 * var(--carbon-gutter)), 1312px); }
+.carbon-lab .carbon-review {
+  min-height:29px; display:flex; justify-content:space-between; gap:.5rem; align-items:center;
+  padding:.3rem var(--carbon-gutter); border-bottom:1px solid var(--market-line);
+  color:var(--market-muted); font:700 .69rem/1.2 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em;
+}
+.carbon-lab .grouped-header-bar { background:transparent; box-shadow:none; border:0; border-radius:0; padding-inline:0; min-height:62px; }
+.carbon-lab .grouped-primary { background:var(--market-surface); border-radius:4px; }
+.carbon-lab .grouped-header :is(.grouped-cta, .grouped-theme, summary) { border-radius:3px; }
+.carbon-lab .market-label { color:var(--market-link); font-family:ui-monospace,monospace; letter-spacing:.1em; }
+.carbon-lab :is(.market-button,.button,.market-contact-button) { border-radius:3px; }
+.carbon-lab .market-hero {
+  background:var(--color-page); color:var(--market-ink); border-block:1px solid var(--market-line);
+}
+.carbon-lab .market-hero-inner { grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr); gap:clamp(1.25rem,4vw,3.75rem); padding-block:0; }
+.carbon-lab .market-hero-inner > div { padding-block:clamp(2rem,6vw,5rem); }
+.carbon-lab .market-hero h1 {
+  font-size:clamp(2.85rem,6.1vw,6.1rem); line-height:.96; letter-spacing:-.065em; max-width:12ch;
+}
+.carbon-lab .market-hero h1 em { color:var(--market-link); font-style:normal; }
+.carbon-lab .market-hero p:not(.market-label) { color:var(--market-muted); margin-block:1.2rem; }
+.carbon-lab .market-hero .market-light { background:var(--market-blue);color:white; }
+.carbon-lab .market-hero figure {
+  position:relative; align-self:stretch; display:grid; align-content:center; isolation:isolate;
+  color:var(--carbon-ice); background-color:var(--carbon-dark); overflow:hidden; padding:3.1rem 1rem 2.1rem 1.6rem;
+  background-image:repeating-linear-gradient(0deg,transparent 0 30px,#a4deed1c 31px),repeating-linear-gradient(90deg,transparent 0 30px,#a4deed1c 31px);
+}
+.carbon-lab .market-hero figure::before { position:absolute;inset:0;z-index:-1;content:"";background:#21495b;clip-path:polygon(33% 0,100% 0,100% 100%,0 100%); }
+.carbon-lab .market-hero figure img { border-radius:0; height:clamp(250px,28vw,460px); object-position:center 55%; }
+.carbon-lab .market-hero figcaption,.carbon-image-label { font: .71rem/1.5 ui-monospace,monospace; }
+.carbon-image-label { position:absolute;top:.8rem;left:1.55rem;right:1rem;display:flex;justify-content:space-between;text-transform:uppercase;letter-spacing:.12em; }
+.carbon-lab .market-search { margin-top:0; }
+.carbon-lab .market-search form { box-shadow:none; border-radius:0; padding:1rem; }
+.carbon-lab .market-search-fields { gap:.7rem; }
+.carbon-lab .market-section { padding-top:clamp(1.5rem,3vw,2.8rem); }
+.carbon-lab .market-heading { padding-bottom:.65rem; border-bottom:1px solid var(--market-line); }
+.carbon-lab .market-categories { gap:0; }
+.carbon-lab .market-categories a { border-radius:0; }
+.carbon-lab .market .vehicle-card,.carbon-lab .vehicle-card,
+.carbon-lab :is(.market-arrival,.market-about,.market-filters,.market-panel,.catalog-empty-state,.video-card,.arrival-item) { border-radius:3px; box-shadow:none; }
+.carbon-lab .vehicle-card { border-width:0 0 1px; padding:0; background:transparent; }
+.carbon-lab .vehicle-card :is(.vehicle-image-wrap,.vehicle-specs li) { border-radius:0; }
+.carbon-lab .vehicle-card .vehicle-card-body { padding:.8rem 0; }
+.carbon-lab .vehicle-card .vehicle-title { font-size:clamp(1rem,2vw,1.65rem); }
+.carbon-lab .market-services article { border-radius:0; }
+.carbon-lab .market-services article:first-child {
+  background-color:var(--carbon-dark); color:#eef9fc;
+  background-image:repeating-radial-gradient(circle at 100% 65%,transparent 0 22px,#b9ecf326 23px 24px);
+}
+.carbon-lab .market-services article:first-child .market-label { color:var(--carbon-ice); }
+.carbon-lab .market-about-visual { background:var(--carbon-dark); }
+.carbon-lab :is(.market-page,.radar-content,.market-catalog) { padding-block:clamp(1.2rem,3.1vw,2.7rem); }
+.carbon-lab :is(.market-page,.market-catalog) h1 { font-size:clamp(2.1rem,5vw,4.6rem); line-height:.98; letter-spacing:-.055em; }
+.carbon-lab .detail-summary h1 { font-size:clamp(1.75rem,3.2vw,3rem); }
+.carbon-lab .radar-content { max-width: min(calc(100% - 2rem), 64rem); }
+.carbon-lab .radar-panel { border-radius:3px; }
+.carbon-lab .market-footer { background:var(--carbon-dark); }
+@media(max-width:760px) {
+  .carbon-lab .market-hero-inner { grid-template-columns:minmax(0,1fr);gap:0; }
+  .carbon-lab .market-hero-inner > div { padding-block:1.65rem; }
+  .carbon-lab .market-hero figure { padding:2rem .6rem .4rem; }
+  .carbon-lab .market-hero figure img { height:clamp(150px,52vw,260px); }
+  .carbon-image-label { left:.6rem;right:.6rem;top:.4rem; }
+  .carbon-lab .market-categories { gap:.3rem; }
+}

@@ -268,3 +268,22 @@ Financeiro, planos, acompanhamento de graduações e avaliações iniciais são 
 ### Automotive: expansão comercial e vídeos
 
 O fluxo de vídeos, depoimentos, próximas chegadas, agendamento de visitas e promoção institucional está descrito em [Expansão comercial Automotive](docs/requirements/AUTOMOTIVE_COMMERCIAL_EXPANSION.md). O worker `video-worker` processa MP4 no Compose local; conteúdo e promoções começam privados/desativados até autorização e publicação explícitas. Não remova o volume de mídia.
+
+### Prévia visual no GitHub Pages
+
+O workflow **Prévia visual no GitHub Pages** publica uma galeria estática com capturas selecionadas da Guara Motors e da Shen Zhen Tao. A galeria abre as versões desktop e celular, nos temas claro e escuro. Ela não executa os servidores Astro, a API, o catálogo dinâmico, os formulários ou o Portal.
+
+1. Inclua o workflow, o script e as capturas referenciadas na branch padrão.
+2. Em **Settings → Pages → Build and deployment → Source**, selecione **GitHub Actions**.
+3. Em **Actions → Prévia visual no GitHub Pages**, clique em **Run workflow**. O endereço aparece na etapa de publicação.
+
+O workflow é manual e publica apenas os arquivos gerados pela lista explícita de capturas. O GitHub Pages é público para quem tiver o endereço quando o repositório usa publicação pública. Revise as imagens antes de executar a publicação.
+
+Para gerar e abrir a mesma galeria localmente, use um diretório de saída novo:
+
+```bash
+python3 infra/scripts/build-pages-preview.py /tmp/guara-pages-preview
+python3 -m http.server 8088 --bind 127.0.0.1 --directory /tmp/guara-pages-preview
+```
+
+Acesse `http://127.0.0.1:8088/`. A hospedagem da aplicação completa segue a arquitetura Docker do projeto.

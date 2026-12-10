@@ -1,0 +1,23 @@
+---
+import { concepts } from "../../features/visual-lab/concepts";
+import "../../styles/visual-lab.css";
+export const prerender = false;
+if (!import.meta.env.DEV) return new Response(null, { status: 404 });
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex,nofollow" /><title>Laboratório visual · Guara Motors</title></head>
+<body class="lab-hub">
+  <main>
+    <header><img src="/branding/guara-motors-symbol-dark.webp" alt="" width="64" height="64" /><a href="/">Site atual ↗</a></header>
+    <p class="lab-label">Guara Motors · Laboratório visual</p>
+    <h1>Quatro maneiras de chegar.</h1>
+    <p>Compare as propostas de página inicial e a nova direção aplicada às páginas internas.</p>
+    <p><a href="/laboratorio/carbono/">Ver Carbono · proposta do protótipo ↗</a></p>
+    <ul>{concepts.map((item, index) => <li><a href={`/laboratorio/${item.id}/`}>
+      <span class="lab-label">0{index + 1} · {item.type}</span><strong>{item.name}</strong><span>{item.summary}</span><span class="lab-hub-arrow" aria-hidden="true">↗</span>
+    </a></li>)}</ul>
+  </main>
+</body>
+</html>

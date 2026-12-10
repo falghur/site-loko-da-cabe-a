@@ -1,5 +1,5 @@
 import { PortalPushPreferences } from "./PortalPushPreferences";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type StudentCard = {
   name: string; studentNumber: string | null; studentStatus: string;
@@ -186,7 +186,13 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
     finally { setBusy(false); }
   }
 
-  if (mode === "login") return <section className="portal-panel"><p className="eyebrow">Área reservada</p><h1>Entrar no portal</h1>
+  if (mode === "login") return <div className="portal-login-layout">
+    <aside className="portal-login-brand">
+      <img className="portal-logo-dark" src="/branding/shen-zhen-tao-dark.webp" alt="Shen Zhen Tao" width="210"/>
+      <img className="portal-logo-light" src="/branding/shen-zhen-tao-light.webp" alt="Shen Zhen Tao" width="210"/>
+      <p>Acompanhe treinos, evolução e avisos da escola.</p>
+    </aside>
+    <section className="portal-panel portal-login-panel"><div className="portal-login-title"><p className="eyebrow">Alunos e responsáveis</p><PortalThemeToggle/></div><h1>Entrar no portal</h1>
     <p>Use o e-mail ou usuário fornecido pela escola.</p>
     <form onSubmit={(event) => submit(event, async (values) => {
       const challenge = await api<{ csrf: string }>("auth/challenge");
@@ -197,7 +203,7 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
       <label>Senha<input type="password" name="password" autoComplete="current-password" required maxLength={1024}/></label>
       <button className="button" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
     </form><p><a href="/portal/recuperar-acesso/">Tenho um link de recuperação</a></p><p role="alert">{message}</p>
-  </section>;
+  </section></div>;
 
   if (mode === "activate") return <section className="portal-panel"><p className="eyebrow">Acesso individual</p><h1>Ativar acesso</h1>
     {inviteInfo && <><p>Este convite foi preparado para <strong>{inviteInfo.recipientName}</strong>.</p>
@@ -363,8 +369,24 @@ const portalGroups = [
 ] as const;
 
 function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLogout, busy, children }: PortalShellProps) {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [moreOpen, setMoreOpen] = useState(false);
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const closeMenus = (event: PointerEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      for (const menu of shellRef.current?.querySelectorAll<HTMLDetailsElement>("details[data-portal-menu][open]") ?? []) {
+        const inside = event.target instanceof Node && menu.contains(event.target);
+        if (event instanceof PointerEvent && inside) continue;
+        menu.open = false;
+        if (event instanceof KeyboardEvent && inside) menu.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", closeMenus);
+    document.addEventListener("keydown", closeMenus);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenus);
+      document.removeEventListener("keydown", closeMenus);
+    };
+  }, []);
   const selected = dependents.find(item => item.id === studentId);
   const canSeeAcademic = Boolean(selected?.academicAccess);
   const hasFinancialAccess = dependents.some(item => item.financialAccess);
@@ -390,35 +412,19 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
     { label: "Minha conta", href: "/portal/perfil/" },
   ];
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("portal-theme");
-      if (saved === "dark" || saved === "light") setTheme(saved);
-    } catch { /* Theme preference is optional when storage is unavailable. */ }
-  }, []);
-
-  useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#f4f1ea" : "#1e211f");
-  }, [theme]);
-
-  function toggleTheme() {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    try { window.localStorage.setItem("portal-theme", next); } catch { /* Keep this session's selection. */ }
-  }
-
   function renderMoreMenu(className: string) {
-    return <details className={className} open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}>
+    return <details className={className} data-portal-menu>
       <summary><PortalIcon name="more"/><span>Mais</span></summary>
       <div className="portal-more-links">{moreLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
     </details>;
   }
 
-  return <div className="portal-app" data-portal-theme={theme}>
+  return <div className="portal-app" ref={shellRef}>
     <a className="portal-skip-link" href="#portal-content">Pular para o conteúdo</a>
-    <header className="portal-app-header">
+    <div className="portal-chrome"><header className="portal-app-header">
       <a className="portal-app-brand" href="/portal/">
-        <img src={`/branding/shen-zhen-tao-symbol-${theme}.webp`} alt="" width="46" height="46"/>
+        <img className="portal-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" width="44" height="44"/>
+        <img className="portal-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="44" height="44"/>
         <span><small>Portal do aluno</small><strong>Shen Zhen Tao</strong></span>
       </a>
       <div className="portal-app-controls">
@@ -428,11 +434,9 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
           </select>
         </label>}
         <NotificationBell/>
-        <button type="button" className="portal-theme-toggle" onClick={toggleTheme} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`}>
-          <PortalIcon name={theme === "light" ? "moon" : "sun"}/><span>{theme === "light" ? "Escuro" : "Claro"}</span>
-        </button>
-        <details className="portal-account-menu">
-          <summary><span className="portal-avatar" aria-hidden="true">{user.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR")}</span><span className="portal-account-name">{user.name}</span><span className="portal-chevron" aria-hidden="true"/></summary>
+        <PortalThemeToggle/>
+        <details className="portal-account-menu" data-portal-menu>
+          <summary aria-label="Minha conta"><span className="portal-avatar" aria-hidden="true">{user.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR")}</span><span className="portal-account-name">{user.name}</span><span className="portal-chevron" aria-hidden="true"/></summary>
           <div><a href="/portal/perfil/">Minha conta</a><button type="button" disabled={busy} onClick={onLogout}>{busy ? "Saindo…" : "Sair"}</button></div>
         </details>
       </div>
@@ -444,9 +448,9 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
         <PortalIcon name={group.icon}/><span>{group.label}</span>
       </a>)}
       {renderMoreMenu("portal-more-desktop")}
-    </nav>
+    </nav></div>
 
-    <main className="portal-main" id="portal-content">{children}</main>
+    <div className="portal-main" id="portal-content">{children}</div>
 
     <nav className="portal-mobile-nav" aria-label="Navegação principal do portal">
       {portalGroups.map(group => <a key={group.id} href={groupHrefs[group.id]} aria-current={activeGroup === group.id ? "page" : undefined}
@@ -456,6 +460,22 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
       {renderMoreMenu("portal-more-mobile")}
     </nav>
   </div>;
+}
+
+function PortalThemeToggle() {
+  const button = useRef<HTMLButtonElement>(null);
+  function sync() {
+    button.current?.setAttribute("aria-pressed", String(document.documentElement.dataset.portalTheme === "light"));
+  }
+  useEffect(sync, []);
+  return <button ref={button} type="button" className="portal-theme-toggle" aria-label="Tema claro" aria-pressed="false" onClick={() => {
+    const root = document.documentElement;
+    const next = root.dataset.portalTheme === "light" ? "dark" : "light";
+    root.dataset.portalTheme = next;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "light" ? "#f6f6f6" : "#0c0c0e");
+    try { window.localStorage.setItem("portal-theme", next); } catch { /* Apply the theme in this page. */ }
+    sync();
+  }}><span className="portal-logo-dark"><PortalIcon name="sun"/></span><span className="portal-logo-light"><PortalIcon name="moon"/></span></button>;
 }
 
 function PortalIcon({ name }: { name: string }) {
@@ -476,13 +496,14 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
   const [academic, setAcademic] = useState<Academic | null>(null);
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
   const [achievements, setAchievements] = useState<AchievementData | null>(null);
+  const [events, setEvents] = useState<SchoolEvent[] | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [loadMessage, setLoadMessage] = useState("");
   const selected = dependents.find(item => item.id === studentId);
 
   useEffect(() => {
     let cancelled = false;
-    setAcademic(null); setSchedule(null); setAchievements(null); setNotifications([]); setLoadMessage("");
+    setAcademic(null); setSchedule(null); setAchievements(null); setEvents(null); setNotifications([]); setLoadMessage("");
     if (!selected?.academicAccess) return () => { cancelled = true; };
     const student = encodeURIComponent(studentId);
     void api<Academic>(`dependents/${student}/academic`).then(data => { if (!cancelled) setAcademic(data); })
@@ -491,17 +512,23 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
       .catch((error: unknown) => { if (!cancelled) setLoadMessage(error instanceof Error ? error.message : "Agenda indisponível."); });
     void api<AchievementData>(`dependents/${student}/achievements`).then(data => { if (!cancelled) setAchievements(data); })
       .catch((error: unknown) => { if (!cancelled) setLoadMessage(error instanceof Error ? error.message : "Conquistas indisponíveis."); });
+    void api<SchoolEvent[]>(`dependents/${student}/events`).then(data => { if (!cancelled) setEvents(data); })
+      .catch(() => { /* Use the existing events page for status and retries. */ });
     void api<{ items: PortalNotification[] }>("notifications").then(data => { if (!cancelled) setNotifications(data.items.slice(0, 3)); })
       .catch(() => { /* Notification access is also available from the dedicated inbox. */ });
     return () => { cancelled = true; };
   }, [selected?.academicAccess, studentId]);
 
+  const upcoming = events?.filter(item => Date.parse(item.startsAt) >= Date.now())
+    .sort((a,b) => a.startsAt.localeCompare(b.startsAt)).slice(0,3);
   return <>
-    <p className="eyebrow">Shen Zhen Tao · Portal</p>
-    <h1>Olá, {user.name.split(/\s+/)[0]}</h1>
-    <p className="portal-intro">Seu espaço para acompanhar os treinos, a evolução e os avisos da escola.</p>
+    <div className="portal-welcome">
+      <div><p className="eyebrow">Seu painel</p><h1>Olá, {user.name.split(/\s+/)[0]}</h1></div>
+      {selected?.academicAccess && <div className="portal-selected-summary"><small>Perfil selecionado</small>
+        <a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>{selected.preferredName || selected.fullName} ↗</a>
+      </div>}
+    </div>
     {selected?.academicAccess ? <>
-      <div className="portal-home-heading"><div><span className="eyebrow">Perfil selecionado</span><h2>{selected.preferredName || selected.fullName}</h2></div><a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>Ver perfil escolar</a></div>
       {!academic ? <p role={loadMessage ? "alert" : "status"}>{loadMessage || "Carregando seu resumo…"}</p> : <>
         <div className="portal-overview-grid">
           <article className="portal-overview-card"><span className="eyebrow">Aulas frequentadas</span><strong>{academic.attendance.attended}</strong><span>{academic.attendance.monthlyPercentage === null ? "Sem registros neste mês" : `${formatPercentage(academic.attendance.monthlyPercentage)} neste mês`}</span></article>
@@ -510,7 +537,10 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
         </div>
         <section className="portal-home-section"><div className="portal-section-heading"><h2>Suas modalidades</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/progresso/`}>Ver evolução</a></div>
           {academic.enrollments.length ? <div className="portal-modality-list">{academic.enrollments.map(item => <article className="portal-modality-card" key={item.id}>
-            <div><span className={`portal-status portal-status-${item.status}`}>{item.status === "active" ? "Matrícula ativa" : item.status === "suspended" ? "Suspensa" : "Encerrada"}</span><h3>{item.disciplineName}</h3></div>
+            <div className="portal-modality-top">
+              {/krav|bukan|shen.?zhen|kung.?fu/i.test(item.disciplineName) && <img alt="" width="42" height="42"
+                src={/krav|bukan/i.test(item.disciplineName) ? "/branding/krav-maga-bukan-vertical.webp" : "/branding/shen-zhen-tao-symbol-dark.webp"} />}
+              <div><span className={`portal-status portal-status-${item.status}`}>{item.status === "active" ? "Matrícula ativa" : item.status === "suspended" ? "Suspensa" : "Encerrada"}</span><h3>{item.disciplineName}</h3></div></div>
             <p><span>Graduação atual</span><strong>{item.graduation?.name ?? "Ainda não registrada"}</strong></p>
             <p><span>Início</span><strong>{formatDate(item.startDate)}</strong></p>
           </article>)}</div> : <p className="portal-empty" role="status">A escola ainda não cadastrou matrículas para exibir.</p>}
@@ -523,6 +553,11 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
             {notifications.length ? <ul className="portal-home-list">{notifications.map(item => <li key={item.id}><span aria-hidden="true">•</span><div><strong>{item.title}</strong><small>{item.studentName} · {new Date(item.createdAt).toLocaleDateString("pt-BR")}</small><a href={item.href}>{item.message}</a></div></li>)}</ul> : <p className="portal-empty" role="status">Não há avisos recentes para este perfil.</p>}
           </section>
         </div>
+        <section className="portal-home-section"><div className="portal-section-heading"><h2>Próximos eventos</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/eventos/`}>Ver eventos</a></div>
+          {upcoming?.length ? <ul className="portal-home-list">{upcoming.map(item => <li key={item.id}>
+            <span><PortalIcon name="calendar"/></span><div><strong>{item.name}</strong><small>{new Date(item.startsAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</small></div>
+          </li>)}</ul> : <p className="portal-empty">{events ? "Nenhum evento próximo publicado." : "Consulte a agenda de eventos."}</p>}
+        </section>
         <section className="portal-home-section"><div className="portal-section-heading"><h2>Acesso rápido</h2></div><div className="portal-quick-links">
           <a href={`/portal/alunos/${encodeURIComponent(studentId)}/biblioteca/`}><PortalIcon name="training"/><span>Biblioteca de treinos</span></a>
           <a href={`/portal/alunos/${encodeURIComponent(studentId)}/carteirinha/`}><PortalIcon name="progress"/><span>Carteirinha digital</span></a>
@@ -532,6 +567,7 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
     </> : <div className="portal-card portal-empty" role="status">{selected ? "Este perfil não tem acesso acadêmico habilitado." : "A escola ainda não vinculou um aluno a esta conta."} Se precisar de ajuda, fale com a secretaria.</div>}
   </>;
 }
+
 
 function ContractRequests({ studentId, csrf }: { studentId: string; csrf: string }) {
   type Overview = { contracts: Contract[]; requests: Array<{ id: string; type: string; description: string; status: string }> };

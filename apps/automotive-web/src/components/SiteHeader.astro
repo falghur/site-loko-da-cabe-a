@@ -82,11 +82,12 @@ const current = (href: string) => {
       }
     });
     desktop.addEventListener('change', () => disclosures.forEach(menu => close(menu)));
+    const normalizePath = (path: string) => path.replace(/^\/laboratorio\/carbono(?=\/|$)/, '').replace(/\/$/, '') || '/';
     const updateActive = () => {
-      const pathname = location.pathname.replace(/\/$/, '') || '/';
+      const pathname = normalizePath(location.pathname);
       for (const link of header.querySelectorAll<HTMLAnchorElement>('nav a')) {
         const target = new URL(link.href);
-        const path = target.pathname.replace(/\/$/, '') || '/';
+        const path = normalizePath(target.pathname);
         const active = path === '/' ? pathname === '/' && (target.hash === '#sobre' ? location.hash === '#sobre' : location.hash !== '#sobre')
           : pathname === path || pathname.startsWith(path + '/');
         if (active) link.setAttribute('aria-current', pathname === path ? 'page' : 'location');

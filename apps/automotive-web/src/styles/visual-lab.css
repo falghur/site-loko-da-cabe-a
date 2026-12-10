@@ -1,0 +1,130 @@
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 var(--body); overflow-wrap:anywhere }
+a { color:inherit; text-underline-offset:.25em }
+button,input { font:inherit }
+button { cursor:pointer }
+[hidden] { display:none!important }
+img { display:block; max-width:100%; height:auto }
+h1,h2,h3,p,figure { margin:0 }
+h1,h2,h3 { font-family:var(--display); line-height:.98; letter-spacing:-.045em }
+:focus-visible { outline:3px solid var(--focus); outline-offset:4px }
+.lab-label { font:700 .72rem/1.35 ui-monospace,monospace; letter-spacing:.11em; text-transform:uppercase }
+.lab-skip { position:absolute; z-index:5; left:1rem; top:-5rem; background:var(--paper); padding:.7rem }
+.lab-skip:focus { top:.6rem }
+.lab-action { min-height:44px; display:inline-flex; align-items:center; justify-content:center; background:var(--signal); color:var(--on-signal); padding:.65rem 1rem; text-decoration:none; font-weight:750; border:1px solid transparent }
+.lab-action:hover { outline:1px solid currentColor; outline-offset:-5px }
+.lab-concept { --gutter:clamp(1rem,5vw,5rem); --body:Arial,sans-serif }
+.lab-strip,.lab-nav,.lab-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; padding-inline:var(--gutter) }
+.lab-strip { font: .72rem/1.4 ui-monospace,monospace; padding-block:.55rem; border-bottom:1px solid var(--line) }
+.lab-nav { padding-block:.55rem; border-bottom:1px solid var(--line) }
+.lab-nav nav,.lab-footer nav { display:flex; gap:.5rem 1.4rem; flex-wrap:wrap }
+.lab-nav nav a,.lab-footer nav a { display:inline-flex; align-items:center; min-height:42px; font-weight:700 }
+.lab-brand img { width:104px;height:50px;object-fit:contain }
+.lab-stock { padding:clamp(2rem,5vw,4.5rem) var(--gutter) }
+.lab-stock-head { display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:.75rem; border-bottom:1px solid var(--line); padding-bottom:1rem; margin-bottom:1.1rem }
+.lab-stock h2 { font-size:clamp(2rem,5vw,4rem); margin-top:.3rem }
+.lab-vehicle img { width:100%; aspect-ratio:16/10; object-fit:cover }
+.lab-vehicle h3 { font-size:clamp(1.2rem,3vw,2.3rem) }
+.lab-vehicle-copy { padding:1rem 0; display:grid; gap:.4rem }
+.lab-vehicle-copy > strong { font-variant-numeric:tabular-nums; font-size:1.15rem }
+.lab-vehicle-photo { display:block; overflow:hidden }
+.lab-vehicle-photo img { transition:transform .3s ease }
+.lab-vehicle-photo:hover img { transform:scale(1.035) }
+.lab-footer { border-top:1px solid var(--line); padding-block:1.3rem }
+.lab-footer strong { font-family:var(--display); font-size:1.5rem }
+
+/* Linha de Rua: newsprint, lead story and editorial sequence. */
+.linha-de-rua { --paper:#f2eada; --ink:#2c291f; --line:#8d8068; --signal:#293d30; --on-signal:#fff9e9; --focus:#215e39; --display:Georgia,serif }
+.linha-de-rua .lab-nav { border-bottom:4px double var(--line) }
+.linha-de-rua .lab-nav nav { font-family:Georgia,serif }
+.street-hero { padding:clamp(1.6rem,5vw,4rem) var(--gutter); display:grid; grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr); gap:2.5rem; align-items:center; border-bottom:4px double var(--line) }
+.street-hero h1 { font-size:clamp(3.8rem,9vw,8.5rem); margin:.65rem 0 1.1rem }
+.street-hero p:not(.lab-label) { font-size:1.13rem;max-width:28ch;margin-bottom:1.15rem }
+.street-hero figure { border-inline-start:1px solid var(--line); padding-inline-start:1.25rem }
+.street-hero img { width:100%;height:clamp(280px,34vw,490px);object-fit:cover;object-position:center 58% }
+figcaption { font:.72rem/1.4 ui-monospace,monospace; padding-block:.55rem }
+.linha-de-rua .lab-vehicles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem }
+.linha-de-rua .lab-vehicle:first-child { grid-column:span 2; grid-row:span 2 }
+.linha-de-rua .lab-vehicle:first-child img { aspect-ratio:1.65 }
+.linha-de-rua .lab-vehicle { border-bottom:1px solid var(--line) }
+
+/* Rotas: schematic transport map as the primary vehicle selector. */
+.rotas-guara { --paper:#152e36; --ink:#edf9f2; --line:#517176; --signal:#d4f18a; --on-signal:#162b30; --focus:#f5d989; --display:"Trebuchet MS",sans-serif }
+.rotas-guara .lab-nav { border-bottom-style:dashed }
+.route-hero { display:grid; grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr); align-items:center; gap:2rem; padding:clamp(1.5rem,4vw,3.2rem) var(--gutter); border-bottom:1px dashed var(--line) }
+.route-hero h1 { font-size:clamp(3.6rem,8vw,7.8rem); margin:.7rem 0 1rem }
+.route-map { min-height:320px; display:grid; grid-template-columns:1fr 1fr; align-items:center; justify-items:center; position:relative; isolation:isolate; gap:1rem; padding:1rem; border:1px solid var(--line); background-color:#103039; background-image:linear-gradient(#8bc6a21a 1px,transparent 1px),linear-gradient(90deg,#8bc6a21a 1px,transparent 1px);background-size:24px 24px }
+.route-map svg { position:absolute; inset:0; width:100%;height:100%;z-index:-1;fill:none;stroke:#c7efa2;stroke-width:2;opacity:.75 }
+.route-map button { min-height:46px; padding:.4rem .8rem; background:var(--paper);color:var(--ink);border:2px solid #d4f18a;border-radius:30px;font-weight:800 }
+.route-map button:hover,.route-map button[aria-pressed=true] { background:var(--signal);color:var(--on-signal) }
+.rotas-guara .lab-vehicles { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.75rem }
+.rotas-guara .lab-vehicle { display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:.65rem;border:1px solid var(--line);padding:.65rem }
+.rotas-guara .lab-vehicle-copy { padding:.25rem }
+.rotas-guara .lab-vehicle img { height:100%;min-height:110px;object-fit:cover }
+
+/* Arquivo: a compact, expandable inventory register. */
+.arquivo-aberto { --paper:#f4f5ef; --ink:#232923; --line:#90988b; --signal:#f3c650; --on-signal:#25291e; --focus:#385519; --display:ui-monospace,"Courier New",monospace }
+.arquivo-aberto .lab-nav { border-bottom:2px solid var(--ink) }
+.arquivo-aberto .lab-nav nav { font: .83rem ui-monospace,monospace }
+.archive-hero { min-height:250px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:1.5rem;padding:1.8rem var(--gutter);background:repeating-linear-gradient(0deg,#90988b17 0 1px,transparent 1px 24px) }
+.archive-hero h1 { font-size:clamp(3.15rem,7vw,7rem);margin-top:.7rem }
+.archive-hero h1 span { color:#687a41 }
+.archive-hero form { padding:1rem;background:var(--paper);border:1px solid var(--line) }
+.archive-hero form label { display:block;margin-bottom:.5rem;font-weight:750 }
+.archive-hero form div { display:flex; flex-wrap:wrap; gap:.35rem }
+.archive-hero input { min-width:0;flex:1 1 10rem;padding:.5rem;border:1px solid var(--line);background:white }
+.archive-record { border-bottom:1px solid var(--line) }
+.archive-record summary { cursor:pointer; display:grid;grid-template-columns:2.45rem minmax(0,1fr) 5rem minmax(6rem,auto);padding:.8rem .35rem;gap:.55rem;font-family:var(--display);list-style:none;align-items:center }
+.archive-record summary::-webkit-details-marker { display:none }
+.archive-record summary > :first-child::before { content:"+ " }
+.archive-record[open] summary > :first-child::before { content:"− " }
+.archive-record summary:hover,.archive-record[open] summary { background:#eceddf }
+.archive-record-body { display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr);gap:.8rem;padding:1rem }
+.archive-record-body img { width:100%; aspect-ratio:16/10;object-fit:cover }
+.archive-record-body dl { display:flex;flex-wrap:wrap;gap:.4rem 1.3rem }
+.archive-record-body dt { font-size:.75rem }.archive-record-body dd { margin:0 }
+
+/* Pátio: streetwear masthead and a horizontally browsable rack. */
+.patio-24 { --paper:#27224c; --ink:#fff4db; --line:#8e85ad; --signal:#fba672; --on-signal:#2c1c34; --focus:#fba672; --display:Impact,"Arial Black",Arial,sans-serif }
+.patio-24 .lab-nav { background:#201b3d }
+.patio-24 .lab-nav nav a { text-transform:uppercase;font-size:.83rem;letter-spacing:.06em }
+.yard-hero { position:relative;padding:1.4rem var(--gutter);display:grid;grid-template-columns: minmax(0,1.3fr) minmax(0,.7fr);align-items:end;gap:.6rem 2rem;border-bottom:1px solid var(--line) }
+.yard-hero > .lab-label { grid-column:1/-1 }
+.yard-hero h1 { font-size:clamp(4rem,14vw,13rem);letter-spacing:-.07em;grid-column:1/-1 }
+.yard-hero h1 span { color:#ffb181;margin-left:.1em }
+.yard-hero figure { grid-column:1; transform:rotate(-1deg); padding:.55rem;background:#fff4db;color:#27224c }
+.yard-hero figure img { width:100%;height:clamp(170px,20vw,290px);object-fit:cover }
+.yard-hero > div { padding:.8rem 0 }
+.yard-hero > div p { font-size:clamp(1.15rem,2.25vw,1.8rem);font-weight:800;margin-bottom:.65rem }
+.yard-controls { display:flex;gap:.5rem;justify-content:end;margin-bottom:.6rem }
+.yard-controls button { background:transparent;color:var(--ink);border:1px solid var(--line);min-height:44px;padding:.35rem .65rem }
+.yard-controls button:hover { background:var(--signal);color:var(--on-signal) }
+.patio-24 .lab-vehicles { display:grid;grid-auto-flow:column;grid-auto-columns: minmax(min(82%,17rem),29%);gap:1rem;overflow-x:auto;scroll-snap-type:x mandatory;padding:.25rem .25rem .75rem }
+.patio-24 .lab-vehicle { scroll-snap-align:start;background:#fff4db;color:#2c1c34;padding:.55rem }
+.patio-24 .lab-vehicle-copy { padding:.7rem .2rem }
+
+.lab-hub { --paper:#172c34;--ink:#fff5df;--focus:#d1f49d;--display:Georgia,serif;--body:Arial,sans-serif }
+.lab-hub main { width:min(calc(100% - 2rem),66rem);margin:1rem auto 3rem }
+.lab-hub header { display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #76948f;padding-bottom:.65rem;margin-bottom:2rem }
+.lab-hub h1 { font-size:clamp(2.5rem,8vw,6rem);margin:.5rem 0 1rem }
+.lab-hub ul { list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem }
+.lab-hub li a { position:relative;display:grid;gap:.4rem;padding:1.2rem 2rem 1.2rem 1.1rem;min-height:100%;border:1px solid #78938d;color:#252923;background:#f1e8d5;text-decoration:none }
+.lab-hub li:nth-child(2) a { background:#d4f18a }.lab-hub li:nth-child(3) a { background:#f3c650 }.lab-hub li:nth-child(4) a { background:#fba672 }
+.lab-hub li a:hover strong { text-decoration:underline }
+.lab-hub li strong { font:700 clamp(1.4rem,3vw,2rem) var(--display) }
+.lab-hub-arrow { position:absolute;top:1rem;right:.7rem }
+
+@media(max-width:700px) {
+  .lab-nav nav { order:3;flex-basis:100%;gap:.2rem .9rem }
+  .lab-strip { gap:.25rem .55rem }
+  .street-hero,.route-hero,.archive-hero,.yard-hero { grid-template-columns:minmax(0,1fr);gap:.9rem }
+  .street-hero figure { border:0;padding:0 }.street-hero img { height:240px }
+  .linha-de-rua .lab-vehicles,.rotas-guara .lab-vehicles,.lab-hub ul { grid-template-columns:minmax(0,1fr) }
+  .linha-de-rua .lab-vehicle:first-child { grid-column:auto;grid-row:auto }
+  .route-map { min-height:200px }.archive-record summary { grid-template-columns:1.9rem minmax(0,1fr) minmax(5.3rem,auto);font-size:.8rem;gap:.3rem }
+  .archive-record summary > :nth-child(3) { display:none }
+  .archive-record-body { grid-template-columns:minmax(0,1fr);padding:.65rem }
+  .yard-hero h1 { font-size:clamp(3.4rem,16vw,7rem) }.yard-hero figure { transform:none }
+  .patio-24 .lab-vehicles { grid-auto-columns:82% }
+}
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important;animation:none!important;scroll-behavior:auto!important } }

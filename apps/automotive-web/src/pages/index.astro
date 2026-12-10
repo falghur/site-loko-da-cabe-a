@@ -37,6 +37,7 @@ const institutionalImageUrl = brandingImageUrl(institutionalImage);
 const logoImageUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName);
 const darkLogoUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName, "dark");
 const featuredArrivals = arrivals.filter(({ featured }) => featured).slice(0, 3);
+const carbon = import.meta.env.DEV && /^\/laboratorio\/carbono(?:\/|$)/.test(Astro.originPathname);
 const branding = commercialSettings?.branding;
 const name = commercialSettings?.commercialName ?? siteIdentity.name;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
@@ -63,11 +64,12 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
       <div class="market-wrap market-hero-inner">
         <div>
           <p class="market-label">{name} · Veículos</p>
-          <h1 id="hero-title">{branding?.headline ?? "Encontre o veículo que combina com você."}</h1>
+          <h1 id="hero-title">{branding?.headline ?? (carbon ? <>O próximo movimento <em>é seu.</em></> : "Encontre o veículo que combina com você.")}</h1>
           <p>{branding?.supportingText ?? "Explore o estoque e fale com nossa equipe."}</p>
           <a class="market-button market-light" href="/veiculos/">Explorar estoque →</a>
         </div>
         <figure>
+          {carbon && <span class="carbon-image-label">Guara Motors <span aria-hidden="true">↗</span></span>}
           <img src={heroImageUrl} width="1440" height="1920" alt={heroImage?.alt ?? "Carro em movimento ao entardecer. Foto ilustrativa."} fetchpriority="high" />
           {!heroImage && <figcaption>Foto ilustrativa · iam hogir / Pexels</figcaption>}
         </figure>

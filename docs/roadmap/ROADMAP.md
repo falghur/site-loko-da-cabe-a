@@ -400,3 +400,7 @@ Primeira etapa pronta para aprovação manual. Home e modalidades seguem a refer
 **Adendo 18C.2.** A extensão às páginas internas foi implementada com base no kit `shen-paginas-18c2.zip`. Tema público compartilhado, páginas institucionais, modalidades, mídia, contato, aula experimental e loja conferidos nos dois temas. Portal e fluxo privado de inscrição seguem com seus layouts próprios. [Capturas das páginas internas](../screenshots/goal18c2/internas/). Aprovação visual final pendente.
 
 **GOAL 18C — Navegação pública.** Modelo C implementado nas duas marcas. Bloco de rotas principais, menu Mais, menu móvel, realce da rota atual, cabeçalho fixo e ações de agendamento e Portal. Checks e builds dos dois sites passaram. [Capturas locais](../screenshots/goal18c-navigation/) disponíveis para aprovação manual.
+
+## GOAL 18C.3A — Portal do Aluno em revisão visual
+
+Primeira etapa implementada: tema, navegação autenticada, painel e login. Evidência local em [capturas](../screenshots/goal18c3a/). A revisão das demais telas do Portal segue após aprovação manual.

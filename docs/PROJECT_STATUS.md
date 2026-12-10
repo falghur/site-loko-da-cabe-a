@@ -885,3 +885,7 @@ Astro check, build e diff-check passaram. Chromium verificou 12 rotas desktop e 
 ## GOAL 18C — Navegação pública Modelo C
 
 Guara Motors e Shen Zhen Tao usam o cabeçalho fixo e o bloco agrupado do Modelo C de `navegacao-18c.zip`. Menus secundários ficam em Mais no desktop e o menu móvel lista os destinos existentes. Os links destacam a página ou seção atual. As ações principais são Agendar visita e Portal do Aluno. A preferência de tema e as variantes oficiais continuam em uso. Astro check e build passaram nos dois sites. Chromium conferiu os destinos, teclado, clique externo, links internos, tema, âncoras e cabeçalho fixo em 1440, 900 e 390 px. Serviços locais disponíveis para revisão visual.
+
+## GOAL 18C.3A — Portal do Aluno, primeira etapa em revisão
+
+Interface compartilhada do Portal, cabeçalho em bloco, navegação inferior, painel e login seguem a identidade pública Shen Zhen Tao. Tema escuro padrão, escolha persistida em `portal-theme`, aplicada antes da renderização. O painel reutiliza dados do aluno e os endpoints existentes de resumo, agenda, eventos, conquistas e notificações. Astro check e Chromium local passaram com conta DEMO existente, incluindo login, painel, alternância dos temas, navegação e logout a 1440 e 390 px. O login autenticado usa a origem configurada `http://localhost:4322`. A extensão visual das telas internas aguarda aprovação da primeira etapa.

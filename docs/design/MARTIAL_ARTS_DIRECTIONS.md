@@ -48,3 +48,7 @@ O kit `shen-paginas-18c2.zip` orienta o cabeçalho interno compacto, painéis in
 ### Navegação pública Shen Zhen Tao — Modelo C
 
 O kit `navegacao-18c.zip` define o cabeçalho fixo e arredondado. O bloco principal reúne Início, A escola, Modalidades, Horários e Loja. Mais reúne Professores, Galeria, Vídeos, Contato e o atalho à aula experimental. Portal do Aluno e o seletor de tema ficam no grupo de ações. A navegação móvel mantém os destinos e a ação Portal visível. O tema escuro permanece como padrão.
+
+### Portal do Aluno — GOAL 18C.3A
+
+O Portal adapta o Modelo C para uso autenticado. O bloco de navegação desktop fica junto aos controles de aluno, notificações, tema e conta. A navegação mobile fica no rodapé com suporte à área segura. O painel prioriza aluno selecionado, frequência, próxima aula e modalidades. Login e painel usam as variantes oficiais existentes e herdam os tokens de `portal-sports.css`. A chave `portal-theme` mantém a preferência do usuário. O tema escuro é o padrão e o documento aplica a preferência antes da hidratação. O manifesto e o service worker seguem o fluxo existente. A primeira etapa aguarda revisão visual antes de reformular as composições das demais telas.

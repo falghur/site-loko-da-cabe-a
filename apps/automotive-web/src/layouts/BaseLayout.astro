@@ -1,6 +1,8 @@
 ---
 import "../styles/global.css";
 import "../styles/inventory-market.css";
+import "../styles/carbon-lab.css";
+import { carbonRoot } from "../features/visual-lab/carbon";
 import { configuredPublicOrigin, isIndexablePublicPath } from "../lib/public-seo";
 
 interface Props {
@@ -18,12 +20,13 @@ interface Props {
 
 const { title, siteName, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath, faviconPath, heroImagePath } = Astro.props;
 const publicSite = !/^\/admin(?:\/|$)/.test(Astro.url.pathname);
+const carbon = import.meta.env.DEV && (Astro.originPathname === carbonRoot || Astro.originPathname.startsWith(carbonRoot + "/"));
 const effectiveFaviconPath = faviconPath?.startsWith("/branding/guara-motors-")
   ? faviconPath.replace("/guara-motors-", "/guara-motors-symbol-")
   : faviconPath;
 const origin = publicPath ? configuredPublicOrigin() : undefined;
 const canonical = origin && publicPath ? new URL(publicPath, origin).href : undefined;
-const preventIndexing = noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
+const preventIndexing = carbon || noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
 const structuredData = origin && breadcrumbs ? JSON.stringify({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -63,10 +66,31 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
     <link rel="icon" type={effectiveFaviconPath ? (effectiveFaviconPath.endsWith(".png") ? "image/png" : "image/webp") : "image/svg+xml"} href={effectiveFaviconPath ?? "/images/hero-vehicle.svg"} />
     {preloadHero && <link rel="preload" as="image" href={heroImagePath ?? "/images/hero-city-atmosphere.webp"} fetchpriority="high" />}
   </head>
-  <body class:list={[publicSite && "market"]} id="topo">
+  <body class:list={[publicSite && "market", carbon && "carbon-lab"]} id="topo">
+    {carbon && <div class="carbon-review"><a href="/laboratorio/">← Laboratório</a><span>Carbono · Prévia local</span></div>}
     <slot />
     <script>
       import "../scripts/site.ts";
+      import { carbonRoot, isCarbonDestination } from "../features/visual-lab/carbon";
+
+      if (document.body.classList.contains("carbon-lab")) {
+        const map = (value: string) => {
+          const url = new URL(value, location.href);
+          if (url.origin !== location.origin || !isCarbonDestination(url.pathname)) return value;
+          return carbonRoot + (url.pathname.endsWith("/") ? url.pathname : url.pathname + "/") + url.search + url.hash;
+        };
+        for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+          const dest = link.getAttribute("href");
+          if (dest) link.setAttribute("href", map(dest));
+        }
+        for (const form of document.querySelectorAll<HTMLFormElement>("form[action]")) {
+          if (form.method === "get") form.action = map(form.action);
+        }
+        document.addEventListener("click", event => {
+          const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
+          if (link) link.href = map(link.href);
+        }, { capture: true });
+      }
     </script>
   </body>
 </html>
