@@ -72,11 +72,10 @@ async function capture(name, themes = ["light"], widths = [1440, 768, 390]) {
   await page.addStyleTag({ content: "astro-dev-toolbar, astro-dev-overlay, [data-astro-dev-toolbar] { display:none !important; }" });
   for (const theme of themes) {
     const root = page.locator(".portal-app");
-    if (await root.count()) {
-      const current = await root.getAttribute("data-portal-theme");
-      if (current !== theme) await page.locator(".portal-theme-toggle").click();
-      await page.waitForFunction(expected => document.querySelector(".portal-app")?.getAttribute("data-portal-theme") === expected, theme);
-    } else await page.emulateMedia({ colorScheme: theme });
+    const html = page.locator("html");
+    await page.locator("astro-island:not([ssr]) .portal-theme-toggle").waitFor();
+    if (await html.getAttribute("data-portal-theme") !== theme) await page.locator(".portal-theme-toggle").click();
+    await page.waitForFunction(expected => document.documentElement.dataset.portalTheme === expected, theme);
     for (const width of widths) {
       const viewport = sizes.find(size => size.width === width);
       assert.ok(viewport, `Unknown viewport width ${width}`);
@@ -105,6 +104,7 @@ async function login(accountKey) {
   const account = credentials.accounts[accountKey];
   assert.ok(account?.username && account?.password, `Missing local demo account ${accountKey}`);
   await page.goto(`${origin}/portal/login/`, { waitUntil: "domcontentloaded" });
+  await page.locator("astro-island:not([ssr]) .portal-theme-toggle").waitFor();
   await page.getByLabel("E-mail ou usuário").fill(account.username);
   await page.locator('input[name="password"]').fill(account.password);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
@@ -161,6 +161,9 @@ async function logout() {
 }
 
 try {
+  const entry = await page.goto(origin + "/portal/");
+  assert.equal(new URL(page.url()).pathname, "/portal/login/");
+  assert.equal(entry?.request().redirectedFrom()?.url(), origin + "/portal/");
   if (guestScreenshotsOnly) {
     await page.goto(`${origin}/portal/login/`, { waitUntil: "domcontentloaded" });
     const response = await page.evaluate(async () => {
@@ -189,12 +192,47 @@ try {
   assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), "BODY", "Login form has no keyboard focus target");
   checks.push({ name: "login-route", status: loginResponse.status, cache: loginResponse.cache, keyboardFocus: true });
 
-  const paid = await login("adult-paid");
+  await login("adult-paid");
+  const navigationStart = await page.evaluate(() => performance.timeOrigin);
   const paidDependents = await dependents();
   const paidStudent = paidDependents.find(item => item.academicAccess);
   assert.ok(paidStudent, "Paid adult account has no authorized academic profile");
   await page.locator(".portal-overview-grid").waitFor({ timeout: 15000 });
   await capture("student-home", ["light", "dark"], [1440, 768, 390]);
+  await page.locator(".portal-more-mobile summary").click();
+  const mobileLink = page.locator(".portal-more-mobile a[href='/portal/financeiro/']");
+  await mobileLink.waitFor();
+  assert.ok(await mobileLink.evaluate(link => {
+    const box = link.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight &&
+      link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), "O menu Mais deve ficar visível e aceitar toques");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".portal-more-mobile").getAttribute("open"), null);
+  await page.setViewportSize(sizes[0]);
+  assert.ok(await page.locator(".portal-desktop-nav a[aria-current=page]").isVisible());
+  const gradeFilter = page.getByLabel("Modalidade da graduação");
+  if (await gradeFilter.count()) {
+    await gradeFilter.selectOption({ index: 1 });
+    const selected = await gradeFilter.locator("option:checked").textContent();
+    await page.locator(".portal-journey a").click();
+    await page.locator(".portal-grade").waitFor();
+    assert.equal(await page.locator(".portal-filter option:checked").first().textContent(), selected);
+  }
+  await page.locator(".portal-notification-link").click();
+  const unread = page.getByRole("switch", {name:"Somente não lidas"});
+  await unread.waitFor();
+  await unread.focus();
+  await page.keyboard.press("Space");
+  await page.locator('.portal-unread[aria-checked="true"]').waitFor();
+  await unread.click();
+  await page.locator('.portal-unread[aria-checked="false"]').waitFor();
+  await page.goBack();
+  await page.locator(".portal-unread").waitFor({state:"detached"});
+  await page.goForward();
+  await unread.waitFor();
+  assert.equal(await page.evaluate(() => performance.timeOrigin), navigationStart);
+  checks.push({name:"portal-navigation-and-unread-switch", reload:false});
   const paidFinance = await portalGet("financial");
   assert.equal(paidFinance.status, 200, "Authorized adult could not load financial overview");
   await openPath("/portal/financeiro/", "Financeiro da família");
@@ -225,7 +263,7 @@ try {
   const paidModalityCount = new Set(paidAcademic.body.enrollments.map(item => item.disciplineId)).size;
   assert.ok(paidModalityCount >= 2, `Expected multiple modalities, received ${paidModalityCount}`);
   const pages = [
-    ["academic-evolution", "progresso", "Minha progressão"],
+    ["academic-evolution", "progresso", "Minha evolução"],
     ["attendance-history", "frequencia", "Minha frequência"],
     ["schedule", "horarios", "Meus horários"],
     ["digital-id", "carteirinha", "Minha Carteirinha"],
@@ -235,6 +273,62 @@ try {
     const result = await portalGet(`dependents/${encodeURIComponent(paidStudent.id)}/${apiName}`);
     assert.equal(result.status, 200, `${name} API was not available to the authorized adult`);
     await openPath(`/portal/alunos/${encodeURIComponent(paidStudent.id)}/${route}/`, heading);
+    if (route === "horarios") {
+      const heading = page.locator(".calendar-tools h3");
+      const month = await heading.textContent();
+      await page.getByRole("button", {name:"Próximo mês"}).click();
+      assert.notEqual(await heading.textContent(), month);
+      await page.getByRole("button", {name:"Mês anterior"}).click();
+      assert.equal(await heading.textContent(), month);
+      await page.getByRole("button", {name:"Hoje", exact:true}).click();
+      assert.equal(await page.locator(".calendar-grid [aria-current=date]").getAttribute("aria-pressed"), "true");
+    }
+    if (route === "carteirinha") {
+      await page.locator(".pass-face canvas").waitFor();
+      const cardCode = result.body.cardCode;
+      assert.ok(/^(?=.*[A-Z])(?=.*[2-9])[A-HJ-NP-Z2-9]{8}$/.test(cardCode));
+      assert.ok(result.body.verificationQr.startsWith("data:image/png;base64,"));
+      const validationLink = page.getByRole("link", {name:/Validar carteirinha/});
+      assert.ok(await validationLink.isVisible());
+      assert.equal(await page.locator(".pass-verify strong").count(), 0);
+      await page.getByRole("button", {name:"Ver verso"}).click();
+      assert.ok(await validationLink.isVisible());
+      const manual = await page.locator(".pass-verify strong").innerText();
+      assert.ok(manual === cardCode);
+      const visitor = await browser.newPage({viewport:{width:390,height:844}});
+      try {
+        await visitor.goto(origin + "/carteirinha/");
+        await visitor.getByLabel("Código de validação").fill(manual.toLowerCase());
+        await visitor.getByRole("button", {name:"Validar carteirinha"}).click();
+        const expected = result.body.studentStatus === "active" ? "valid" : "unknown";
+        await visitor.locator(`[data-result="${expected}"]`).waitFor();
+        if (expected === "valid") {
+          const firstName = result.body.name.trim().split(/\s+/)[0];
+          assert.ok(await visitor.locator(".pass-holder").innerText() === firstName + " *****");
+          if (result.body.name.trim() !== firstName) assert.ok(!(await visitor.content()).includes(result.body.name));
+        } else assert.equal(await visitor.locator(".pass-holder").count(), 0);
+        assert.ok(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await visitor.goto(origin + "/carteirinha/#" + cardCode);
+        await visitor.locator(`[data-result="${expected}"]`).waitFor();
+        assert.equal(new URL(visitor.url()).hash, "");
+        await visitor.getByLabel("Código de validação").fill("000000");
+        await visitor.getByRole("button", {name:"Consultar outro código"}).click();
+        await visitor.locator('[data-result="invalid"]').waitFor();
+      } finally { await visitor.close(); }
+      checks.push({name:"public-card-verification", anonymous:true});
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", {name:"Gerar PDF"}).click();
+      const file = await download;
+      assert.equal(file.suggestedFilename(), "carteirinha.pdf");
+      const bytes = await readFile(await file.path());
+      assert.equal(bytes.subarray(0,8).toString(), "%PDF-1.4");
+      const pdfPages = [...bytes.toString("latin1").matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)];
+      assert.equal(pdfPages.length, 1 + Math.max(1, Math.ceil(result.body.modalities.length / 3)));
+      for (const [,width,height] of pdfPages) {
+        assert.ok(Math.abs(Number(width)*25.4/72 - 85.6) < .001);
+        assert.ok(Math.abs(Number(height)*25.4/72 - 53.98) < .001);
+      }
+    }
     await capture(name, ["light"], [1440, 768, 390]);
     if (["academic-evolution", "attendance-history", "digital-id"].includes(name)) await capture(`${name}-dark`, ["dark"], [1440, 390]);
   }
@@ -252,7 +346,7 @@ try {
   assert.ok(modalityCount >= 2, `Expected multiple modalities, received ${modalityCount}`);
   await capture("multiple-modalities-home", ["light"], [1440, 768, 390]);
   const pages = [
-    ["academic-evolution", "progresso", "Minha progressão"],
+    ["academic-evolution", "progresso", "Minha evolução"],
     ["attendance-history", "frequencia", "Minha frequência"],
     ["schedule", "horarios", "Meus horários"],
     ["digital-id", "carteirinha", "Minha Carteirinha"],
@@ -309,6 +403,8 @@ try {
   const allowedFinancial = await portalGet("financial");
   assert.equal(restrictedAcademic.status, 403, "Financial-only account gained academic access");
   assert.equal(allowedFinancial.status, 200, "Financial-only account could not load its authorized finance data");
+  assert.equal(await page.locator(".portal-desktop-nav a[href*='/biblioteca/']").count(), 0);
+  assert.equal(await page.locator(".portal-mobile-nav > a[href='/portal/financeiro/']").count(), 1);
   await capture("financial-only-access", ["light"], [1440, 768, 390]);
   checks.push({ name: "financial-only-restrictions", academicStatus: restrictedAcademic.status, financialStatus: allowedFinancial.status });
   await logout();

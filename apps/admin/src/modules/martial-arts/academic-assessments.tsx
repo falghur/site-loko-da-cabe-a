@@ -1,3 +1,4 @@
+import { Modal } from "../../components/modal";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
@@ -22,6 +23,7 @@ export function AcademicAssessmentsPage({ org, user }: { org: Organization; user
   const root = `/admin/martial-arts/${org.id}/academic-assessments`;
   const client = useQueryClient();
   const [activeTab, setActiveTab] = useState("templates");
+  const [showModel, setShowModel] = useState(false);
   const [draft, setDraft] = useState(blank);
   const [discipline, setDiscipline] = useState("");
   const [templateSearch, setTemplateSearch] = useState("");
@@ -51,7 +53,7 @@ export function AcademicAssessmentsPage({ org, user }: { org: Organization; user
     try {
       const { id, ...body } = draft;
       await request(`${root}/templates${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf }, body: JSON.stringify(body) });
-      setNotice("Modelo salvo."); setDraft({ ...blank(), disciplineId: discipline }); await client.invalidateQueries({ queryKey: ["academic-templates", org.id] });
+      setShowModel(false); setNotice("Modelo salvo."); setDraft({ ...blank(), disciplineId: discipline }); await client.invalidateQueries({ queryKey: ["academic-templates", org.id] });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Falha ao salvar o modelo."); }
     finally { setBusy(false); }
   }
@@ -72,10 +74,10 @@ export function AcademicAssessmentsPage({ org, user }: { org: Organization; user
       {!discipline ? <p className="school-empty-state">Selecione uma modalidade para consultar ou editar modelos.</p> : <>
         {templates.isPending && <Loading>Carregando modelos…</Loading>}
         {templates.isError && <p role="alert">Não foi possível consultar os modelos desta modalidade.</p>}
-        <section className="school-panel">
-          <div className="school-section-heading"><div><h2>{draft.id ? "Editar modelo" : "Novo modelo"}</h2><p>Critérios ficam associados à modalidade selecionada.</p></div>
-            {draft.id && <SchoolStatus tone="warning">Editando modelo</SchoolStatus>}
-          </div>
+        <div><Button className="primary" onClick={() => { setNotice(""); setDraft({ ...blank(), disciplineId: discipline }); setShowModel(true); }}>Novo modelo</Button></div>
+        {showModel && <Modal drawer title={draft.id ? "Editar modelo" : "Novo modelo"} busy={busy} close={() => setShowModel(false)}>
+          <p>Critérios vinculados à modalidade selecionada.</p>
+          {notice && <p role="alert">{notice}</p>}
           <form onSubmit={event => void saveTemplate(event)}>
             <fieldset className="school-form-section"><legend>Escopo do modelo</legend>
               <div className="school-form-grid">
@@ -108,7 +110,7 @@ export function AcademicAssessmentsPage({ org, user }: { org: Organization; user
             <div className="school-action-row"><Button className="primary" type="submit" disabled={busy || !draft.criteria.length}>Salvar modelo</Button>
               <Button type="button" onClick={() => setDraft({ ...blank(), disciplineId: discipline })}>Limpar formulário</Button></div>
           </form>
-        </section>
+        </Modal>}
         <section className="school-panel">
           <div className="school-section-heading"><div><h2>Modelos cadastrados</h2><p>Modelos arquivados continuam disponíveis nos snapshots históricos.</p></div></div>
           <div className="school-filter-bar" aria-label="Filtros de modelos">
@@ -119,7 +121,7 @@ export function AcademicAssessmentsPage({ org, user }: { org: Organization; user
             <td><strong>{item.name}</strong><small>{item.description}</small></td>
             <td>{item.audience === "adult" ? "Adultos" : "Crianças"}<small>{graduationOptions.find(level => level.id === item.levelId)?.name ?? "Todas as graduações"} · {classOptions.find(value => value.id === item.classId)?.name ?? "Todas as turmas"}</small></td>
             <td>{item.criteria.length}</td><td><SchoolStatus tone={item.active ? "positive" : "neutral"}>{item.active ? "Ativo" : "Arquivado"}</SchoolStatus></td>
-            <td><Button onClick={() => setDraft(item)}>Editar</Button></td>
+            <td><Button onClick={() => { setNotice(""); setDraft(item); setShowModel(true); }}>Editar</Button></td>
           </tr>)}</SchoolTable> : <p className="school-empty-state">{templateSearch || templateState !== "all" ? "Nenhum modelo corresponde a estes filtros." : "Nenhum modelo cadastrado."}</p>}
         </section>
       </>}
@@ -137,6 +139,7 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
   const [page, setPage] = useState(1);
   const [studentId, setStudentId] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [showAssessment, setShowAssessment] = useState(false);
   const [editing, setEditing] = useState<Assessment | null>(null);
   const [date, setDate] = useState("");
   const [results, setResults] = useState<Record<string, string | number>>({});
@@ -156,7 +159,7 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
     setBusy(true); setNotice("");
     try {
       await request(url, { method, headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf }, body: JSON.stringify(body) });
-      reset(); await client.invalidateQueries({ queryKey: historyKey }); setNotice("Avaliação salva.");
+      setShowAssessment(false); reset(); await client.invalidateQueries({ queryKey: historyKey }); setNotice("Avaliação salva.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível salvar a avaliação."); }
     finally { setBusy(false); }
   }
@@ -174,8 +177,9 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
       <div className="school-action-row"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Alunos anteriores</Button><Button disabled={!students.data?.hasNext} onClick={() => setPage(page + 1)}>Próximos alunos</Button></div>
     </section>
     {studentId && <>
-      <section className="school-panel">
-        <div className="school-section-heading"><div><h2>{editing ? "Corrigir avaliação" : "Nova avaliação individual"}</h2><p>Notas internas ficam restritas ao instrutor autorizado; somente o feedback compartilhado é publicado.</p></div></div>
+      <div><Button className="primary" onClick={() => { reset(); setNotice(""); setShowAssessment(true); }}>Nova avaliação individual</Button></div>
+      {showAssessment && <Modal drawer title={editing ? "Corrigir avaliação" : "Nova avaliação individual"} busy={busy} close={() => { reset(); setShowAssessment(false); }}>
+        <p>Notas internas ficam restritas à equipe autorizada.</p>
         <form onSubmit={event => { event.preventDefault(); if (!template) return; void mutate(editing ? `${root}/${editing.id}` : root, editing ? "PUT" : "POST",
           editing ? { results, feedback, internalNotes: notes, revision: editing.revision } : { studentId, templateId: template.id, templateRevision: template.revision, assessedOn: date, results, feedback, internalNotes: notes }); }}>
           {!editing && <div className="school-form-grid">
@@ -192,8 +196,9 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
           </div>
           <div className="school-action-row"><Button type="submit" className="primary" disabled={busy || !template}>{editing ? "Salvar correção" : "Salvar rascunho"}</Button>{editing && <Button type="button" onClick={reset}>Cancelar correção</Button>}</div>
         </form>
-        {notice && <p role="status" aria-live="polite">{notice}</p>}
-      </section>
+        {notice && <p role="alert">{notice}</p>}
+      </Modal>}
+      {!showAssessment && notice && <p role="status">{notice}</p>}
       <section className="school-panel">
         <h2>Histórico de avaliações</h2>
         {history.isPending && <Loading>Carregando histórico…</Loading>}
@@ -202,7 +207,7 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
           <td>{new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(`${item.assessedOn}T12:00:00`))}</td>
           <td>{item.template.name}<small>{item.template.criteria.length} critério(s) · snapshot histórico</small></td>
           <td><SchoolStatus tone={stateTone(item)}>{item.published ? "Compartilhada" : "Rascunho"}</SchoolStatus></td>
-          <td><div className="school-table-actions"><Button disabled={busy} onClick={() => { setEditing(item); setResults(item.results); setFeedback(item.feedback); setNotes(item.internalNotes); }}>Editar</Button>
+          <td><div className="school-table-actions"><Button disabled={busy} onClick={() => { setShowAssessment(true); setNotice(""); setEditing(item); setResults(item.results); setFeedback(item.feedback); setNotes(item.internalNotes); }}>Editar</Button>
             <Button className={item.published ? "" : "primary"} disabled={busy} onClick={() => void mutate(`${root}/${item.id}/visibility`, "PUT", { published: !item.published, revision: item.revision })}>{item.published ? "Retirar do portal" : "Publicar no portal"}</Button></div></td>
         </tr>)}</SchoolTable> : history.data?.length === 0 ? <p className="school-empty-state">Ainda não há avaliações para este aluno.</p> : null}
       </section>

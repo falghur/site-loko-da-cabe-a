@@ -70,7 +70,7 @@ export function AssessmentSettings({ org, user }: Props) {
       setMessage('Nova versão salva. A coleta fica desabilitada até revisão da política.');
       await cache.invalidateQueries({ queryKey: key });
     }}/>
-    {current && <FormDialog title={current.publicEnabled ? 'Desabilitar coleta pública' : 'Habilitar coleta pública'}>
+    {current && <FormDialog drawer={false} title={current.publicEnabled ? 'Desabilitar coleta pública' : 'Habilitar coleta pública'}>
       <form className="stock-form" onSubmit={async event => {
         event.preventDefault();
         const approved = new FormData(event.currentTarget).has('approved');
@@ -93,7 +93,7 @@ export function AssessmentSettings({ org, user }: Props) {
         {!current.publicEnabled && !current.policyApproved && <button className="button" value="manual" disabled={approving}>Aprovar somente registro presencial</button>}
       </form>
     </FormDialog>}
-    {org.permissions.includes('martial_arts.assessments.erase') && <FormDialog title="Eliminar dados fora da retenção">
+    {org.permissions.includes('martial_arts.assessments.erase') && <FormDialog drawer={false} title="Eliminar dados fora da retenção">
       <form className="stock-form" onSubmit={async event => {
         event.preventDefault();
         setApproving(true);
@@ -234,7 +234,7 @@ export function InquiryAssessments({ org, user, inquiryId }: Props & { inquiryId
           <p>Versão {item.version} · {item.erasedAt ? 'Dados eliminados' : item.reviewedAt ? 'Revisada' :
             item.submittedAt ? 'Concluída' : item.linkActive ? 'Aguardando resposta' : 'Link encerrado'}
             {item.needsInstructorReview && ' · Precisa de revisão do instrutor'}</p>
-          {manage && item.linkActive && <FormDialog title="Revogar link">
+          {manage && item.linkActive && <FormDialog drawer={false} title="Revogar link">
             <p>O formulário deixará de aceitar respostas com este link.</p>
             <button type="button" disabled={busy} onClick={() => void act(async () => {
               await request(org, user, path + '/' + item.id + '/revoke', { method: 'PUT', body: {} });
@@ -344,7 +344,7 @@ function ManualAssessmentForm({ org, user, path, saved }: Props & { path: string
 
 export function AssignedPrecautions({ org, user, subject, id }: Props & { subject: 'students' | 'inquiries'; id: string }) {
   const [open, setOpen] = useState(false);
-  return <FormDialog title="Consultar precauções de treino" control={{ open, onChange: setOpen }}>
+  return <FormDialog drawer={false} title="Consultar precauções de treino" control={{ open, onChange: setOpen }}>
     {open && <AssignedPrecautionsContent org={org} user={user} subject={subject} id={id}/>}
   </FormDialog>;
 }

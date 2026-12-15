@@ -1,0 +1,29 @@
+---
+import { formatBrlFromCents, statusLabels } from "../features/catalog/presentation";
+import { priceInCents, type VehicleStatus } from "../features/catalog/vehicle";
+
+interface Props {
+  vehicle: { status: VehicleStatus; price?: number; demonstration?: boolean };
+  detail?: boolean;
+}
+const { vehicle: { status, price, demonstration }, detail } = Astro.props;
+---
+<div class:list={["vehicle-price-row", detail && "detail-price"]}>
+  <p class:list={["vehicle-status", `vehicle-status--${status}`]}>
+    <span aria-hidden="true"></span>{statusLabels[status]}{demonstration && !detail && " · demonstrativo"}
+  </p>
+  {price !== undefined && <div class="price-value">
+    <span>{demonstration ? "Preço demonstrativo" : status === "sold" ? "Preço registrado" : "Preço"}</span>
+    <strong>{formatBrlFromCents(priceInCents(price))}</strong>
+  </div>}
+</div>
+<style>
+  .vehicle-price-row { flex-flow:row wrap; align-items:center; gap:8px; }
+  .vehicle-status { border-radius:999px; padding:5px 8px; gap:5px; }
+  .price-value { margin-inline-start:auto; flex:1 1 min-content; display:flex; align-items:baseline; justify-content:flex-end; flex-wrap:wrap; gap:2px 8px; min-width:min(100%, 9rem); }
+  .price-value span { font-size:.8rem; color:var(--color-muted); }
+  .price-value strong { overflow-wrap:anywhere; }
+  .vehicle-price-row:not(.detail-price) .price-value strong { font-size:clamp(16px,1.3vw,20px); }
+  .detail-price { margin-block:.85rem; }
+  .detail-price .price-value strong { font-size:clamp(1.45rem,2.4vw,2.35rem); }
+</style>

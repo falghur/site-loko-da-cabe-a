@@ -69,7 +69,7 @@ async function login(page, email, password) {
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.getByRole("link", { name: "Visão geral" }).waitFor();
+  await page.getByRole("button", { name: "Trocar organização" }).waitFor();
   authenticatedPages.push(page);
 }
 
@@ -212,6 +212,7 @@ try {
   await managerPage.getByLabel("Empresa").selectOption(organizationId);
   const targetRow = managerPage.locator("li").filter({ hasText: automotiveEmail });
   await targetRow.waitFor();
+  await targetRow.getByRole("button", {name:"Editar acesso"}).click();
   const roleSelect = targetRow.locator('select[name="role"]');
   assert.equal(await roleSelect.locator('option[value="automotive_owner"]').count(), 1,
     "O perfil owner não foi publicado no catálogo de perfis Automotive.");
@@ -296,8 +297,12 @@ try {
   const ownerPage = await ownerContext.newPage();
   ownerPage.on("pageerror", error => pageErrors.push(error.name));
   await login(ownerPage, automotiveEmail, automotivePassword);
-  await ownerPage.getByRole("button", { name: "Abrir Automotive" }).click();
-  await ownerPage.getByRole("button", { name: "Trocar organização" }).filter({ hasText: organizationName }).waitFor();
+  const selector = ownerPage.getByRole("button", { name: "Trocar organização" });
+  await selector.click();
+  const option = ownerPage.getByRole("menuitem", {name: organizationName, exact: true});
+  if (await option.isEnabled()) await option.click();
+  else await ownerPage.keyboard.press("Escape");
+  await ownerPage.waitForURL("**/automotive");
   for (const group of ["Estoque", "Comercial", "Próximas chegadas", "Mídia", "Site institucional", "Configurações"]) {
     assert.equal(await ownerPage.getByRole("button", { name: group, exact: true }).count(), 1,
       `A navegação do módulo ${group} não ficou disponível para o papel Automotive owner.`);
@@ -305,7 +310,7 @@ try {
   const commercial = ownerPage.getByRole("button", { name: "Comercial" });
   if (await commercial.getAttribute("aria-expanded") !== "true") await commercial.click();
   assert.equal(await commercial.getAttribute("aria-expanded"), "true", "Grupo Comercial não expandiu.");
-  const radarLink = ownerPage.getByRole("link", { name: "Radar de demanda", exact: true });
+  const radarLink = ownerPage.locator(".sidebar").getByRole("link", { name: "Radar de demanda", exact: true });
   await radarLink.waitFor();
   const radarResponse = ownerPage.waitForResponse(response => response.url().includes(`/admin/automotive/${organizationId}/radar?`) &&
     response.request().method() === "GET");

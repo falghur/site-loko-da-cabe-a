@@ -1,0 +1,37 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import StoreInfo from "../components/StoreInfo.astro";
+import { siteIdentity } from "../features/catalog/identity";
+import { automotiveLogoUrl, brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "no-store");
+const contact = await liveContactSettings();
+const settings = contact.state === "ready" ? contact.data : null;
+const images = contact.state === "ready" ? contact.images : [];
+const name = settings?.commercialName ?? siteIdentity.name;
+const logoUrl = automotiveLogoUrl(images.find(image => image.slot === "logo"), settings?.commercialName);
+const photo = images.find(image => image.slot === "institutional");
+const src = brandingImageUrl(photo);
+---
+<BaseLayout title={`Sobre a ${name}`} description={`Conheça a ${name} e os canais de atendimento.`} publicPath="/sobre/" siteName={name} imagePath={src} faviconPath={logoUrl}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <SiteHeader settings={settings} logoUrl={logoUrl} />
+  <main id="conteudo" class="market-wrap market-page about-page">
+    <section class="about-intro">
+      <div>
+        <p class="market-label">Sobre a empresa</p>
+        <h1>{name}</h1>
+        {settings?.branding.institutionalDescription && <p>{settings.branding.institutionalDescription}</p>}
+        <a class="market-button" href="/veiculos/">Conheça o estoque</a>
+      </div>
+      {src && photo && <img src={src} width={photo.width} height={photo.height} alt={photo.alt} />}
+    </section>
+    <section class="market-panel" aria-label="Atendimento">
+      <StoreInfo settings={settings} />
+    </section>
+  </main>
+  <SiteFooter settings={settings} logoUrl={logoUrl} />
+</BaseLayout>

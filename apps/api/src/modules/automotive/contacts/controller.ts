@@ -39,6 +39,13 @@ export class AdminAutomotiveContactsController {
   constructor(@Inject(InventoryAccess) private readonly access: InventoryAccess, @Inject(AutomotiveContacts) private readonly contacts: AutomotiveContacts,
     @Inject(AutomotiveBrandingMedia) private readonly branding: AutomotiveBrandingMedia) {}
 
+  @Get("notifications") @Header("Cache-Control", "no-store, private")
+  async notifications(@Req() req: AuthRequest, @Param("organizationId") raw: string) {
+    const org = parse(uuid, raw);
+    const permissions = await this.access.notificationPermissions(req, org);
+    return this.contacts.notifications(org, permissions);
+  }
+
   @Get("settings")
   @Header("Cache-Control", "no-store, private")
   async getSettings(@Req() req: AuthRequest, @Param("organizationId") rawOrg: string) {

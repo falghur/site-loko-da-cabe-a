@@ -2,6 +2,10 @@ import { z } from "zod";
 import { uuid } from "../content/contracts.js";
 import { agreementInput } from "../enrollments/contracts.js";
 
+export const cardVerification = z.strictObject({
+  code: z.string().trim().toUpperCase().regex(/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{24})$/),
+});
+
 const username = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,39}$/).nullable();
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254)).nullable();
 
@@ -79,3 +83,5 @@ export const approvePortalContractRequest = z.strictObject({
 });
 export const rejectPortalContractRequest = z.strictObject({ revision: z.number().int().min(1).max(2147483646) });
 
+
+export const recoveryRequest = portalLogin.pick({ identifier: true });

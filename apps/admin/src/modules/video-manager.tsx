@@ -1,3 +1,4 @@
+import { Modal } from "../components/modal";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -75,6 +76,7 @@ export function VideoManager({ business, organization, user, canManage }: Props)
   const [editCategory, setEditCategory] = useState<Item["category"]>("institutional"), [editGalleryVisible, setEditGalleryVisible] = useState(true);
   const [editHomepageVisible, setEditHomepageVisible] = useState(false), [editFeatured, setEditFeatured] = useState(false), [editDisplayOrder, setEditDisplayOrder] = useState("0");
   const [replaceFile, setReplaceFile] = useState<File | null>(null), [posterFile, setPosterFile] = useState<File | null>(null), [posterAlt, setPosterAlt] = useState("");
+  const [adding, setAdding] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   useEffect(() => { if (!file) { setPreviewUrl(null); return; } const objectUrl = URL.createObjectURL(file); setPreviewUrl(objectUrl); return () => URL.revokeObjectURL(objectUrl); }, [file]);
   const list = useQuery({ queryKey: key, queryFn: async ({ signal }) => itemSchema.array().parse((await (await adminRequest(root, { signal })).json()).items) });
@@ -115,11 +117,11 @@ export function VideoManager({ business, organization, user, canManage }: Props)
     });
   }
   const mutation = useMutation({ mutationFn: upload, onSuccess: async () => {
-    setTitle(""); setDescription(""); setTranscript(""); setFile(null); setAuthorized(false); setProgress(0); setNotice("Vídeo recebido e encaminhado para processamento.");
+    setAdding(false); setUrl(""); setTitle(""); setDescription(""); setTranscript(""); setFile(null); setAuthorized(false); setProgress(0); setNotice("Vídeo recebido e encaminhado para processamento.");
     await cache.invalidateQueries({ queryKey: key });
   } });
   const external = useMutation({ mutationFn: () => send("/external", "POST", { url, title, description: description || null, transcript: transcript || null }),
-    onSuccess: async () => { setTitle(""); setUrl(""); setDescription(""); setTranscript(""); setNotice("Link adicionado à biblioteca."); await cache.invalidateQueries({ queryKey: key }); } });
+    onSuccess: async () => { setAdding(false); setTitle(""); setFile(null); setUrl(""); setDescription(""); setTranscript(""); setNotice("Link adicionado à biblioteca."); await cache.invalidateQueries({ queryKey: key }); } });
   const itemAction = useMutation({ mutationFn: ({ item, action, body }: { item: Item; action: string; body: unknown }) => send(`/${item.id}/${action}`, "POST", body),
     onSuccess: async () => { setNotice("Alterações salvas."); await cache.invalidateQueries({ queryKey: key }); } });
   const remove = useMutation({ mutationFn: (item: Item) => {
@@ -143,7 +145,10 @@ export function VideoManager({ business, organization, user, canManage }: Props)
   return <main className={business === "automotive" ? "stock-page automotive-media" : "school-page stock-page school-media-page"}>
     {business === "automotive" ? <header className="stock-header"><div><h1>Vídeos</h1><p>Arquivos MP4 são otimizados em segundo plano; links aceitos do YouTube e Instagram.</p></div></header>
       : <PageHeading title="Vídeos da escola" description="Arquivos enviados são processados em segundo plano; links aceitos do YouTube e Instagram." />}
-    {canManage && <form className={`stock-form${business === "martial-arts" ? " school-panel" : ""}`} onSubmit={submit}>
+    {canManage && <div><Button className="primary" onClick={() => { setNotice(""); setAdding(true); }}>Adicionar vídeo</Button></div>}
+    {canManage && adding && <Modal drawer title="Adicionar vídeo" busy={mutation.isPending || external.isPending}
+      close={() => { setAdding(false); setTitle(""); setFile(null); setDescription(""); setUrl(""); setTranscript(""); setAuthorized(false); mutation.reset(); external.reset(); }}>
+    <form className={`stock-form${business === "martial-arts" ? " school-panel" : ""}`} onSubmit={submit}>
       <fieldset><legend>Adicionar vídeo</legend>
         <label className="field">Título<input className="input" required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
         <label className="field">Descrição (opcional)<textarea className="input" maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></label>
@@ -156,8 +161,11 @@ export function VideoManager({ business, organization, user, canManage }: Props)
         <div className="stock-actions"><Button className="primary" type="submit" disabled={mutation.isPending || !file || !title.trim()}>Enviar MP4</Button>
           <Button className="secondary" type="button" disabled={external.isPending || !url || !title.trim()} onClick={() => external.mutate()}>Adicionar link</Button></div>
       </fieldset>
-    </form>}
-    {notice && <p role="status">{notice}</p>}{mutation.isError && <p role="alert">{mutation.error.message}</p>}{external.isError && <p role="alert">{external.error.message}</p>}
+    </form>
+    {mutation.isError && <p role="alert">{mutation.error.message}</p>}{external.isError && <p role="alert">{external.error.message}</p>}
+    </Modal>}
+    {canManage && !adding && Boolean(list.data?.length) && <label><input type="checkbox" checked={authorized} onChange={e => setAuthorized(e.target.checked)} /> Confirmo que tenho autorização para publicar pessoas identificáveis neste vídeo.</label>}
+    {notice && <p role="status">{notice}</p>}
     {itemAction.isError && <p role="alert">{itemAction.error.message}</p>}{remove.isError && <p role="alert">{remove.error.message}</p>}
     {list.isPending ? <Loading>Carregando vídeos…</Loading> : list.isError ? <p role="alert">Não foi possível carregar a biblioteca de vídeos.</p> : list.data.length === 0 ? <p>Nenhum vídeo cadastrado.</p> :
       <section className="commercial-cards" aria-label="Biblioteca de vídeos">{list.data.map(item => <article className={business === "martial-arts" ? "stock-card school-panel" : "stock-card"} key={item.id}>
@@ -180,8 +188,15 @@ export function VideoManager({ business, organization, user, canManage }: Props)
           {item.state === "ready" && <Button className="secondary" disabled={!item.published && !authorized} onClick={() => itemAction.mutate({ item, action: "publication", body: { revision: item.revision, published: !item.published, authorized } })}>{item.published ? "Retirar do site" : "Publicar"}</Button>}
           <Button className="secondary" onClick={() => { if (window.confirm(`Remover “${item.title}” da biblioteca?`)) remove.mutate(item); }}>Remover</Button>
         </div>}
-        {canManage && <details><summary>Editar vídeo, substituir arquivo ou capa</summary>
-          <form onSubmit={event => { event.preventDefault(); const active = editing === item.id;
+        {canManage && <Button onClick={() => {
+          setNotice(""); update.reset(); replace.reset(); customPoster.reset();
+          setReplaceFile(null); setPosterFile(null); setPosterAlt(item.posterAlt ?? ""); beginEdit(item);
+        }}>Editar vídeo, substituir arquivo ou capa</Button>}
+        {canManage && editing === item.id && <Modal drawer title="Editar vídeo" busy={update.isPending || replace.isPending || customPoster.isPending} close={() => setEditing(null)}>
+          <div className="stock-form">
+          {notice && <p role="status">{notice}</p>}
+          {(update.error || replace.error || customPoster.error) && <p role="alert">{(update.error ?? replace.error ?? customPoster.error)?.message}</p>}
+          <form className="stock-form" onSubmit={event => { event.preventDefault(); const active = editing === item.id;
             update.mutate({ item, body: { title: (active ? editTitle : item.title).trim(), description: (active ? editDescription : item.description ?? "") || null,
               transcript: (active ? editTranscript : item.transcript ?? "") || null, category: active ? editCategory : item.category,
               galleryVisible: active ? editGalleryVisible : item.galleryVisible, homepageVisible: active ? editHomepageVisible : item.homepageVisible,
@@ -203,7 +218,8 @@ export function VideoManager({ business, organization, user, canManage }: Props)
             <label className="field">Capa personalizada (JPEG, PNG ou WebP)<input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPosterFile(e.target.files?.[0]??null)}/></label>
             <label className="field">Texto alternativo da capa<input className="input" maxLength={250} value={posterAlt} onChange={e=>setPosterAlt(e.target.value)}/></label>
             <Button className="secondary" disabled={!posterFile||!posterAlt.trim()||customPoster.isPending} onClick={()=>customPoster.mutate(item)}>Salvar capa</Button></>}
-        </details>}
+          </div>
+        </Modal>}
       </article>)}</section>}
   </main>;
 }
@@ -216,6 +232,7 @@ type Testimonial = z.infer<typeof testimonialSchema>;
 export function TestimonialManager({ organization, user, canManage }: Omit<Props, "business">) {
   const root = `/admin/automotive/${encodeURIComponent(organization.id)}`;
   const cache = useQueryClient(), key = ["automotive-testimonials", organization.id], videoKey = ["video-library", "automotive", organization.id];
+  const [creating, setCreating] = useState(false);
   const [videoId, setVideoId] = useState(""), [title, setTitle] = useState(""), [displayName, setDisplayName] = useState(""),
     [description, setDescription] = useState(""), [authorized, setAuthorized] = useState(false), [notice, setNotice] = useState("");
   const videos = useQuery({ queryKey: videoKey, queryFn: async ({ signal }) => z.array(itemSchema).parse((await (await adminRequest(`${root}/videos`, { signal })).json()).items) });
@@ -228,22 +245,28 @@ export function TestimonialManager({ organization, user, canManage }: Omit<Props
   }
   const refresh = async () => { await cache.invalidateQueries({ queryKey: key }); await cache.invalidateQueries({ queryKey: videoKey }); };
   const create = useMutation({ mutationFn: () => send("/testimonials", "POST", { videoId, title, displayName: displayName || null, description: description || null }),
-    onSuccess: async () => { setTitle(""); setDisplayName(""); setDescription(""); setVideoId(""); setNotice("Depoimento criado como rascunho."); await refresh(); } });
+    onSuccess: async () => { setCreating(false); setTitle(""); setDisplayName(""); setDescription(""); setVideoId(""); setNotice("Depoimento criado como rascunho."); await refresh(); } });
   const change = useMutation({ mutationFn: ({ item, body }: { item: Testimonial; body: object }) => send(`/testimonials/${item.id}`, "PATCH", { revision: item.revision, ...body }),
     onSuccess: refresh });
   const remove = useMutation({ mutationFn: (item: Testimonial) => send(`/testimonials/${item.id}?revision=${item.revision}`, "DELETE"), onSuccess: refresh });
   const reorder = useMutation({ mutationFn: (ids: string[]) => send("/testimonials/order", "PUT", { ids }), onSuccess: refresh });
   return <main className="stock-page automotive-media">
     <header className="stock-header"><div><h1>Depoimentos</h1><p>Use somente relatos reais. A autorização é exigida antes de publicar pessoas identificáveis.</p></div></header>
-    {canManage && <form className="stock-form" onSubmit={event => { event.preventDefault(); create.mutate(); }}><fieldset><legend>Novo depoimento</legend>
+    {canManage && <div><Button className="primary" onClick={() => { create.reset(); setCreating(true); }}>Novo depoimento</Button></div>}
+    {canManage && creating && <Modal drawer title="Novo depoimento" busy={create.isPending} close={() => {
+      setCreating(false); setTitle(""); setDisplayName(""); setDescription(""); setVideoId("");
+    }}>
+    <form className="stock-form" onSubmit={event => { event.preventDefault(); create.mutate(); }}><fieldset><legend>Dados do depoimento</legend>
       <label className="field">Vídeo<select className="input" required value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">Selecione um vídeo pronto</option>
         {(videos.data ?? []).filter(video => video.state === "ready").map(video => <option key={video.id} value={video.id}>{video.title} {video.published ? "(publicado)" : "(rascunho)"}</option>)}</select></label>
       <label className="field">Título<input className="input" maxLength={160} required value={title} onChange={event => setTitle(event.target.value)} /></label>
       <label className="field">Nome público (opcional)<input className="input" maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
       <label className="field">Descrição<textarea className="input" maxLength={2000} value={description} onChange={event => setDescription(event.target.value)} /></label>
       <Button className="primary" type="submit" disabled={create.isPending || !videoId || !title.trim()}>Criar rascunho</Button>
-    </fieldset></form>}
-    {notice && <p role="status">{notice}</p>}{create.isError && <p role="alert">{create.error.message}</p>}{change.isError && <p role="alert">{change.error.message}</p>}
+    </fieldset></form>
+    {create.isError && <p role="alert">{create.error.message}</p>}
+    </Modal>}
+    {notice && <p role="status">{notice}</p>}{change.isError && <p role="alert">{change.error.message}</p>}
     {query.isPending ? <Loading>Carregando depoimentos…</Loading> : query.isError ? <p role="alert">Não foi possível carregar os depoimentos.</p> : query.data.length === 0 ? <p>Nenhum depoimento cadastrado.</p> :
       <section className="commercial-cards">{query.data.map((item, index) => <article className="stock-card" key={item.id}>
         {item.posterUrl && <img src={item.posterUrl} alt="Capa do vídeo associado" loading="lazy" />}{item.playbackUrl && <video controls preload="none" poster={item.posterUrl || undefined} src={item.playbackUrl} />}

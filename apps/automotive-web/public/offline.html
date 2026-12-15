@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#141414">
+  <title>Sem conexão | Guara Motors</title>
+  <style>
+    body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#f3f4f6; color:#141414; font:1rem/1.6 system-ui,sans-serif }
+    main { width:min(28rem,100% - 3rem) }
+    img { border-radius:16px; background:white }
+    h1 { line-height:1.2; letter-spacing:-.03em }
+    button { border:0; background:#2454cf; color:white; padding:12px 20px; font:inherit; font-weight:600; border-radius:10px; cursor:pointer }
+    button:focus-visible { outline:3px solid currentColor; outline-offset:-6px }
+    @media(prefers-color-scheme:dark){body{background:#141414;color:#f3f4f6}}
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/icons/guara-192.png" alt="Guara Motors" width="64" height="64">
+    <h1>Sem conexão</h1>
+    <p>Confira sua conexão para consultar os veículos, preços e horários atualizados.</p>
+    <button type="button">Tentar novamente</button>
+  </main>
+  <script>document.querySelector("button").addEventListener("click", () => location.reload());</script>
+</body>
+</html>

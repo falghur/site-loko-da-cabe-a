@@ -1,3 +1,5 @@
+import { ArrowUpRight } from "lucide-react";
+import { navigationGroups } from "../../../app/navigation-groups";
 import "./automotive.css";
 import { Link, Route, Routes } from "react-router-dom";
 import { Feedback } from "../../../components/ui";
@@ -18,15 +20,25 @@ import { ArrivalsPage, VisitsPage } from "./commercial";
 
 const root = "/automotive";
 export function InventoryRoutes({ user, organization, setDirty }: { user: Identity; organization: Organization | null; setDirty: (dirty: boolean) => void }) {
-  const denied = <Feedback title="Acesso negado" error><p>O vínculo ativo não permite abrir esta página.</p><Link to="/">Voltar à visão geral</Link></Feedback>;
+  const denied = <Feedback title="Acesso negado" error><p>O vínculo ativo não permite abrir esta página.</p><Link to="/">Voltar ao início</Link></Feedback>;
   const links = inventoryLinks(organization);
   if (!organization?.automotiveAccess) return denied;
   const read = can(organization, "vehicles.read");
   const create = can(organization, "vehicles.create");
   return <InventoryContext.Provider value={{ user, organization, setDirty }}>
     <Routes>
-      <Route index element={links.length ? <div className="stock-page"><h1>Automotive</h1><p>{organization.name}</p>
-        <div className="stock-actions">{links.map(({ path, name }) => <Link className="button" to={path} key={path}>{name}</Link>)}</div></div>
+      <Route index element={links.length ? <div className="stock-page">
+        <header className="admin-page-heading"><div><h1>Gestão de veículos</h1><p>{organization.name}</p></div></header>
+        <div className="module-directory">
+          {navigationGroups(root, links).map(({ name, Icon, entries }) =>
+            <section key={name} className="panel">
+              <h2><Icon size={20} aria-hidden="true"/>{name}</h2>
+              {entries.map(entry => <Link to={entry.path} key={entry.path}>
+                {name === entry.name ? "Abrir " + entry.name.toLocaleLowerCase("pt-BR") : entry.name}<ArrowUpRight size={16} aria-hidden="true"/>
+              </Link>)}
+            </section>)}
+        </div>
+      </div>
         : <ModuleOverview module={automotive} organization={organization} />} />
       <Route path="vehicles" element={read ? <InventoryList /> : denied} />
       <Route path="vehicles/new" element={create ? <VehicleForm key="new" /> : denied} />

@@ -1,0 +1,16 @@
+---
+import type { PublicCommercialSettings } from "../features/catalog/contacts";
+interface Props { settings: PublicCommercialSettings | null }
+const { settings } = Astro.props;
+---
+<div class="store-info">
+  {settings?.address && <div>
+    <h2>Endereço</h2>
+    <address>{settings.address}</address>
+  </div>}
+  {settings?.businessHours && <div>
+    <h2>Horário de atendimento</h2>
+    <p>{settings.businessHours}</p>
+  </div>}
+  <a href="/agendar-visita/">Agendar visita →</a>
+</div>

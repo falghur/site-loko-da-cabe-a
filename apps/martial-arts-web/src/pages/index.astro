@@ -1,6 +1,5 @@
 ---
 import TrainingCards from '../components/TrainingCards.astro';
-import SchoolContacts from '../components/SchoolContacts.astro';
 import Base from '../layouts/Base.astro';
 import ContentState from '../components/ContentState.astro';
 import CrossPromotion from '../components/CrossPromotion.astro';
@@ -27,22 +26,25 @@ const products = store?.items.slice(0, 3) ?? [];
 const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).slice(0, 3);
 ---
 
-<Base title="Início" description={school?.introduction || 'Conheça a escola de artes marciais.'} schoolName={school?.name} configured={!!school}>
+<Base title="Início" description={school?.introduction || 'Conheça a escola de artes marciais.'} school={school}>
   <section class="sports-hero">
     <div class="sports-wrap sports-hero-grid">
       <div>
-        <p class="eyebrow">{school?.name ?? 'Escola de artes marciais'}</p>
-        <h1>Disciplina.<br />Força.<br /><em>Evolução.</em></h1>
-        {school?.homepageText && <p class="public-lead">{school.homepageText}</p>}
+        <p class="eyebrow">Tradição contemporânea</p>
+        <h1>Disciplina que transforma. Conhecimento que permanece.</h1>
+        <p class="public-lead">Desenvolva seu potencial através das artes marciais, cultivando equilíbrio, confiança, respeito e evolução pessoal.</p>
         <div class="public-actions">
-          {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>}
-          {disciplines.length > 0 && <a class="button secondary" href="#turmas">Conheça as turmas</a>}
+          {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Aula experimental →</a>}
+          {disciplines.length > 0 && <a class="button secondary" href="#turmas">Ver modalidades</a>}
         </div>
+        {disciplines.length > 0 && <div class="hero-disciplines">
+          {disciplines.map(d => <a href={`/modalidades/${d.slug}/`}>{d.name}</a>)}
+        </div>}
       </div>
       <div class:list={['sports-hero-art', data?.sectionImages.homepageHero && 'sports-hero-photo']}>
         {data?.sectionImages.homepageHero ?
           <img src={`/media/${data.sectionImages.homepageHero.id}/main`} alt={data.sectionImages.homepageHero.alt} fetchpriority="high" decoding="async" /> :
-          school && <><img class="sports-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" /><img class="sports-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" /></>}
+          <img src="/images/tradicao.webp" width="1536" height="1024" alt="Ilustração de um praticante de Kung Fu em uma paisagem de montanhas" fetchpriority="high" />}
       </div>
     </div>
   </section>
@@ -50,7 +52,9 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
   {result.state !== 'ready' && <section class="section"><ContentState state={result.state} /></section>}
   {disciplines.length > 0 && <section class="section" id="turmas" aria-labelledby="home-modalities">
     <p class="eyebrow">Modalidades</p>
-    <h2 id="home-modalities">Escolha sua <em>turma.</em></h2>
+    <div class="section-title"><h2 id="home-modalities">Explore cada turma</h2>
+      <a href="/modalidades/">Todas as modalidades →</a>
+    </div>
     <TrainingCards disciplines={disciplines} />
   </section>}
 
@@ -58,23 +62,23 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <div class="sports-about-art">
       {data?.sectionImages.aboutSchool ?
         <img src={`/media/${data.sectionImages.aboutSchool.id}/main`} alt={data.sectionImages.aboutSchool.alt} loading="lazy" /> :
-        <><img class="sports-logo-dark" src="/branding/shen-zhen-tao-dark.webp" alt="" /><img class="sports-logo-light" src="/branding/shen-zhen-tao-light.webp" alt="" /></>}
+        <div class="training-art" aria-hidden="true"></div>}
     </div>
     <div>
-      <p class="eyebrow">A escola</p><h2 id="home-school">Mais que treino.<br /><em>Um caminho.</em></h2>
-      {school.introduction && <p>{school.introduction}</p>}{school.philosophy && <p>{school.philosophy}</p>}
+      <p class="eyebrow">A escola</p><h2 id="home-school">Tradição marcial vivida com serenidade e propósito</h2>
+      {school.homepageText && <p>{school.homepageText}</p>}{school.introduction && <p>{school.introduction}</p>}{school.philosophy && <p>{school.philosophy}</p>}
       <a class="button secondary" href="/sobre/">Conheça a escola ↗</a>
     </div>
   </section>}
   {disciplines.some(item => item.benefits) && <section class="section" aria-labelledby="benefits-title">
-    <h2 id="benefits-title">Benefícios da prática</h2>
+    <h2 id="benefits-title">O que se constrói a cada treino</h2>
     <div class="cards">{disciplines.filter(item => item.benefits).map(item => <article class="empty"><h3>{item.name}</h3><p>{item.benefits}</p></article>)}</div>
   </section>}
 
   {hasSchedule && <section class="section border" aria-labelledby="home-classes">
-    <h2 id="home-classes">Turmas e horários</h2>
+    <h2 id="home-classes">Horários de treinamento</h2>
     <PublicSchedule schedule={schedule} />
-    <a class="button secondary" href="/horarios/">Ver agenda publicada</a>
+    <a class="button secondary" href="/horarios/">Consultar horários</a>
   </section>}
 
   {!!data?.instructors.length && <section class="section border" aria-labelledby="home-instructors">
@@ -98,12 +102,6 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
   </section>}
 
   <VideoGallery videos={homepageVideos} compact />
-  <section class="section sports-services" aria-label="Serviços da escola">
-    <article><h2>Horários</h2><a href="/horarios/">Consultar horários →</a></article>
-    <article><h2>Portal do Aluno</h2><a href="/portal/">Acessar Portal →</a></article>
-    <article><h2>Loja da escola</h2><a href="/loja/">Visitar loja →</a></article>
-  </section>
-
   {products.length > 0 && <section class="section border" aria-labelledby="home-store">
     <h2 id="home-store">Loja da escola</h2>
     <div class="cards">
@@ -116,14 +114,15 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <a class="button secondary" href="/loja/">Ver catálogo</a>
   </section>}
 
-  <section class="section public-contact" aria-labelledby="home-contact">
-    <h2 id="home-contact">O próximo passo começa com você.</h2>
-    <p>Fale com a escola para saber como começar ou pedir informações sobre matrícula.</p>
-    <div class="public-actions">
-      <a class="button" href="/contato/">Falar com a escola</a>
-      {school?.experimentalEnabled && <a class="button secondary" href="/contato/#aula-experimental">Solicitar aula experimental ↗</a>}
-    </div>
-    <SchoolContacts school={school} />
-  </section>
   <CrossPromotion promotion={promotion} />
+  <section class="section school-invitation" aria-labelledby="home-contact">
+    <div>
+      <h2 id="home-contact">Quer conhecer a escola?</h2>
+      <p>Fale com a equipe sobre as turmas, os horários e a matrícula.</p>
+    </div>
+    <div class="public-actions">
+      <a class="invitation-link" href="/contato/">Falar com a escola</a>
+      {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>}
+    </div>
+  </section>
 </Base>

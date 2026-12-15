@@ -1,8 +1,13 @@
 ---
+import { isStitch } from "../features/storefront/stitch";
 import type { VisitTimeRules } from "../features/catalog/visit-times";
 type Schedule = VisitTimeRules;
 type Props = { schedule: Schedule; vehicleSlug?: string | null; upcomingArrivalId?: string | null; context?: string };
 const { schedule, vehicleSlug = null, upcomingArrivalId = null, context } = Astro.props;
+const arrivalTitle = isStitch(Astro.originPathname) && upcomingArrivalId && !vehicleSlug ? context : undefined;
+const message = vehicleSlug && context
+  ? `Gostaria de agendar uma visita para conhecer o veículo ${context}.`
+  : arrivalTitle ? `Gostaria de conversar sobre a próxima chegada: ${arrivalTitle}.` : "";
 const submissionKey = crypto.randomUUID();
 const dayNames = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const weekdays = schedule.weekdays.map(day => dayNames[day % 7]).join(", ");
@@ -20,9 +25,9 @@ const weekdays = schedule.weekdays.map(day => dayNames[day % 7]).join(", ");
     <label>Nome completo<input class="form-control" name="name" autocomplete="name" maxlength="120" required /></label>
     <label>WhatsApp ou telefone<input class="form-control" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(42) 99999-9999" maxlength="32" required /></label>
     <label>E-mail (opcional)<input class="form-control" name="email" type="email" autocomplete="email" maxlength="254" /></label>
-    <label>Motivo da visita<select class="form-control" name="purpose" required><option value="store">Conhecer a loja</option><option value="vehicle" selected={Boolean(vehicleSlug)}>Conhecer um veículo</option>
+    <label>Motivo da visita<select class="form-control" name="purpose" required><option value="store">Conhecer a loja</option><option value="vehicle" selected={Boolean(vehicleSlug || arrivalTitle)}>{arrivalTitle ? "Conversar sobre a próxima chegada" : "Conhecer um veículo"}</option>
       <option value="negotiation">Conversar sobre uma negociação</option><option value="trade_in">Avaliar possibilidade de troca</option><option value="other">Outro</option></select></label>
-    <label class="visit-full">Observações (opcional)<textarea class="form-control" name="observations" maxlength="2000" rows="3"></textarea></label>
+    <label class="visit-full">Observações (opcional)<textarea class="form-control" name="observations" maxlength="2000" rows="3">{message}</textarea></label>
     <label class="visit-privacy"><input name="privacyAccepted" type="checkbox" required /> Autorizo o uso dos dados para responder a esta solicitação de visita.</label>
     <label class="visit-honeypot" aria-hidden="true">Deixe vazio<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
     <p class="form-message" data-visit-feedback role="status" aria-live="polite"></p><button class="market-button" type="submit" disabled>Solicitar visita</button>

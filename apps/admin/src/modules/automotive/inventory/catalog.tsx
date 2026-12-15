@@ -33,7 +33,7 @@ export function EntryDialog({ kind, entry, startBrand, startCategory, close, sav
       ...(kind === "features" ? { category: data.get("category") || null } : {}) };
     mutation.mutate(body, { onSuccess: (value) => { void invalidate(); saved(value); } });
   }
-  return <Modal title={`${entry ? "Editar" : "Cadastrar"} ${singular[kind]}`} close={close} busy={mutation.isPending}>
+  return <Modal drawer title={`${entry ? "Editar" : "Cadastrar"} ${singular[kind]}`} close={close} busy={mutation.isPending}>
     <form className="stock-dialog-form" onSubmit={submit}>
       <label className="field">Nome<input autoFocus className="input" name="name" defaultValue={entry?.name} required maxLength={100} /></label>
       {kind === "models" && <>

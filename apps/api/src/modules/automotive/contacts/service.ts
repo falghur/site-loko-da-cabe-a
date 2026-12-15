@@ -106,6 +106,22 @@ export class AutomotiveContacts {
     });
   }
 
+  async notifications(org: string, permissions: string[]) {
+    const sources = [];
+    if (permissions.includes("automotive.leads.read")) sources.push(sql`
+      SELECT 'leads' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.automotive_leads WHERE organization_id=${org} AND status='new' HAVING count(*) > 0`);
+    if (permissions.includes("automotive.visits.read")) sources.push(sql`
+      SELECT 'visits' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.visit_appointments WHERE organization_id=${org} AND status='requested' HAVING count(*) > 0`);
+    if (permissions.includes("automotive.leads.read")) sources.push(sql`
+      SELECT 'radar' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.vehicle_radar_interests WHERE organization_id=${org} AND state='active' AND (expires_at IS NULL OR expires_at>now()) HAVING count(*) > 0`);
+    if (!sources.length) return [];
+    const { rows } = await this.db.execute(sql`${sql.join(sources, sql` UNION ALL `)} ORDER BY latest DESC`);
+    return rows;
+  }
+
   async list(org: string, query: z.infer<typeof leadListQuery>) {
     const parts = [sql`l.organization_id=${org}`];
     if (query.status) parts.push(sql`l.status=${query.status}`);

@@ -3,5 +3,27 @@ import Base from "../../layouts/Base.astro";
 import { PortalApp } from "../../components/PortalApp";
 ---
 <Base title="Recuperar acesso" description="Redefinição de senha do portal escolar." privatePage>
-  <section class="section portal-section"><PortalApp client:load mode="recover" /></section>
+  <section class="section portal-section portal-recovery"><PortalApp client:load mode="recover" /></section>
 </Base>
+
+<style>
+  :global(body.portal-page):has(.portal-recovery) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  :global(main):has(> .portal-recovery) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  :global(html[data-portal-theme] .portal-page) .portal-section.portal-recovery {
+    flex: 1;
+    min-height: 0;
+    align-content: center;
+    padding-block: clamp(1rem, 4vh, 3rem);
+  }
+  .portal-recovery :global(.portal-panel) {
+    margin-block: 0;
+  }
+</style>

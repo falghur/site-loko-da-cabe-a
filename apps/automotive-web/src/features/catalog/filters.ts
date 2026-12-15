@@ -12,6 +12,8 @@ function cents(value: string): string | undefined {
   return amount <= BigInt(Number.MAX_SAFE_INTEGER) ? String(amount) : undefined;
 }
 
+export const pageSizes = ["12", "24", "48"];
+
 export function catalogFilters(query: URLSearchParams) {
   const search = query.get("search")?.trim().slice(0, 100) ?? "";
   const brand = query.get("brand")?.trim().slice(0, 100) ?? "";
@@ -22,6 +24,8 @@ export function catalogFilters(query: URLSearchParams) {
   const sort = query.get("sort") || "availability";
   const min = query.get("min")?.trim() ?? "";
   const max = query.get("max")?.trim() ?? "";
+  const size = query.get("pageSize") ?? "";
+  const pageSize = pageSizes.includes(size) ? size : pageSizes[0];
   const rawPage = query.get("page") ?? "1";
   const page = /^\d{1,5}$/.test(rawPage) ? Number(rawPage) : 0;
   const minPrice = min ? cents(min) : undefined;
@@ -33,7 +37,7 @@ export function catalogFilters(query: URLSearchParams) {
     (minPrice !== undefined && maxPrice !== undefined && BigInt(minPrice) > BigInt(maxPrice)) ||
     page < 1 || page > 10_000;
   const values = { search, brand, model, category, bodyType, status, sort, min, max };
-  const params = { search, brand, model, category, bodyType, status, sort, minPrice, maxPrice, page: String(page), pageSize: "12" };
+  const params = { search, brand, model, category, bodyType, status, sort, minPrice, maxPrice, page: String(page), pageSize };
   const api = Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])));
   return { values, api, invalid, page, active: Object.entries(values).some(([key, value]) => key !== "sort" && value !== "") };
 }

@@ -120,6 +120,7 @@ try {
     process.exitCode = 0;
   } else {
   await open('categories');
+  await button('Nova categoria').click();
   await page.getByLabel('Nome', { exact: true }).fill('Categoria sintética');
   await button('Salvar categoria').click();
   await page.getByRole('cell', { name: 'Categoria sintética' }).waitFor();
@@ -145,6 +146,7 @@ try {
   await capture(page, 'painel-tema-escuro');
   await button('Usar tema claro').click();
   await open('products');
+  await button('Cadastrar produto').click();
   await page.getByLabel('Nome', { exact: true }).fill('Produto sintético');
   await page.getByLabel('Endereço público').fill('produto-sintetico');
   await page.locator('select[name=category]').selectOption({ label: 'Categoria sintética editada' });

@@ -1,9 +1,12 @@
+import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 import node from "@astrojs/node";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   output: "server",
+  prefetch: false,
+  integrations: [react()],
   adapter: node({ mode: "standalone" }),
   session: false,
   vite: {

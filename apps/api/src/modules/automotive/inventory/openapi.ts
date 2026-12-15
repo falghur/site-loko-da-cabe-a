@@ -152,6 +152,14 @@ const adminLead = { type: "object", properties: { id, vehicleId: { ...nullableTe
   createdAt: { type: "string", format: "date-time" }, updatedAt: { type: "string", format: "date-time" } } };
 
 export const inventoryOpenApi = {
+  [admin + "/notifications"]: {
+    get: operation("Pendências autorizadas da agência", { type: "array", items: {
+      type: "object", required: ["source", "total", "latest"], properties: {
+        source: { enum: ["leads", "visits", "radar"] }, total: { type: "integer", minimum: 1 },
+        latest: { type: "string", format: "date-time" },
+      },
+    } }, [], read("admin.access")),
+  },
   "/public/automotive/settings": { get: operation("Consultar dados comerciais públicos", { type: "object", properties: {
     settings: { anyOf: [contactSettings, { type: "null" }] },
   } }, [{ name: "organization", in: "query", required: true, schema: id }]) },

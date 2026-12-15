@@ -7,6 +7,8 @@ import { App } from "./app/app";
 import "./styles/admin.css";
 import "./styles/inventory.css";
 import "./styles/foundation.css";
+import "./styles/navigation.css";
+import "./styles/workspace.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Elemento raiz da administração ausente.");

@@ -26,12 +26,20 @@ try{
  await page.getByRole('button',{name:'Trocar organização'}).click();await page.getByRole('menuitem',{name:'Martial Arts Smoke',exact:true}).click();
  await page.goto('http://admin.localhost:5173/martial-arts/achievements');
  await page.getByRole('button',{name:'Nova conquista',exact:true}).click();await page.getByLabel('Nome',{exact:true}).fill(title);
+ const editor = page.getByRole('dialog');
+ for (const [name, symbol] of Object.entries({ Distintivo: '✦', Medalha: '✧', Estrela: '★', Escudo: '⬡', Coração: '♥', Alvo: '◎' })) {
+   const radio = editor.getByRole('radio', { name, exact: true });
+   await radio.check();
+   assert.ok(await radio.isChecked());
+   assert.equal(await editor.locator('.achievement-icons strong span').innerText(), symbol);
+ }
  await page.locator('form').getByLabel('Regra').selectOption('manual');
  const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/definitions'));
  await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();const response=await saved;assert.equal(response.status(),201);
  announcement=(await db.query('SELECT id FROM platform.achievement_definitions WHERE organization_id=$1 AND name=$2',[org,title])).rows[0]?.id;assert.ok(announcement);
  for(const state of ['active','archived']){
  const row=page.getByRole('row').filter({hasText:title});await row.getByRole('button',{name:'Editar',exact:true}).click();
+ assert.ok(await editor.getByRole('radio', {name: 'Alvo'}).isChecked());
  await page.locator('form').getByLabel('Estado').selectOption(state);
  const update=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/'+announcement));
  await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();assert.equal((await update).status(),200);

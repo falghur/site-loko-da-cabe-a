@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "name": "Guara Motors",
+  "short_name": "Guara Motors",
+  "description": "Consulte o estoque, acompanhe as próximas chegadas e solicite uma visita.",
+  "lang": "pt-BR",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#141414",
+  "icons": [
+    { "src": "/icons/guara-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/guara-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,3 +1,5 @@
+import { Modal } from "../../components/modal";
+import { useStudentSearch } from "./student-search";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
@@ -31,6 +33,7 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
   const [editing, setEditing] = useState("");
   const [eventId, setEventId] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const studentSearch = useStudentSearch();
   const [eligible, setEligible] = useState<EligibleStudent[]>([]);
   const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
   const [replacementId, setReplacementId] = useState("");
@@ -102,7 +105,7 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
   }
   function editTemplate(item: Template) {
     setEditing(item.id); setDraft({ title: item.title, certificateType: item.certificateType, bodyText: item.bodyText, workloadHours: Number(item.workloadHours), instructorName: item.instructorName, instructorTitle: item.instructorTitle, active: item.active, revision: item.revision });
-    setTemplateEditorOpen(true); setActiveTab("templates");
+    setNotice(""); setTemplateEditorOpen(true); setActiveTab("templates");
   }
   function startReplacement(item: Certificate) {
     setReplacementId(item.id); setReplacementStudentId(item.studentId); setActiveTab("issue");
@@ -131,8 +134,9 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
         {busy && eventId && templateId && eligible.length === 0 && <Loading>Consultando participação oficial…</Loading>}
         {eligible.length > 0 ? <>
           <p className="school-inline-note">{eligible.length} participante(s) são elegíveis para este modelo e evento.</p>
-          <div className="school-action-row"><Button type="button" onClick={() => setSelectedStudents(eligible.map(item => item.id))}>Selecionar todos</Button><Button type="button" onClick={() => setSelectedStudents([])}>Limpar seleção</Button></div>
-          <SchoolTable label="Participantes elegíveis para certificado" columns={["Selecionar", "Aluno", "Participação"]}>{eligible.map(item => <tr key={item.id}>
+          {studentSearch.field()}
+          <div className="school-action-row"><Button type="button" onClick={() => setSelectedStudents(eligible.map(item => item.id))}>Selecionar todos ({eligible.length})</Button><Button type="button" onClick={() => setSelectedStudents([])}>Limpar seleção</Button></div>
+          <SchoolTable label="Participantes elegíveis para certificado" columns={["Selecionar", "Aluno", "Participação"]}>{eligible.filter(item => studentSearch.matches(item.name)).map(item => <tr key={item.id}>
             <td><input aria-label={`Selecionar ${item.name}`} type="checkbox" checked={selectedStudents.includes(item.id)} disabled={Boolean(replacementId) && item.id !== replacementStudentId}
               onChange={event => setSelectedStudents(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} /></td>
             <td>{item.name}</td><td><SchoolStatus tone="positive">Participação verificada</SchoolStatus></td>
@@ -150,8 +154,10 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
     <SchoolTabPanel id="school-certificates-panel-templates" tabId="school-certificates-tab-templates" active={activeTab === "templates"}>
       {canManage && <section className="school-panel">
         <div className="school-section-heading"><div><h2>{editing ? "Editar modelo" : "Modelos de certificado"}</h2><p>O nome do aluno e os dados do evento entram no PDF pelo fluxo de emissão existente.</p></div>
-          <Button className="primary" onClick={() => { setDraft(blankTemplate()); setEditing(""); setTemplateEditorOpen(value => !value); }}>{templateEditorOpen ? "Fechar formulário" : "Novo modelo"}</Button></div>
-        {templateEditorOpen && <form onSubmit={event => void saveTemplate(event)}>
+          <Button className="primary" onClick={() => { setDraft(blankTemplate()); setEditing(""); setNotice(""); setTemplateEditorOpen(true); }}>{templateEditorOpen ? "Fechar formulário" : "Novo modelo"}</Button></div>
+        {templateEditorOpen && <Modal drawer title={editing ? "Editar modelo" : "Novo modelo"} busy={busy} close={() => { setEditing(""); setTemplateEditorOpen(false); }}>
+          {notice && <p role="alert">{notice}</p>}
+          <form onSubmit={event => void saveTemplate(event)}>
           <fieldset className="school-form-section"><legend>Conteúdo e responsável</legend>
             <div className="school-form-grid">
               <label>Título<Input required maxLength={160} value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} /></label>
@@ -164,7 +170,7 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
             </div>
           </fieldset>
           <div className="school-action-row"><Button className="primary" disabled={busy}>Salvar modelo</Button><Button type="button" onClick={() => { setDraft(blankTemplate()); setEditing(""); }}>Limpar</Button></div>
-        </form>}
+        </form></Modal>}
         {templates.data.length ? <SchoolTable label="Modelos de certificado" columns={["Modelo", "Tipo", "Carga horária", "Responsável", "Estado", "Ação"]}>{templates.data.map(item => <tr key={item.id}>
           <td><strong>{item.title}</strong><small>{item.bodyText}</small></td><td>{typeLabels[item.certificateType]}</td><td>{item.workloadHours} h</td><td>{item.instructorName}<small>{item.instructorTitle}</small></td>
           <td><SchoolStatus tone={item.active ? "positive" : "neutral"}>{item.active ? "Ativo" : "Arquivado"}</SchoolStatus></td><td><Button onClick={() => editTemplate(item)}>Editar</Button></td>

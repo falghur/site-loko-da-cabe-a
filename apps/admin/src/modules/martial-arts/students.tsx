@@ -1,3 +1,5 @@
+import { CircleCheck, X } from "lucide-react";
+import { Modal } from "../../components/modal";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -36,37 +38,79 @@ const blankStudent: StudentFormValues = {
   observations: "", observationsRevision: 0, status: "active",
 };
 
-function StudentForm({ org, user, initial, revision, onSaved, canReadEmergency, canWriteEmergency, canReadSensitive, canWriteSensitive }: {
-  org: Organization; user: Identity; initial: StudentFormValues & { id?: string }; revision: number; onSaved: () => Promise<unknown>;
+type GuardianDraft = {
+  guardianMode: "none" | "new" | "existing";
+  guardianId: string;
+  guardianName: string;
+  guardianPhone: string;
+  guardianEmail: string;
+  relationship: string;
+  authorizedContact: boolean;
+  responsiblePayer: boolean;
+};
+
+type CreatedStudent = { id: string; name: string; linked: boolean };
+
+function StudentForm({ org, user, initial, revision, onSaved, onBusy, canReadEmergency, canWriteEmergency, canReadSensitive, canWriteSensitive }: {
+  org: Organization; user: Identity; initial: StudentFormValues & { id?: string }; revision: number; onSaved: (student: CreatedStudent) => Promise<unknown>; onBusy?: (busy: boolean) => void;
   canReadEmergency: boolean; canWriteEmergency: boolean; canReadSensitive: boolean; canWriteSensitive: boolean;
 }) {
   const [message, setMessage] = useState("");
-  const form = useForm<StudentFormValues>({ defaultValues: initial });
+  const form = useForm<StudentFormValues & GuardianDraft>({ defaultValues: {
+    ...initial, guardianMode: "none", guardianId: "", guardianName: "", guardianPhone: "", guardianEmail: "",
+    relationship: "", authorizedContact: false, responsiblePayer: false,
+  } });
+  const [guardianPage, setGuardianPage] = useState(1);
+  const mode = form.watch("guardianMode");
+  const allowGuardian = !initial.id && canWriteEmergency;
+  const guardians = useQuery({
+    queryKey: ["school", user.id, org.id, "guardians", guardianPage],
+    enabled: allowGuardian && mode === "existing",
+    queryFn: async ({ signal }) => guardianPageSchema.parse(await (await adminRequest(
+      `/admin/martial-arts/${org.id}/guardians?page=${guardianPage}`, { signal },
+    )).json()),
+  });
+  function changePage(page: number) {
+    form.setValue("guardianId", "");
+    setGuardianPage(page);
+  }
   const id = initial.id;
   return <form className="stock-form student-form" onSubmit={form.handleSubmit(async (value) => {
     try {
+      onBusy?.(true);
+      setMessage("");
+      const guardian = allowGuardian && value.guardianMode !== "none" ? {
+        person: value.guardianMode === "existing" ? { guardianId: value.guardianId } : {
+          name: value.guardianName, phone: value.guardianPhone, email: value.guardianEmail || null,
+        },
+        relationship: value.relationship, authorizedContact: value.authorizedContact, responsiblePayer: value.responsiblePayer,
+      } : undefined;
       const saved = await adminRequest(`/admin/martial-arts/${org.id}/students${id ? `/${id}` : ""}`, {
         method: id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
-        body: JSON.stringify({ revision: id ? revision : 0, fullName: value.fullName, preferredName: value.preferredName || null,
+        body: JSON.stringify({
+          guardian,
+          emergencyContact: !id && canWriteEmergency && value.emergencyContact ? value.emergencyContact : undefined,
+          observations: !id && canWriteSensitive && value.observations ? value.observations : undefined,
+          revision: id ? revision : 0, fullName: value.fullName, preferredName: value.preferredName || null,
           dateOfBirth: value.dateOfBirth, status: value.status,
           phone: value.phone || null, email: value.email || null, address: value.address || null,
           externalStudentIdentifier: value.externalStudentIdentifier || null, enrollmentDate: value.enrollmentDate || null }),
       });
       const studentId = id ?? z.object({ id: z.uuid() }).parse(await saved.json()).id;
-      if (canWriteEmergency && (value.emergencyContact !== (initial.emergencyContact ?? "") || (!id && value.emergencyContact !== ""))) await adminRequest(`/admin/martial-arts/${org.id}/students/${studentId}/emergency-contact`, {
+      if (id && canWriteEmergency && value.emergencyContact !== (initial.emergencyContact ?? "")) await adminRequest(`/admin/martial-arts/${org.id}/students/${studentId}/emergency-contact`, {
         method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
         body: JSON.stringify({ revision: initial.emergencyRevision, value: value.emergencyContact || null }),
       });
-      if (canWriteSensitive && (value.observations !== (initial.observations ?? "") || (!id && value.observations !== ""))) await adminRequest(`/admin/martial-arts/${org.id}/students/${studentId}/observations`, {
+      if (id && canWriteSensitive && value.observations !== (initial.observations ?? "")) await adminRequest(`/admin/martial-arts/${org.id}/students/${studentId}/observations`, {
         method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
         body: JSON.stringify({ revision: initial.observationsRevision, value: value.observations || null }),
       });
       setMessage("Dados do aluno salvos.");
-      await onSaved();
+      await onSaved({ id: studentId, name: value.fullName.trim(), linked: Boolean(guardian) });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível salvar; atualize os dados e tente novamente.");
-    }
+    } finally { onBusy?.(false); }
   })}>
     <fieldset className="school-panel school-form-grid"><legend>Identificação</legend>
     <label>Nome completo *<input required maxLength={150} autoComplete="name" placeholder="Nome e sobrenome" {...form.register("fullName")}/></label>
@@ -77,14 +121,49 @@ function StudentForm({ org, user, initial, revision, onSaved, canReadEmergency, 
     <label>E-mail<input type="email" maxLength={254} {...form.register("email")}/></label>
     <label>Endereço<input maxLength={500} autoComplete="street-address" {...form.register("address")}/></label>
     {(canReadEmergency || canWriteEmergency) && <label>Contato de emergência (nome, vínculo e telefone)<input maxLength={300} readOnly={!canWriteEmergency} aria-describedby="student-emergency-contact-help" {...form.register("emergencyContact")}/><small id="student-emergency-contact-help">Informe somente o necessário para contato em uma emergência.</small></label>}
-    </fieldset><fieldset className="school-panel school-form-grid"><legend>Registro escolar</legend>
+    </fieldset>
+    {allowGuardian && <fieldset className="school-panel school-form-grid">
+      <legend>Responsável</legend>
+      <label className="school-form-wide">Vincular responsável
+        <select {...form.register("guardianMode")}>
+          <option value="none">Não vincular agora</option>
+          <option value="new">Cadastrar novo responsável</option>
+          <option value="existing">Escolher responsável cadastrado</option>
+        </select>
+      </label>
+      {mode === "new" && <>
+        <label className="school-form-wide">Nome do responsável *<input required maxLength={150} {...form.register("guardianName")} /></label>
+        <label>Telefone com DDD *<input type="tel" required maxLength={32} {...form.register("guardianPhone")} /></label>
+        <label>E-mail do responsável<input type="email" maxLength={254} {...form.register("guardianEmail")} /></label>
+      </>}
+      {mode === "existing" && <div className="school-form-wide">
+        <label>Responsável cadastrado *
+          <select required {...form.register("guardianId")}>
+            <option value="">{guardians.isPending ? "Carregando…" : guardians.data?.items.length ? "Selecione" : "Nenhum responsável encontrado"}</option>
+            {guardians.data?.items.map(item => <option key={item.id} value={item.id}>{item.name} · {item.phone}</option>)}
+          </select>
+        </label>
+        {guardians.isError && <p role="alert">Não foi possível carregar os responsáveis. <button type="button" onClick={() => void guardians.refetch()}>Tentar novamente</button></p>}
+        {(guardianPage > 1 || guardians.data?.hasNext) && <div className="stock-actions">
+          <button type="button" disabled={guardianPage === 1} onClick={() => changePage(guardianPage - 1)}>Anterior</button>
+          <span>Página {guardianPage}</span>
+          <button type="button" disabled={!guardians.data?.hasNext} onClick={() => changePage(guardianPage + 1)}>Próxima</button>
+        </div>}
+      </div>}
+      {mode !== "none" && <>
+        <label className="school-form-wide">Vínculo *<input required maxLength={100} {...form.register("relationship")} /></label>
+        <label><input type="checkbox" {...form.register("authorizedContact")} /> Autorizado para contato</label>
+        <label><input type="checkbox" {...form.register("responsiblePayer")} /> Responsável pelo pagamento</label>
+      </>}
+    </fieldset>}
+    <fieldset className="school-panel school-form-grid"><legend>Registro escolar</legend>
     <label>Identificador externo<input maxLength={100} placeholder="Matrícula em outro sistema (opcional)" {...form.register("externalStudentIdentifier")}/></label>
     <label>Data de ingresso<input type="date" {...form.register("enrollmentDate")}/></label>
     {(canReadSensitive || canWriteSensitive) && <label>Observações administrativas<textarea maxLength={4000} readOnly={!canWriteSensitive} aria-describedby="student-observations-help" {...form.register("observations")}/><small id="student-observations-help">Não registre informações de saúde aqui. Use o questionário privado de avaliação.</small></label>}
     <label>Situação<select {...form.register("status")}><option value="active">Ativo</option><option value="inactive">Inativo</option><option value="suspended">Suspenso</option><option value="former">Ex-aluno</option></select></label>
     </fieldset>
     <p role="status">{message}</p>
-    {org.permissions.includes("martial_arts.students.manage") && <button className="button" disabled={form.formState.isSubmitting}>{id ? "Salvar aluno" : "Criar aluno"}</button>}
+    {org.permissions.includes("martial_arts.students.manage") && <button className="button primary" disabled={form.formState.isSubmitting}>{id ? "Salvar aluno" : "Criar aluno"}</button>}
   </form>;
 }
 
@@ -154,6 +233,10 @@ function GuardianLink({ org, user, studentId, refresh }: { org: Organization; us
 
 export function StudentsPage({ org, user }: { org: Organization; user: Identity }) {
   const { studentId: selected } = useParams();
+  const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [created, setCreated] = useState<CreatedStudent | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -207,26 +290,75 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
           {org.permissions.includes("martial_arts.charges.read") && <Link className="button" to={`/martial-arts/finance?aluno=${selected}`}>Cobranças do aluno</Link>}
         </nav>
         {assignedPrecautions && <section id="orientacoes" className="school-panel"><AssignedPrecautions key={selected} org={org} user={user} subject="students" id={selected}/></section>}
-        <section id="dados-do-aluno" className="school-panel"><h2>Dados pessoais</h2>
+        <section id="dados-do-aluno" className="school-panel">
+          <div className="school-section-heading">
+            <h2>Dados pessoais</h2>
+            {org.permissions.includes("martial_arts.students.manage") &&
+              <button className="button" type="button" disabled={(canReadEmergency && !emergency.isSuccess) || (canReadSensitive && !observations.isSuccess)}
+                onClick={() => setEditingId(selected)}>Editar aluno</button>}
+          </div>
+          <dl className="student-profile">
+            <div><dt>Nome completo</dt><dd>{detail.data.student.fullName}</dd></div>
+            <div><dt>Nome preferido</dt><dd>{detail.data.student.preferredName || "—"}</dd></div>
+            <div><dt>Nascimento</dt><dd>{detail.data.student.dateOfBirth.slice(0, 10).split("-").reverse().join("/")}</dd></div>
+            <div><dt>Situação</dt><dd>{{active:"Ativo",suspended:"Suspenso",inactive:"Inativo",former:"Ex-aluno"}[detail.data.student.status]}</dd></div>
+            <div><dt>Telefone</dt><dd>{detail.data.student.phone || "—"}</dd></div>
+            <div><dt>E-mail</dt><dd>{detail.data.student.email || "—"}</dd></div>
+            <div><dt>Endereço</dt><dd>{detail.data.student.address || "—"}</dd></div>
+            <div><dt>Identificador externo</dt><dd>{detail.data.student.externalStudentIdentifier || "—"}</dd></div>
+            <div><dt>Data de ingresso</dt><dd>{detail.data.student.enrollmentDate?.slice(0, 10).split("-").reverse().join("/") || "—"}</dd></div>
+            {canReadEmergency && emergency.data?.value && <div><dt>Contato de emergência</dt><dd>{emergency.data.value}</dd></div>}
+            {canReadSensitive && observations.data?.value && <div><dt>Observações administrativas</dt><dd>{observations.data.value}</dd></div>}
+          </dl>
         {canReadEmergency && emergency.isPending ? <Loading>Carregando contato de emergência…</Loading> : emergency.isError ? <Feedback title="Contato de emergência indisponível" error/> : null}
         {canReadSensitive && observations.isPending ? <Loading>Carregando observações privadas…</Loading> : observations.isError ? <Feedback title="Observações privadas indisponíveis" error/> : null}
-        {(!canReadEmergency || emergency.isSuccess) && (!canReadSensitive || observations.isSuccess) && <StudentForm key={`${selected}:${detail.data.student.revision}:${emergency.data?.revision??0}:${observations.data?.revision??0}`} org={org} user={user} initial={{
+        {editingId === selected && org.permissions.includes("martial_arts.students.manage") &&
+          <Modal drawer title="Editar aluno" close={() => setEditingId("")} busy={saving}>
+          <StudentForm onBusy={setSaving} key={`${selected}:${detail.data.student.revision}:${emergency.data?.revision??0}:${observations.data?.revision??0}`} org={org} user={user} initial={{
           id: detail.data.student.id, fullName: detail.data.student.fullName, preferredName: detail.data.student.preferredName ?? "",
           dateOfBirth: detail.data.student.dateOfBirth.slice(0, 10), phone: detail.data.student.phone ?? "", email: detail.data.student.email ?? "",
           address: detail.data.student.address ?? "", externalStudentIdentifier: detail.data.student.externalStudentIdentifier ?? "",
           enrollmentDate: detail.data.student.enrollmentDate?.slice(0, 10) ?? "", emergencyContact: emergency.data?.value ?? "",
           emergencyRevision: emergency.data?.revision ?? 0, observations: observations.data?.value ?? "", observationsRevision: observations.data?.revision ?? 0,
           status: detail.data.student.status,
-        }} revision={detail.data.student.revision} onSaved={refresh} canReadEmergency={canReadEmergency} canWriteEmergency={canWriteEmergency} canReadSensitive={canReadSensitive} canWriteSensitive={canWriteSensitive}/>}
+        }} revision={detail.data.student.revision} onSaved={async () => { setEditingId(""); await refresh(); }} canReadEmergency={canReadEmergency} canWriteEmergency={canWriteEmergency} canReadSensitive={canReadSensitive} canWriteSensitive={canWriteSensitive}/>
+          </Modal>}
         </section>
         <section id="responsaveis" className="school-panel"><h2>Responsáveis vinculados</h2>
         {detail.data.guardians.length ? <ul>{detail.data.guardians.map((item) => <li key={item.id}>{item.name} · {item.relationship} · {item.phone}{item.authorizedContact ? " · autorizado para contato" : " · sem autorização de contato"}{item.responsiblePayer ? " · responsável pelo pagamento" : ""}</li>)}</ul> : <p>Nenhum responsável vinculado.</p>}
-        {org.permissions.includes("martial_arts.guardians.manage") && <><GuardianCreate org={org} user={user} refresh={refresh}/><GuardianLink org={org} user={user} studentId={selected} refresh={refresh}/></>}
+        {org.permissions.includes("martial_arts.guardians.manage") && <div className="stock-actions">
+          <GuardianCreate org={org} user={user} refresh={refresh}/>
+          <FormDialog title="Vincular responsável"><GuardianLink org={org} user={user} studentId={selected} refresh={refresh}/></FormDialog>
+        </div>}
         </section>
       </>}
     </> : <>
       <div className="stock-actions">
-        {org.permissions.includes("martial_arts.students.manage") && <FormDialog title="Novo aluno"><StudentForm org={org} user={user} initial={blankStudent} revision={0} onSaved={async () => { await refresh(); setPage(1); }} canReadEmergency={canReadEmergency} canWriteEmergency={canWriteEmergency} canReadSensitive={canReadSensitive} canWriteSensitive={canWriteSensitive}/></FormDialog>}
+        {org.permissions.includes("martial_arts.students.manage") && <>
+          <button className="button primary" type="button" onClick={() => setCreating(true)}>Novo aluno</button>
+          {creating && <Modal drawer title="Novo aluno" close={() => setCreating(false)} busy={saving}>
+            <StudentForm org={org} user={user} initial={blankStudent} revision={0} onBusy={setSaving}
+              onSaved={async student => {
+                setCreating(false);
+                setCreated(student);
+                setPage(1);
+                await refresh();
+              }}
+              canReadEmergency={canReadEmergency} canWriteEmergency={canWriteEmergency}
+              canReadSensitive={canReadSensitive} canWriteSensitive={canWriteSensitive} />
+          </Modal>}
+          {created && <Modal title="Aluno cadastrado" close={() => setCreated(null)}>
+            <button className="button icon-button form-close" type="button" aria-label="Fechar" onClick={() => setCreated(null)}><X size={18} /></button>
+            <div className="student-success">
+              <CircleCheck size={36} aria-hidden="true" />
+              <div><strong>{created.name}</strong><p>{created.linked ? "Cadastro concluído com o responsável vinculado." : "Cadastro concluído com sucesso."}</p></div>
+            </div>
+            <div className="stock-actions">
+              <Link className="button primary" to={`/martial-arts/students/${created.id}`} onClick={() => setCreated(null)}>Abrir ficha</Link>
+              <button type="button" className="button" onClick={() => { setCreated(null); setCreating(true); }}>Cadastrar outro aluno</button>
+            </div>
+          </Modal>}
+        </> }
         {org.permissions.includes("martial_arts.students.manage") && <Link className="button" to="/martial-arts/students/import">Importar alunos</Link>}
         {org.permissions.includes("martial_arts.students.read") && <Link className="button" to="/martial-arts/students/registrations">Inscrições recebidas</Link>}
       </div>

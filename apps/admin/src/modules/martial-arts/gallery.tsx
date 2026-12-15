@@ -1,3 +1,4 @@
+import { Modal } from "../../components/modal";
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,8 +16,9 @@ type Photo = z.infer<typeof schema>[number];
 function PhotoEdit({ photo, org, user, refresh }: {
   photo: Photo; org: Organization; user: Identity; refresh: () => Promise<unknown>;
 }) {
+  const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState('');
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm<{
+  const { register, reset, handleSubmit, formState: { isSubmitting } } = useForm<{
     alt: string; displayOrder: number; published: boolean;
   }>({ defaultValues: { alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published } });
   const root = `/admin/martial-arts/${org.id}/media`;
@@ -28,7 +30,7 @@ function PhotoEdit({ photo, org, user, refresh }: {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': user.csrf },
         body: JSON.stringify({ ...value, revision: photo.revision, remove }),
       });
-      await refresh();
+      setEditing(false); await refresh();
       setMessage(remove ? 'Imagem removida da galeria.' : 'Imagem atualizada.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Não foi possível salvar.');
@@ -41,6 +43,11 @@ function PhotoEdit({ photo, org, user, refresh }: {
       <strong>Imagem {photo.displayOrder + 1}</strong>
       <SchoolStatus tone={photo.published ? 'positive' : 'neutral'}>{photo.published ? 'Publicada' : 'Rascunho'}</SchoolStatus>
     </div>
+    <button type="button" className="button" onClick={() => {
+      reset({ alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published });
+      setMessage(""); setEditing(true);
+    }}>{manage ? "Editar imagem" : "Ver imagem"}</button>
+    {editing && <Modal drawer title={manage ? "Editar imagem" : "Ver imagem"} busy={isSubmitting} close={() => setEditing(false)}>
     <form className="stock-form" onSubmit={handleSubmit(value => change(value, false))}>
       <label>Texto alternativo<input required maxLength={240} {...register('alt')}/></label>
       <label>Ordem<input type="number" min="0" {...register('displayOrder', { valueAsNumber: true })}/></label>
@@ -52,7 +59,8 @@ function PhotoEdit({ photo, org, user, refresh }: {
           if (window.confirm('Remover esta imagem da galeria?')) return change(value, true);
         })}>Remover</button>
       </div>}
-    </form>
+    </form></Modal>}
+    {!editing && message && <p role="status">{message}</p>}
   </article>;
 }
 
@@ -60,6 +68,7 @@ export function GalleryPage({ org, user }: { org: Organization; user: Identity }
   const cache = useQueryClient();
   const key = ['school', user.id, org.id, 'media'];
   const root = `/admin/martial-arts/${org.id}/media`;
+  const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [alt, setAlt] = useState('');
   const [authorized, setAuthorized] = useState(false);
@@ -77,8 +86,12 @@ export function GalleryPage({ org, user }: { org: Organization; user: Identity }
   return <div className="school-page stock-page school-gallery-page">
     <PageHeading title="Galeria da escola" description="Gerencie imagens e sua publicação no site institucional." />
     <p className="school-inline-note">Publique somente imagens cujo uso público esteja autorizado, especialmente quando houver menores.</p>
-    {org.permissions.includes('martial_arts.content.manage') && <section className="school-panel">
-      <h2>Adicionar imagem</h2>
+    {org.permissions.includes('martial_arts.content.manage') && <div>
+      <button className="button primary" onClick={() => { setMessage(""); setUploading(true); }}>Adicionar imagem</button>
+      {!uploading && message && <p role="status">{message}</p>}
+      {uploading && <Modal drawer title="Adicionar imagem" busy={busy} close={() => {
+        setFile(null); setAuthorized(false); setAlt(""); setMessage(""); setUploading(false);
+      }}>
       <form className="stock-form" onSubmit={async event => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -91,7 +104,7 @@ export function GalleryPage({ org, user }: { org: Organization; user: Identity }
             method: 'POST', headers: { 'X-CSRF-Token': user.csrf }, body,
           });
           setFile(null); setAlt(''); setAuthorized(false); form.reset(); await refresh();
-          setMessage('Imagem enviada como não publicada.');
+          setUploading(false); setMessage('Imagem enviada como não publicada.');
         } catch (error) {
           setMessage(error instanceof Error ? error.message : 'Não foi possível enviar.');
         } finally { setBusy(false); }
@@ -101,8 +114,8 @@ export function GalleryPage({ org, user }: { org: Organization; user: Identity }
         <label className="school-check-label"><input type="checkbox" required checked={authorized} onChange={event => setAuthorized(event.target.checked)}/> Confirmei autorização para uso público desta imagem.</label>
         <button className="button primary" disabled={busy}>{busy ? 'Enviando…' : 'Enviar imagem'}</button>
         {message && <p role="status">{message}</p>}
-      </form>
-    </section>}
+      </form></Modal>}
+    </div>}
     {query.data.length ? <div className="school-gallery-grid">{query.data.map(photo =>
       <PhotoEdit key={photo.id} photo={photo} org={org} user={user} refresh={refresh}/>)}
     </div> : <p className="school-empty-state">Nenhuma imagem cadastrada.</p>}

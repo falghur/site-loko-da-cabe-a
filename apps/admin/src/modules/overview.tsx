@@ -7,7 +7,7 @@ export function ModuleOverview({ module, organization }: { module: AdminModule; 
   if (!organization || !module.allows(organization)) {
     return <Feedback title="Acesso negado" error>
       <p>O vínculo ativo não concede acesso ao módulo {module.name}.</p>
-      <Link to="/">Voltar à visão geral</Link>
+      <Link to="/">Voltar ao início</Link>
     </Feedback>;
   }
   return <Panel>

@@ -80,6 +80,7 @@ try {
   const root = "/admin/martial-arts/" + org + "/students";
   await page.goto(adminOrigin + "/martial-arts/students/registrations");
   await page.getByRole("heading", { name: "Inscrições por campanha" }).waitFor();
+  await page.getByRole("button", { name: "Nova campanha" }).click();
   await page.getByLabel("Nome da campanha *").fill("Campanha Chromium Sintética");
   await page.getByLabel("Data de encerramento *").fill(localDate(7));
   await page.getByLabel("Máximo de solicitações *").fill("10");
@@ -247,6 +248,10 @@ try {
   assert.equal(publicUrls.some((url) => url.includes(token)), false, "link token is absent from request URLs");
 
   await page.goto(adminOrigin + "/martial-arts/students/registrations");
+  await page.getByLabel("Buscar pessoa").fill("sem correspondência");
+  await page.getByRole("row").filter({ hasText: "Campanha Chromium Sintética" }).getByRole("button", { name: "Ver solicitações" }).click();
+  await page.getByRole("button", { name: "Voltar às campanhas" }).waitFor();
+  assert.equal(await page.getByLabel("Buscar pessoa").inputValue(), "");
   const row = page.getByRole("row").filter({ hasText: "Pessoa Adulta Sintética Original" });
   await row.getByRole("button", { name: "Revisar" }).click();
   await page.getByLabel("Nome completo *").fill("Pessoa Adulta Sintética Corrigida");

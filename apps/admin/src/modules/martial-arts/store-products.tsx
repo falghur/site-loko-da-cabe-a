@@ -1,5 +1,7 @@
+import { Modal } from "../../components/modal";
 import { StorePhotos } from "./store-photos";
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { PageHeading } from '../../components/ui';
@@ -25,6 +27,7 @@ const variation = z.object({
 export function StoreProducts({ org, user }: { org: Organization; user: Identity }) {
   const [variantCount, setVariantCount] = useState(0);
   const [attributes, setAttributes] = useState(['tamanho']);
+  const [open, setOpen] = useState(useLocation().hash === "#novo-produto");
   const [editing, setEditing] = useState<z.infer<typeof product> | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -86,8 +89,11 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
     })).parse(await (await adminRequest(root + '/products/' + editing?.id + '/costs', { signal })).json()),
   });
   const variationAttributes = Object.keys(variations.data?.[0]?.attributes ?? {});
+  function closeEditor() {
+    setOpen(false); setEditing(null); setVariantCount(0); setMoneyError(""); save.reset();
+  }
   return <section className="school-page stock-page school-store-page">
-    <PageHeading title="Produtos da loja" description="O cadastro salva primeiro como rascunho. Adicione fotos e estoque antes de publicar na vitrine." actions={manage ? <a className="button primary" href="#novo-produto">Cadastrar produto</a> : undefined} />
+    <PageHeading title="Produtos da loja" description="O cadastro salva primeiro como rascunho. Adicione fotos e estoque antes de publicar na vitrine." actions={manage ? <button className="button primary" onClick={() => { closeEditor(); setOpen(true); }}>Cadastrar produto</button> : undefined} />
     <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     {manageSettings && <section aria-label="Configuração da vitrine">
       {settings.isPending && <p role="status">Carregando configuração da vitrine…</p>}
@@ -100,6 +106,8 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
       </div>}
       {toggleStore.isError && <p role="alert">{toggleStore.error.message}</p>}
     </section>}
+    {!open && save.isError && <p role="alert">{save.error.message}</p>}
+    {!open && save.isSuccess && <p role="status">Produto atualizado.</p>}
     <label className="field school-search">Buscar produto<input maxLength={160} placeholder="Nome ou SKU" value={search} onChange={event => {
       setSearch(event.currentTarget.value); setPage(1);
     }}/></label>
@@ -108,7 +116,7 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
         {products.data.items.map(row => <tr key={row.id}>
           <td>{row.name}</td><td>{row.slug}</td><td><div className="school-action-row"><SchoolStatus tone={row.active ? 'positive' : 'neutral'}>{row.active ? 'Ativo' : 'Inativo'}</SchoolStatus><SchoolStatus tone={row.published ? 'positive' : 'warning'}>{row.published ? 'Publicado' : 'Rascunho'}</SchoolStatus></div></td>
           <td>{manage && <div className="stock-actions">
-            <button disabled={save.isPending} onClick={() => { save.reset(); setEditing(row); }}>Editar</button>
+            <button disabled={save.isPending} onClick={() => { save.reset(); setEditing(row); setOpen(true); }}>Editar</button>
             <button disabled={save.isPending || (!row.published && (!row.active || !row.categoryAvailable || row.activeSellables === 0))} title={!row.published && !settings.data?.enabled ? 'A vitrine está desabilitada; publicar não torna o item visível até habilitá-la.' : undefined} onClick={() => save.mutate({
               path: '/products/' + row.id + '/visibility', method: 'PUT',
               body: { active: !row.active, published: row.published, revision: row.revision },
@@ -129,7 +137,9 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
       <button disabled={!products.data?.hasNext} onClick={() => setPage(page + 1)}>Próxima</button>
     </div>
-    {manage && <form key={editing?.id ?? 'new'} className="stock-form school-panel" onSubmit={event => {
+    {manage && open && <Modal drawer title={editing ? "Editar produto" : "Cadastrar produto"} busy={save.isPending} close={closeEditor}>
+    <div className="product-editor">
+    <form key={editing?.id ?? 'new'} className="stock-form school-panel" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -247,9 +257,9 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
         </fieldset>
         <button disabled={!editing && variantCount > 0 && new Set(attributes).size !== attributes.length}>{editing ? 'Salvar alterações' : 'Salvar rascunho e adicionar fotos'}</button>
         {editing && <p role="status">Rascunho salvo. Adicione fotos abaixo e configure o estoque. Para publicar, mantenha o produto ativo, a categoria ativa e ao menos um SKU ativo; estoque zerado não impede publicação.</p>}
-        {editing && <button type="button" onClick={() => { save.reset(); setEditing(null); }}>Cancelar edição</button>}
+        {editing && <button type="button" onClick={closeEditor}>Cancelar edição</button>}
       </fieldset>
-    </form>}
+    </form>
     {editing && <StorePhotos key={editing.id} org={org} user={user} productId={editing.id} variants={variations.data ?? []}/>}
     {editing && <section className="school-panel">
       <h2>SKUs e variações de {editing.name}</h2>
@@ -345,5 +355,6 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
     {moneyError && <p role="alert">{moneyError}</p>}
     {save.isSuccess && <p role="status">{editing ? 'Produto atualizado.' : 'Rascunho criado.'}</p>}
     {save.isError && <p role="alert">{save.error.message}</p>}
+    </div></Modal>}
   </section>;
 }

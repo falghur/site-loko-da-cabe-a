@@ -11,6 +11,7 @@ const endpoints: Record<string, Endpoint> = {
   "auth/logout": { method: "POST", apiPath: "/portal/auth/logout", body: false },
   "auth/activation/inspect": { method: "POST", apiPath: "/portal/auth/activation/inspect", body: true },
   "auth/activation/complete": { method: "POST", apiPath: "/portal/auth/activation/complete", body: true },
+  "auth/recovery/request": { method: "POST", apiPath: "/portal/auth/recovery/request", body: true },
   "auth/recovery/complete": { method: "POST", apiPath: "/portal/auth/recovery/complete", body: true },
   "auth/password/change": { method: "POST", apiPath: "/portal/auth/password/change", body: true },
   "dependents": { method: "GET", apiPath: "/portal/dependents", body: false },

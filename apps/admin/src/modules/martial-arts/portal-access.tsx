@@ -1,3 +1,6 @@
+import { useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { useStudentSearch } from "./student-search";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -37,6 +40,11 @@ export function PortalAccessPage({ org, user }: { org: Organization; user: Ident
   const client = useQueryClient();
   const [kind, setKind] = useState<"student" | "guardian">("student");
   const [activeTab, setActiveTab] = useState("invites");
+  const location = useLocation();
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("aba") === "requests") setActiveTab("requests");
+  }, [location]);
+  const studentSearch = useStudentSearch();
   const [studentIds, setStudentIds] = useState<string[]>([]);
   const [guardianId, setGuardianId] = useState("");
   const [guardianStudentIds, setGuardianStudentIds] = useState<string[]>([]);
@@ -146,13 +154,17 @@ export function PortalAccessPage({ org, user }: { org: Organization; user: Ident
     <section className="school-panel">
       <h2>Emitir convites individuais ou em lote</h2>
       <form className="stock-form" onSubmit={createInvitations}>
-        <label>Tipo de acesso<select value={kind} onChange={(event) => { setKind(event.target.value as "student" | "guardian"); setStudentIds([]); setGuardianStudentIds([]); setStandaloneGuardian(false); }}>
+        <label>Tipo de acesso<select value={kind} onChange={(event) => { studentSearch.reset(); setKind(event.target.value as "student" | "guardian"); setStudentIds([]); setGuardianStudentIds([]); setStandaloneGuardian(false); }}>
           <option value="student">Conta individual de aluno</option><option value="guardian">Responsável ou pagador</option>
         </select></label>
         {kind === "student" ? <>
-          <label>Alunos (use Ctrl ou Command para selecionar vários)<select multiple size={Math.min(8, Math.max(3, recipients.data.students.length))} value={studentIds} onChange={(event) => setStudentIds(Array.from(event.currentTarget.selectedOptions, (option) => option.value))}>
-            {recipients.data.students.map((student) => <option key={student.id} value={student.id}>{student.fullName}{student.email ? ` · ${student.email}` : " · sem e-mail cadastrado"}</option>)}
+          {studentSearch.field()}<label>Alunos (use Ctrl ou Command para selecionar vários)<select multiple size={Math.min(8, Math.max(3, recipients.data.students.length))} value={studentIds} onChange={(event) => setStudentIds(studentSearch.merge(studentIds, event.currentTarget))}>
+            {recipients.data.students.filter(item => studentSearch.matches(item.fullName)).map((student) => <option key={student.id} value={student.id}>{student.fullName}{student.email ? ` · ${student.email}` : " · sem e-mail cadastrado"}</option>)}
           </select></label>
+          {studentIds.length > 0 && <div className="school-action-row">
+            <small>{studentIds.length} selecionado(s), incluindo os que estão fora da busca.</small>
+            <button type="button" className="button" onClick={() => setStudentIds([])}>Limpar seleção</button>
+          </div>}
           {studentIds.length === 1 && !selectedStudents[0]?.email && <label>Usuário emitido pela escola<input value={recipientUsername} onChange={(event) => setRecipientUsername(event.target.value)} minLength={3} maxLength={40} placeholder="ex.: aluno.silva"/></label>}
           <fieldset><legend>Dados liberados</legend>
             <label><input type="checkbox" checked readOnly disabled/> Dados pessoais básicos do próprio aluno</label>
@@ -175,7 +187,7 @@ export function PortalAccessPage({ org, user }: { org: Organization; user: Ident
               <label><input type="checkbox" checked={academicAccess} onChange={(event) => setAcademicAccess(event.target.checked)}/> Informações acadêmicas</label>
               <label><input type="checkbox" checked={contractAccess} onChange={(event) => setContractAccess(event.target.checked)}/> Solicitar mudanças contratuais</label>
             </fieldset>}
-            <fieldset><legend>Vínculos confirmados no cadastro escolar</legend>{guardian?.dependents.map((item) => <label key={item.studentId}>
+            <fieldset><legend>Vínculos confirmados no cadastro escolar</legend>{studentSearch.field()}{guardian?.dependents.filter(item => studentSearch.matches(item.studentName)).map((item) => <label key={item.studentId}>
               <input type="checkbox" checked={guardianStudentIds.includes(item.studentId)} onChange={(event) => setGuardianStudentIds((current) => event.target.checked ? [...current, item.studentId] : current.filter((id) => id !== item.studentId))}/>
               {item.studentName}{item.authorizedContact ? " · contato autorizado" : ""}{item.responsiblePayer ? " · pagador" : ""}
             </label>)}{guardian && !guardian.dependents.length && <small>Este responsável ainda não tem vínculos escolares confirmados.</small>}</fieldset>

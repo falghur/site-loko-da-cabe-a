@@ -1,0 +1,15 @@
+---
+import type { LiveVehicle } from "../features/catalog/live";
+import VehicleCard from "./VehicleCard.astro";
+interface Props { vehicles: LiveVehicle[]; unavailable: boolean }
+const { vehicles, unavailable } = Astro.props;
+---
+<section class="market-wrap market-section" id="veiculos" aria-labelledby="vehicles-title">
+  <div class="market-heading"><h2 id="vehicles-title">Veículos em estoque</h2>
+    <div class="stock-actions"><a href="/veiculos/">Ver catálogo →</a></div>
+  </div>
+  <div class="market-grid">
+    {vehicles.map(vehicle => <VehicleCard vehicle={vehicle} market />)}
+  </div>
+  {!vehicles.length && <p role="status">{unavailable ? "Não foi possível carregar o estoque agora." : "Nenhum veículo disponível no momento."}</p>}
+</section>

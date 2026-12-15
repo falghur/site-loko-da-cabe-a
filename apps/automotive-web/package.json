@@ -16,6 +16,7 @@
     "admin:create": "node --env-file-if-exists=.env ./scripts/create-admin.mjs",
     "test:unit": "node --test ./scripts/tests/*.test.mjs",
     "test:smoke": "node ./scripts/test-ui-smoke.mjs",
+    "test:stitch": "node ./scripts/test-stitch.mjs",
     "test:integration": "node --env-file-if-exists=.env ./scripts/test-admin-integration.mjs"
   },
   "devDependencies": {
@@ -24,7 +25,10 @@
     "astro": "7.4.13",
     "typescript": "6.0.3",
     "tailwindcss": "4.3.5",
-    "@tailwindcss/vite": "4.3.5"
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.66.0"
   },
   "dependencies": {
     "@platform/automotive-contracts": "workspace:*",
@@ -32,6 +36,16 @@
     "@astrojs/node": "11.1.14",
     "argon2": "0.45.2",
     "pg": "8.23.1",
-    "@platform/auth-security": "workspace:*"
+    "@platform/auth-security": "workspace:*",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "lucide-react": "1.81.0",
+    "@astrojs/react": "5.0.7",
+    "@lucide/astro": "1.81.0",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "motion": "15.0.2",
+    "embla-carousel-react": "8.6.0",
+    "embla-carousel-fade": "8.6.0",
+    "embla-carousel": "8.6.0"
   }
 }

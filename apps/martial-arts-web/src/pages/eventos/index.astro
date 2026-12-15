@@ -1,0 +1,23 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import VideoGallery from '../../components/VideoGallery.astro';
+import ContentState from '../../components/ContentState.astro';
+import { loadContent, loadVideos } from '../../lib/live';
+const [result, videos] = await Promise.all([loadContent(), loadVideos({placement:'gallery', category:'events'})]);
+const school = result.state === 'ready' ? result.data.school : null;
+Astro.response.headers.set('Cache-Control','no-store');
+if (result.state === 'unavailable') Astro.response.status = 503;
+---
+<Base title="Eventos e novidades" description="Registros públicos de eventos da escola." school={school}>
+  <PageIntro label="Eventos" title="Eventos e novidades" description="Encontros e atividades publicados pela escola." />
+  <div class="section event-layout">
+    {result.state !== 'ready' ? <ContentState state={result.state} /> :
+      <VideoGallery videos={videos} mode="gallery" compact heading="Eventos da escola" eyebrow="Vídeos" emptyMessage="Ainda não há registros de eventos publicados." />}
+    <aside class="school-panel"><h2>Acompanhe a escola</h2>
+      <a href="/galeria/">Ver galeria →</a>
+      <a href="/videos/">Todos os vídeos →</a>
+      <a href="/contato/">Falar com a escola →</a>
+    </aside>
+  </div>
+</Base>

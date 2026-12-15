@@ -17,7 +17,7 @@ const unavailable = item?.variations.filter(variation => variation.status === 'o
 if (!item) Astro.response.status = result.status === 'rejected' ? 503 : 404;
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
-<Base title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? 'Catálogo da escola.'} schoolName={school?.name} configured={!!school}>
+<Base title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? 'Catálogo da escola.'} school={school}>
   <PageIntro label={item?.category ?? 'Loja'} title={item?.name ?? 'Produto indisponível'} description={item?.summary ?? ''}>
     <div class="public-actions"><a class="button secondary" href="/loja/">Voltar para a loja</a><a class="button secondary" href="/loja/carrinho/">Abrir carrinho</a></div>
     {item && <div class="store-detail">
@@ -74,42 +74,66 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 </Base>
 
 <script>
+  import { navigate } from 'astro:transitions/client';
+  import { onPublicPage } from '../../lib/public-page';
   import { readCart, saveCart } from '../../lib/cart';
+  onPublicPage(() => {
 
-  const form = document.querySelector<HTMLFormElement>('#add-to-cart');
-  form?.addEventListener('submit', event => {
-    event.preventDefault();
-    const option = form.querySelector('select')?.selectedOptions[0];
-    const feedback = form.querySelector('#cart-feedback');
-    const quantity = form.querySelector<HTMLInputElement>('#quantity')?.valueAsNumber ?? 0;
-    if (!option?.value || !feedback || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return;
-    const mode = event.submitter instanceof HTMLButtonElement && event.submitter.value === 'reservation' ? 'reservation' : 'cart';
-    const items = mode === 'cart' ? readCart().items : [];
-    const existing = items.find(item => item.id === option.value);
-    if ((existing?.quantity ?? 0) + quantity > 10000 || (!existing && items.length >= 50)) {
-      feedback.textContent = 'Limite do carrinho atingido.';
-      return;
+    for (const panel of document.querySelectorAll<HTMLFormElement>('.store-product-form')) {
+      const title = panel.hasAttribute('data-inquiry') ? 'Consultar disponibilidade' : 'Escolher opção e quantidade';
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.textContent = title;
+      trigger.className = 'button';
+      trigger.setAttribute('aria-haspopup','dialog');
+      const modal = document.createElement('dialog');
+      modal.className = 'store-dialog';
+      modal.ariaLabel = title;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.ariaLabel = 'Fechar';
+      close.textContent = '×';
+      panel.before(trigger);
+      modal.append(close,panel);
+      document.body.append(modal);
+      trigger.addEventListener('click', () => modal.showModal());
+      close.addEventListener('click', () => modal.close());
     }
-    const updated = { id: option.value, label: option.dataset.label ?? option.text, cents: Number(option.dataset.cents), quantity: (existing?.quantity ?? 0) + quantity };
-    try {
-      saveCart(existing ? items.map(item => item.id === updated.id ? updated : item) : [...items, updated], mode);
-      window.location.assign(mode === 'reservation' ? '/loja/carrinho/?reserva=1' : '/loja/carrinho/');
-    } catch {
-      feedback.textContent = 'Não foi possível salvar o carrinho neste navegador.';
-    }
-  });
-  const inquiry = document.querySelector<HTMLFormElement>('[data-inquiry]');
-  inquiry?.addEventListener('submit', event => {
-    event.preventDefault();
-    const option = inquiry.querySelector('select')?.selectedOptions[0];
-    if (!option?.value) return;
-    try {
-      saveCart([{ id: option.value, label: option.dataset.label ?? option.text,
-        cents: Number(option.dataset.cents), quantity: 1 }], 'inquiry');
-      window.location.assign('/loja/carrinho/?consulta=1');
-    } catch {
-      const feedback = inquiry.querySelector('[role="status"]');
-      if (feedback) feedback.textContent = 'Não foi possível salvar a consulta neste navegador.';
-    }
+    const form = document.querySelector<HTMLFormElement>('#add-to-cart');
+    form?.addEventListener('submit', event => {
+      event.preventDefault();
+      const option = form.querySelector('select')?.selectedOptions[0];
+      const feedback = form.querySelector('#cart-feedback');
+      const quantity = form.querySelector<HTMLInputElement>('#quantity')?.valueAsNumber ?? 0;
+      if (!option?.value || !feedback || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return;
+      const mode = event.submitter instanceof HTMLButtonElement && event.submitter.value === 'reservation' ? 'reservation' : 'cart';
+      const items = mode === 'cart' ? readCart().items : [];
+      const existing = items.find(item => item.id === option.value);
+      if ((existing?.quantity ?? 0) + quantity > 10000 || (!existing && items.length >= 50)) {
+        feedback.textContent = 'Limite do carrinho atingido.';
+        return;
+      }
+      const updated = { id: option.value, label: option.dataset.label ?? option.text, cents: Number(option.dataset.cents), quantity: (existing?.quantity ?? 0) + quantity };
+      try {
+        saveCart(existing ? items.map(item => item.id === updated.id ? updated : item) : [...items, updated], mode);
+        void navigate(mode === 'reservation' ? '/loja/carrinho/?reserva=1' : '/loja/carrinho/');
+      } catch {
+        feedback.textContent = 'Não foi possível salvar o carrinho neste navegador.';
+      }
+    });
+    const inquiry = document.querySelector<HTMLFormElement>('[data-inquiry]');
+    inquiry?.addEventListener('submit', event => {
+      event.preventDefault();
+      const option = inquiry.querySelector('select')?.selectedOptions[0];
+      if (!option?.value) return;
+      try {
+        saveCart([{ id: option.value, label: option.dataset.label ?? option.text,
+          cents: Number(option.dataset.cents), quantity: 1 }], 'inquiry');
+        void navigate('/loja/carrinho/?consulta=1');
+      } catch {
+        const feedback = inquiry.querySelector('[role="status"]');
+        if (feedback) feedback.textContent = 'Não foi possível salvar a consulta neste navegador.';
+      }
+    });
   });
 </script>

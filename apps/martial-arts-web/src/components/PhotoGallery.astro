@@ -4,7 +4,7 @@ const { photos, label = "Fotografias", mediaRoot = "/media" } = Astro.props as {
 const items = photos.map(photo => ({ ...photo, medium: photo.src ?? `${mediaRoot}/${photo.id}/medium`, main: `${mediaRoot}/${photo.id}/main` }));
 const first = items[0];
 ---
-{first && <section class="photo-gallery" data-photo-gallery aria-label={label}>
+{first && <section class:list={["photo-gallery",mediaRoot === "/media" && "school-album"]} data-photo-gallery aria-label={label}>
   <a class="photo-stage" href={first.main} data-stage aria-label={`Ampliar: ${first.alt}`}>
     <img src={first.medium} data-current alt={first.alt} width={first.width} height={first.height} fetchpriority="high"/>
   </a>
@@ -20,30 +20,109 @@ const first = items[0];
     </button>
   </li>)}</ol>}
   <dialog data-modal aria-label="Foto ampliada">
-    <button type="button" data-close>Fechar</button>
-    {items.length > 1 && <div class="photo-controls"><button type="button" data-modal-step="-1">← Anterior</button><span data-modal-count aria-live="polite">1 de {items.length}</span><button type="button" data-modal-step="1">Próxima →</button></div>}
-    <img data-large alt=""/>
+    <button type="button" data-close aria-label="Fechar">×</button>
+    {items.length > 1 && <div class="photo-controls"><button type="button" data-modal-step="-1" aria-label="Foto anterior">‹</button><span data-modal-count aria-live="polite">1 de {items.length}</span><button type="button" data-modal-step="1" aria-label="Próxima foto">›</button></div>}
+    <img data-large alt="" draggable="false"/>
   </dialog>
 </section>}
 
 <script>
-  for (const root of document.querySelectorAll<HTMLElement>("[data-photo-gallery]")) {
-    const stage=root.querySelector<HTMLAnchorElement>("[data-stage]"),current=root.querySelector<HTMLImageElement>("[data-current]"),modal=root.querySelector<HTMLDialogElement>("[data-modal]"),large=modal?.querySelector<HTMLImageElement>("[data-large]"),count=root.querySelector<HTMLElement>("[data-count]"),modalCount=root.querySelector<HTMLElement>("[data-modal-count]"),caption=root.querySelector<HTMLElement>("[data-caption]"),thumbs=[...root.querySelectorAll<HTMLButtonElement>("[data-index]")];
-    if(!stage||!current||!modal||!large)continue;
-    const photos=thumbs.map(button=>({src:button.dataset.src??current.src,alt:button.dataset.alt??current.alt,main:button.dataset.main??stage.href,caption:button.dataset.caption??""}));
-    if(!photos.length)photos.push({src:current.src,alt:current.alt,main:stage.href,caption:caption?.textContent??""});
-    let index=0;
-    const select=(next:number)=>{index=(next+photos.length)%photos.length;const photo=photos[index];current.src=photo.src;current.alt=photo.alt;stage.href=photo.main;stage.setAttribute("aria-label",`Ampliar: ${photo.alt}`);if(count)count.textContent=`${index+1} de ${photos.length}`;if(modalCount)modalCount.textContent=`${index+1} de ${photos.length}`;if(caption&&photo.caption)caption.textContent=photo.caption;thumbs.forEach((button,pos)=>pos===index?button.setAttribute("aria-current","true"):button.removeAttribute("aria-current"));};
-    thumbs.forEach(button=>button.addEventListener("click",()=>select(Number(button.dataset.index))));
-    root.querySelectorAll<HTMLButtonElement>("[data-step]").forEach(button=>button.addEventListener("click",()=>select(index+Number(button.dataset.step))));
-    stage.addEventListener("click",event=>{if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();large.src=stage.href;large.alt=current.alt;modal.showModal();});
-    root.querySelector("[data-close]")?.addEventListener("click",()=>modal.close());
-    modal.querySelectorAll<HTMLButtonElement>("[data-modal-step]").forEach(button=>button.addEventListener("click",()=>{select(index+Number(button.dataset.modalStep));large.src=stage.href;large.alt=current.alt;}));
-    modal.addEventListener("close",()=>{large.removeAttribute("src");stage.focus();});
-    root.addEventListener("keydown",event=>{if(modal.open||photos.length<2)return;if(event.key==="ArrowLeft")select(index-1);if(event.key==="ArrowRight")select(index+1);});
-  }
+  import { onPublicPage } from '../lib/public-page';
+
+  onPublicPage(() => {
+    for (const root of document.querySelectorAll<HTMLElement>("[data-photo-gallery]")) {
+      const stage = root.querySelector<HTMLAnchorElement>('[data-stage]')!;
+      const current = root.querySelector<HTMLImageElement>('[data-current]')!;
+      const modal = root.querySelector<HTMLDialogElement>('[data-modal]')!;
+      const large = modal.querySelector<HTMLImageElement>('[data-large]')!;
+      const thumbs = [...root.querySelectorAll<HTMLButtonElement>('[data-index]')];
+      const caption = root.querySelector<HTMLElement>('[data-caption]');
+      const album = root.classList.contains('school-album');
+      let index = 0;
+      const select = (next: number) => {
+        if (!thumbs.length) return;
+        index = (next + thumbs.length) % thumbs.length;
+        const photo = thumbs[index].dataset;
+        current.src = photo.src!;
+        current.alt = photo.alt ?? '';
+        stage.href = photo.main!;
+        stage.ariaLabel = 'Ampliar: ' + current.alt;
+        if (caption) caption.textContent = photo.caption ?? '';
+        for (const count of root.querySelectorAll('[data-count],[data-modal-count]')) {
+          count.textContent = `${index + 1} de ${thumbs.length}`;
+        }
+        thumbs.forEach((button,i) => i === index ? button.setAttribute('aria-current','true') : button.removeAttribute('aria-current'));
+        if (modal.open) {
+          large.src = stage.href;
+          large.alt = current.alt;
+        }
+      };
+      const open = () => {
+        large.src = stage.href;
+        large.alt = current.alt;
+        modal.showModal();
+      };
+      thumbs.forEach((button, i) => button.addEventListener('click', () => {
+        select(i);
+        if (album) open();
+      }));
+      stage.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        open();
+      });
+      for (const button of root.querySelectorAll<HTMLButtonElement>('[data-step],[data-modal-step]')) {
+        button.addEventListener('click', () => select(index + Number(button.dataset.step ?? button.dataset.modalStep)));
+      }
+      modal.querySelector('[data-close]')?.addEventListener('click', () => modal.close());
+      modal.addEventListener('close', () => large.removeAttribute('src'));
+      root.addEventListener('keydown', event => {
+        if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        select(index + (event.key === 'ArrowLeft' ? -1 : 1));
+      });
+      let drag: { x:number; id:number } | undefined;
+      large.addEventListener('pointerdown', event => {
+        if (event.button || !event.isPrimary || thumbs.length < 2) return;
+        drag = {x:event.clientX, id:event.pointerId};
+        large.setPointerCapture(event.pointerId);
+      });
+      large.addEventListener('pointermove', event => {
+        if (drag?.id === event.pointerId) large.style.transform = `translateX(${event.clientX - drag.x}px)`;
+      });
+      large.addEventListener('pointerup', event => {
+        if (drag?.id !== event.pointerId) return;
+        const offset = event.clientX - drag.x;
+        if (Math.abs(offset) > 45) select(index - Math.sign(offset));
+      });
+      large.addEventListener('lostpointercapture', () => {
+        drag = undefined;
+        large.style.transform = '';
+      });
+    }
+  });
 </script>
 
 <style>
   .photo-gallery{max-width:72rem;margin-inline:auto}.photo-stage{display:block;aspect-ratio:4/3;background:#111}.photo-stage img{width:100%;height:100%;object-fit:contain;display:block}.photo-controls{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-block:.75rem}.photo-gallery button{min-width:44px;min-height:44px;padding:.5rem;color:inherit;background:transparent;border:1px solid currentColor}.photo-thumbnails{display:flex;gap:.5rem;overflow-x:auto;list-style:none;padding:0}.photo-thumbnails button{width:5rem;padding:0;border:2px solid transparent}.photo-thumbnails button[aria-current]{border-color:currentColor}.photo-thumbnails img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}.photo-gallery dialog{max-width:94vw;max-height:94vh}.photo-gallery dialog::backdrop{background:#000b}.photo-gallery dialog>img{display:block;max-width:85vw;max-height:76vh;object-fit:contain}
+  .school-album { max-width:none; }
+  .school-album .photo-stage { max-height:65dvh; aspect-ratio:2; background:var(--soft); }
+  .school-album .photo-thumbnails { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px; }
+  .school-album .photo-thumbnails button { width:100%; }
+  .photo-gallery button { border-radius:10px; cursor:pointer; overflow:hidden; }
+  .photo-gallery dialog { width:96vw; height:94dvh; max-width:none; max-height:none; overflow:clip; padding:0; border:0; color:white; background:#141414; }
+  .photo-gallery dialog > img { width:100%; height:100%; max-width:none; max-height:none; touch-action:pan-y pinch-zoom; cursor:grab; }
+  .photo-gallery dialog .photo-controls { margin:0; }
+  .photo-gallery dialog :is(button,span) { position:absolute; z-index:1; background:#141414ce; border-radius:100px; border:1px solid #fff5; line-height:1; padding:8px; }
+  .photo-gallery dialog button { font-size:26px; }
+  [data-close] { top:14px; right:14px; }
+  [data-modal-step] { top:calc(50% - 22px); }
+  [data-modal-step="-1"] { left:12px; }
+  [data-modal-step="1"] { right:12px; }
+  [data-modal-count] { bottom:12px; left:50%; transform:translateX(-50%); }
+  @media(max-width:640px) {
+    .photo-controls { gap:4px; font-size:13px; }
+    .school-album .photo-stage { aspect-ratio:4/3; }
+    .school-album .photo-thumbnails { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  }
 </style>

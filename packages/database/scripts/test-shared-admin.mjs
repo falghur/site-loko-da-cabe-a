@@ -72,7 +72,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     assert.equal(await page.getByRole("button", { name: "Menu da conta" }).evaluate((button) => getComputedStyle(button).transitionDuration), "0s");
   };
   const contrast = async () => {
-    const ratio = await page.locator(".page-heading p").evaluate((node) => {
+    const ratio = await page.locator("#conteudo h1").first().evaluate((node) => {
       const rgb = (value) => value.match(/\d+/g).map((value) => Number(value) / 255)
         .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
       const luminance = (value) => rgb(value).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
@@ -125,16 +125,17 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     assert.ok(challengeCookie && ["Path=/", "SameSite=Strict", "HttpOnly"].every((attribute) =>
       challengeCookie.split("; ").slice(1).includes(attribute)), "Atributos do cookie de desafio");
     await page.waitForURL(origin + "/automotive");
-    await heading("Acesso negado");
+    await page.locator('html[data-admin-business="automotive"] #conteudo h1').waitFor();
     const cookie = await sessionCookie();
     assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite === "Lax" && cookie.path === "/" && cookie.domain === "admin.localhost");
     assert.equal((await context.cookies(automotiveOrigin)).some(({ name }) => name === cookie.name), false);
     assert.equal(await page.evaluate(() => document.cookie.includes("platform_admin_auth_session")), false);
     await page.setViewportSize({ width: 1440, height: 900 });
-    assert.equal(await page.getByRole("button", { name: "Automotive", exact: true }).count(), 1,
-      "O módulo Automotive aparece na navegação lateral.");
-    assert.equal(await page.getByRole("button", { name: "Martial Arts", exact: true }).count(), 1,
-      "O módulo Martial Arts aparece na navegação lateral.");
+    const selector = page.getByRole("button", {name: "Trocar organização"});
+    await selector.click();
+    assert.equal(await page.getByRole("menuitem", {name:"Fixture Automotive"}).count(), 1);
+    assert.equal(await page.getByRole("menuitem", {name:"Fixture Martial Arts"}).count(), 1);
+    await page.keyboard.press("Escape");
 
     const identityResponse = await api("/auth/me");
     assert.equal(identityResponse.status, 200);
@@ -156,10 +157,10 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     assert.equal(upstream.status, 403);
     assert.equal((await api(`/auth/automotive/${organization}`)).status, 404);
 
-    await page.getByRole("button", { name: "Automotive", exact: true }).click();
-    await heading("Automotive");
+    assert.equal(identity.organization.id, organization);
     await page.goto(origin + "/");
-    await heading("Visão geral");
+    await page.waitForURL(origin + "/automotive");
+    await page.locator("#conteudo h1").waitFor();
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await assertViewport();
@@ -172,7 +173,8 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.getByRole("button", { name: "Usar tema escuro" }).click();
     await contrast();
     await page.reload();
-    await heading("Visão geral");
+    await page.waitForURL(origin + "/automotive");
+    await page.locator("#conteudo h1").waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
     await shot("painel-escuro-1440");
     await page.getByRole("button", { name: "Usar tema claro" }).click();
@@ -196,12 +198,15 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.goto(origin + "/martial-arts");
     await heading("Acesso negado");
     await page.goto(origin + "/");
-    await heading("Visão geral");
+    await page.waitForURL(origin + "/automotive");
+    await page.locator("#conteudo h1").waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "Martial Arts", exact: true }).click();
-    await heading("Artes marciais");
-    assert.equal(await page.getByRole("button", { name: "Automotive", exact: true }).count(), 1,
-      "O módulo Automotive continua acessível após trocar de negócio.");
+    await selector.click();
+    await page.getByRole("menuitem", {name:"Fixture Martial Arts"}).click();
+    await heading("Visão geral da escola");
+    await selector.click();
+    assert.equal(await page.getByRole("menuitem", {name:"Fixture Automotive"}).count(), 1);
+    await page.keyboard.press("Escape");
     await shot("martial-arts-375");
 
     // Disposable authenticated school CRUD through the real administration UI.
@@ -258,6 +263,11 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.getByLabel("Usuário autorizado").selectOption(instructorUser.id);
     await page.getByRole("button", { name: "Criar professor" }).click();
     await page.getByText(`Professor E2E ${unique}`, { exact: true }).waitFor();
+    await page.getByRole("button", {name: `Editar Professor E2E ${unique}`}).click();
+    const instructorEditor = page.getByRole("dialog", {name: "Editar professor"});
+    assert.equal(await instructorEditor.getByLabel("Biografia").inputValue(), "Perfil de teste descartável.");
+    assert.equal(await instructorEditor.getByLabel("Usuário autorizado").inputValue(), instructorUser.id);
+    await instructorEditor.getByRole("button", {name: "Fechar"}).click();
 
     await page.goto(origin + "/martial-arts/students");
     await heading("Alunos e responsáveis");
@@ -265,17 +275,17 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.getByLabel("Nome completo").fill(`Aluno E2E ${unique}`);
     await page.getByLabel("Nascimento").fill("2000-01-01");
     await page.getByRole("button", { name: "Criar aluno" }).click();
-    const studentLink = page.getByRole("link", { name: `Abrir ficha de Aluno E2E ${unique}` });
-    await studentLink.waitFor();
-    await page.getByRole("button", { name: "Fechar" }).click();
-    await studentLink.click();
+    const confirmation = page.getByRole("dialog", { name: "Aluno cadastrado" });
+    await confirmation.getByText(`Aluno E2E ${unique}`, { exact: true }).waitFor();
+    await confirmation.getByRole("link", { name: "Abrir ficha" }).click();
     await page.getByText("Novo responsável", { exact: true }).click();
     await page.getByLabel("Nome *", { exact: true }).fill(`Responsável E2E ${unique}`);
     await page.getByLabel("Telefone com DDD *", { exact: true }).fill("(11) 99999-9999");
     await page.getByRole("button", { name: "Cadastrar responsável" }).click();
     await page.getByRole("status").getByText("Responsável cadastrado. Associe-o ao aluno.").waitFor();
     await page.getByRole("button", { name: "Fechar" }).click();
-    await page.getByLabel("Responsável").selectOption({ label: `Responsável E2E ${unique} · +5511999999999` });
+    await page.getByRole("button", { name: "Vincular responsável" }).click();
+    await page.getByRole("combobox", {name: "Responsável *", exact: true}).selectOption({ label: `Responsável E2E ${unique} · +5511999999999` });
     await page.getByLabel("Vínculo").fill("Mãe");
     await page.getByLabel("Autorizado para contato").check();
     await page.getByRole("button", { name: "Associar responsável" }).click();
@@ -305,13 +315,15 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     const photoAlt=`Imagem sintética E2E ${unique}`;
     await page.goto(origin+"/martial-arts/gallery");
     await heading("Galeria da escola");
+    await page.getByRole("button", { name: "Adicionar imagem" }).click();
     await page.getByLabel("Imagem JPEG, PNG ou WebP").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:syntheticPng()});
     await page.getByLabel("Texto alternativo").fill(photoAlt);
     await page.getByRole("checkbox",{name:/Confirmei autorização/}).check();
     const uploadedResponse=page.waitForResponse(response=>response.url().includes("/media?")&&response.request().method()==="POST");
     await page.getByRole("button",{name:"Enviar imagem"}).click();
     assert.equal((await uploadedResponse).status(),201,"Upload escolar deve armazenar foto sintética.");
-    const photoCard=page.locator("article.stock-card").filter({has:page.getByRole("img",{name:photoAlt})});
+    const photoCard=page.locator("article.school-gallery-card").filter({has:page.getByRole("img",{name:photoAlt})});
+    await photoCard.getByRole("button", {name:"Editar imagem"}).click();
     await photoCard.getByRole("checkbox",{name:"Publicar imagem autorizada"}).waitFor();
     assert.equal(await photoCard.getByRole("checkbox",{name:"Publicar imagem autorizada"}).isChecked(),false);
     await photoCard.getByRole("checkbox",{name:"Publicar imagem autorizada"}).check();
@@ -368,7 +380,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.goto(origin + "/martial-arts/enrollments");
     await heading("Matrículas");
     await page.getByText("Nova matrícula", { exact: true }).click();
-    await page.getByLabel("Aluno").selectOption({ label: `Aluno E2E ${unique}` });
+    await page.getByRole("combobox", {name:"Aluno",exact:true}).selectOption({ label: `Aluno E2E ${unique}` });
     await page.getByLabel("Modalidade").selectOption({ label: `Disciplina E2E ${unique}` });
     await page.getByLabel("Data de início").fill(testDate);
     await page.getByRole("checkbox", { name: new RegExp(`Turma E2E ${unique}`) }).check();
@@ -439,6 +451,20 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await heading("Graduações");
     await page.locator(".stock-page > label").filter({ hasText: "Modalidade" }).locator("select").selectOption({ label: `Disciplina E2E ${unique}` });
     await page.getByRole("button", { name: "Adicionar nível" }).click();
+    const levelDialog = page.getByRole("dialog");
+    const belt = levelDialog.getByLabel("Cor da faixa");
+    const levelName = levelDialog.getByLabel("Nome do nível");
+    for (const label of ["Branca", "Amarela", "Laranja", "Verde", "Azul", "Marrom", "Preta", "Vermelha 1", "Vermelha 2"]) {
+      await belt.selectOption({ label });
+      assert.equal(await levelName.inputValue(), label);
+      assert.equal(await levelDialog.getByLabel("Seletor de cor").inputValue(), await belt.inputValue());
+    }
+    await belt.selectOption("duan");
+    await levelDialog.getByLabel("Número do Duan").fill("3");
+    assert.equal(await levelName.inputValue(), "3º Duan");
+    await levelName.fill("Nome personalizado");
+    await belt.selectOption("");
+    assert.equal(await levelName.inputValue(), "Nome personalizado");
     await page.getByLabel("Nome do nível").fill(`Nível inicial E2E ${unique}`);
     await page.getByLabel("Ordem").fill("0");
     await page.getByRole("button", { name: "Criar nível" }).click();
@@ -573,13 +599,13 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
 
     await sqlCore((client) => client.query("DELETE FROM platform.memberships WHERE user_id=$1 AND organization_id=$2", [singleUser, school]));
     await submit(singleUser);
-    await heading("Visão geral");
+    await heading("Nenhum módulo disponível");
     assert.equal((await (await api("/auth/me")).json()).organization.id, organization);
     await sqlCore((client) => client.query("INSERT INTO platform.memberships (user_id,organization_id,role_key) VALUES ($1,$2,$3)", [singleUser, school, schoolInstructorRole]));
     await page.reload();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "Martial Arts", exact: true }).click();
-    await heading("Artes marciais");
+    await heading("Visão geral da escola");
+    await page.getByRole("button", {name:"Acadêmico"}).click();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Presenças", exact: true }).click();
     await heading("Presenças");
@@ -654,7 +680,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await sqlCore((client) => client.query("UPDATE platform.memberships SET role_key=$1 WHERE user_id=$2 AND organization_id=$3", [automotiveCommercialRole, singleUser, organization]));
     await page.goto(origin + "/login");
     await submit(singleUser);
-    await heading("Visão geral");
+    await heading("Gestão de veículos");
     const automotiveContext = (await (await api("/auth/me")).json()).organization;
     assert.equal(automotiveContext.id, organization);
     assert.ok(automotiveContext.permissions.includes("automotive.visits.manage"));
@@ -717,6 +743,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await page.goto(origin + "/automotive/videos");
     await heading("Vídeos");
     await page.getByText("Nenhum vídeo cadastrado.", { exact: true }).waitFor();
+    await page.getByRole("button", {name: "Adicionar vídeo"}).click();
     await page.getByLabel("Arquivo MP4 (até 250 MiB)").waitFor();
     await page.setViewportSize({ width: 375, height: 900 });
     await assertViewport();
@@ -742,7 +769,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await videoCard.getByText("Status: Publicado").waitFor();
     await videoCard.getByText("Editar vídeo, substituir arquivo ou capa").click();
     const revisedVideoTitle = `${videoTitle} editado`;
-    await videoCard.locator("details input").fill(revisedVideoTitle);
+    await videoCard.getByLabel("Título", {exact:true}).fill(revisedVideoTitle);
     videoMutation = page.waitForResponse(response => new URL(response.url()).pathname === `/admin/automotive/${organization}/videos/${video.id}` && response.request().method() === "PATCH");
     await videoCard.getByRole("button", { name: "Salvar dados" }).click();
     assert.equal((await videoMutation).status(), 200, "Metadados do vídeo devem ser editáveis pelo painel.");
@@ -758,7 +785,8 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await assertViewport();
     await shot("depoimentos-1440");
 
-    const testimonialForm = page.locator("form").filter({ hasText: "Novo depoimento" });
+    await page.getByRole("button", {name: "Novo depoimento"}).click();
+    const testimonialForm = page.getByRole("dialog", {name:"Novo depoimento"}).locator("form");
     await testimonialForm.locator("select").selectOption(video.id);
     const testimonialTitle = `Depoimento sintético E2E ${randomUUID().slice(0, 8)}`;
     await testimonialForm.locator("input").first().fill(testimonialTitle);
@@ -845,6 +873,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await shot("chegadas-1440");
 
     const arrivalTitle = `Chegada browser ${randomUUID()}`;
+    await page.getByRole("button", {name:"Novo anúncio"}).click();
     await page.getByLabel("Título do anúncio").fill(arrivalTitle);
     await page.getByLabel("Publicar anúncio").check();
     const [arrivalResponse] = await Promise.all([
@@ -889,7 +918,7 @@ export async function testSharedAdmin({ browser, origin, automotiveOrigin, schoo
     await heading("Nenhum módulo disponível");
     await page.setViewportSize({ width: 375, height: 900 });
     await shot("sem-organizacao-375");
-    assert.equal(await page.getByRole("button", { name: "Martial Arts", exact: true }).count(), 0);
+    assert.ok(await selector.isDisabled());
     const revoked = await sessionCookie();
     await setDatabaseSession(revoked, "revoke");
     await page.clock.fastForward(31_000);

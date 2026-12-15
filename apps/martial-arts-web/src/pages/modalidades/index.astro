@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import TrainingCards from '../../components/TrainingCards.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PublicSchedule from '../../components/PublicSchedule.astro';
 import ContentState from '../../components/ContentState.astro';
 import { loadContent } from '../../lib/live';
 
@@ -9,11 +10,28 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 if (result.state === 'unavailable') Astro.response.status = 503;
 const data = result.state === 'ready' ? result.data : null;
 ---
-<Base title="Modalidades" description="Conheça as modalidades publicadas pela escola." schoolName={data?.school?.name} configured={!!data?.school}>
-  <section class="section" aria-labelledby="training-title">
-    <p class="eyebrow">Modalidades</p>
-    <h1 id="training-title">Escolha sua <em>turma.</em></h1>
-    {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.disciplines.length ?
-      <TrainingCards disciplines={data.disciplines} /> : <p role="status">Nenhuma modalidade publicada.</p>}
-  </section>
+<Base title="Modalidades" description="Conheça as modalidades publicadas pela escola." school={data?.school}>
+  <PageIntro label="Modalidades" title={data?.disciplines.length === 2 ? "Duas modalidades, duas identidades" : "Conheça as modalidades"} description="Conheça as práticas da escola e consulte os horários de cada turma." />
+  {result.state !== 'ready' ? <section class="section"><ContentState state={result.state} /></section> :
+    data?.disciplines.length ? data.disciplines.slice().sort((a,b) => Number(/bukan|krav/i.test(a.slug)) - Number(/bukan|krav/i.test(b.slug))).map(item => {
+      const krav = /bukan|krav/i.test(item.slug);
+      const schedule = data.schedule.filter(slot => slot.disciplineId === item.id);
+      return <section class:list={["section", "discipline-band", {krav}]} id={item.slug}>
+        <div class="discipline-overview">
+          <div>
+            <p class="eyebrow">Modalidade</p><h2>{item.name}</h2>
+            {item.summary && <p>{item.summary}</p>}
+            {item.audience && <p>{item.audience}</p>}
+            <div class="public-actions">
+              <a class="button secondary" href={`/modalidades/${item.slug}/`}>Conhecer modalidade →</a>
+              {data.school?.experimentalEnabled && <a class="button" href={`/contato/?modalidade=${item.slug}#aula-experimental`}>Aula experimental</a>}
+            </div>
+          </div>
+          {item.photoMediaId ? <img class="discipline-photo" src={`/media/${item.photoMediaId}/main`} alt={item.photoAlt ?? ""}/> :
+            krav ? <div class="school-card-art school-card-art--bukan"><div class="training-art" aria-hidden="true"></div></div> :
+            <div class="school-card-art school-card-art--adult"><div class="training-art" aria-hidden="true"></div></div>}
+        </div>
+        <PublicSchedule schedule={schedule} />
+      </section>;
+    }) : <p class="section" role="status">Nenhuma modalidade publicada.</p>}
 </Base>

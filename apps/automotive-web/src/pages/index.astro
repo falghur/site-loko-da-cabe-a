@@ -1,11 +1,13 @@
 ---
+import { isStitch } from "../features/storefront/stitch";
+import Showcase from "../features/storefront/Showcase.astro";
 import ContactButtons from "../components/ContactButtons.astro";
 import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import InventoryShortcuts from "../components/InventoryShortcuts.astro";
+import Search from "../components/HomeSearch.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
-import VehicleCard from "../components/VehicleCard.astro";
+import Stock from "../components/HomeStock.astro";
 import { liveArrivals, liveInventory, liveTestimonials, liveVideos } from "../features/catalog/live";
 import { automotiveLogoUrl, brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
 import CrossPromotion from "../components/CrossPromotion.astro";
@@ -17,8 +19,9 @@ import VideoGallery from "../components/VideoGallery.astro";
 export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
+const stitch = isStitch(Astro.originPathname);
 const [inventory, contactResult, testimonials, promotion, arrivals, videos, recent] = await Promise.all([
-  liveInventory.list({ featured: "true", sort: "availability", pageSize: "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos({ placement: "homepage" }),
+  liveInventory.list({ featured: "true", sort: "availability", pageSize: stitch ? "100" : "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos({ placement: "homepage" }),
   liveInventory.list({ sort: "recent", status: "available", pageSize: "6" }),
 ]);
 const contextualVideoIds = new Set([
@@ -37,12 +40,13 @@ const institutionalImageUrl = brandingImageUrl(institutionalImage);
 const logoImageUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName);
 const darkLogoUrl = automotiveLogoUrl(logoImage, commercialSettings?.commercialName, "dark");
 const featuredArrivals = arrivals.filter(({ featured }) => featured).slice(0, 3);
-const carbon = import.meta.env.DEV && /^\/laboratorio\/carbono(?:\/|$)/.test(Astro.originPathname);
 const branding = commercialSettings?.branding;
 const name = commercialSettings?.commercialName ?? siteIdentity.name;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
 const recentVehicles = recent.state === "ready" ? recent.data.items
   .filter(({ slug, status }) => status !== "sold" && !featuredVehicles.some(vehicle => vehicle.slug === slug)).slice(0, 3) : [];
+const stock = stitch ? [...featuredVehicles, ...recentVehicles].filter(v => !v.demonstration) : [];
+const showroom = stock.slice(0, Math.max(6, stock.filter(vehicle => vehicle.featured).length));
 if (inventory.state === "unavailable") Astro.response.status = 503;
 ---
 
@@ -51,7 +55,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
   siteName={name}
   description={`Confira os veículos publicados pela ${name} e conheça os canais de atendimento.`}
   publicPath="/"
-  preloadHero={true}
+  preloadHero={!showroom.length}
   heroImagePath={heroImageUrl}
   imagePath={heroImageUrl}
   faviconPath={logoImageUrl}
@@ -60,46 +64,29 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
 
   <SiteHeader settings={commercialSettings} logoUrl={logoImageUrl} />
   <main id="conteudo">
+    {showroom.length ? <Showcase vehicles={showroom} settings={commercialSettings} /> :
     <section class="market-hero" id="inicio" aria-labelledby="hero-title">
       <div class="market-wrap market-hero-inner">
         <div>
           <p class="market-label">{name} · Veículos</p>
-          <h1 id="hero-title">{branding?.headline ?? (carbon ? <>O próximo movimento <em>é seu.</em></> : "Encontre o veículo que combina com você.")}</h1>
+          <h1 id="hero-title">{branding?.headline ?? "Encontre o veículo que combina com você."}</h1>
           <p>{branding?.supportingText ?? "Explore o estoque e fale com nossa equipe."}</p>
           <a class="market-button market-light" href="/veiculos/">Explorar estoque →</a>
         </div>
         <figure>
-          {carbon && <span class="carbon-image-label">Guara Motors <span aria-hidden="true">↗</span></span>}
           <img src={heroImageUrl} width="1440" height="1920" alt={heroImage?.alt ?? "Carro em movimento ao entardecer. Foto ilustrativa."} fetchpriority="high" />
           {!heroImage && <figcaption>Foto ilustrativa · iam hogir / Pexels</figcaption>}
         </figure>
       </div>
-    </section>
+    </section>}
 
-    <div class="market-wrap market-search">
-      <form action="/veiculos/#veiculos" method="get" aria-labelledby="search-title">
-        <h2 id="search-title">Encontre seu próximo veículo</h2>
-        <div class="market-search-fields">
-          <label>Tipo<select name="category"><option value="">Todos os veículos</option><option value="car">Carros</option><option value="motorcycle">Motos</option><option value="other">Outros veículos</option></select></label>
-          <label>Marca ou modelo<input type="search" name="search" maxlength="100" placeholder="Buscar no estoque" /></label>
-          <label>Preço máximo (R$)<input name="max" inputmode="decimal" placeholder="Qualquer valor" /></label>
-          <button class="market-button" type="submit">Buscar veículos →</button>
-        </div>
-      </form>
-    </div>
-
-    <section class="market-wrap market-section" aria-labelledby="categories-title">
-      <div class="market-heading"><h2 id="categories-title">Explore por carroceria</h2><a href="/veiculos/">Todos os veículos →</a></div>
-      <InventoryShortcuts />
-    </section>
-
-    <section class="market-wrap market-section" id="veiculos" aria-labelledby="vehicles-title">
-      <div class="market-heading"><h2 id="vehicles-title">Veículos em estoque</h2><a href="/veiculos/">Ver catálogo →</a></div>
-      <div class="market-grid">
-        {[...featuredVehicles, ...recentVehicles].slice(0,4).map(vehicle => <VehicleCard vehicle={vehicle} market />)}
-      </div>
-      {!featuredVehicles.length && !recentVehicles.length && <p role="status">{inventory.state === "unavailable" ? "Não foi possível carregar o estoque agora." : "Nenhum veículo disponível no momento."}</p>}
-    </section>
+    {stitch && <Stock vehicles={stock.slice(0, 3)} unavailable={inventory.state === "unavailable"} />}
+    {stitch ? <details class="market-wrap stitch-search">
+      <summary>Busca rápida</summary>
+      <Search />
+    </details> : <Search />}
+    {!stitch && <Stock vehicles={[...featuredVehicles, ...recentVehicles].slice(0,4)} unavailable={inventory.state === "unavailable"} />}
+    {stitch && homepageVideos.length > 0 && <div class="market-wrap stitch-video"><VideoGallery videos={homepageVideos} compact brandPoster={darkLogoUrl} brandName={name} heading="Veja de perto" /></div>}
 
     <section class="market-wrap market-section market-services" aria-label="Serviços">
       <article><p class="market-label">Radar de Veículos</p><h2>Não encontrou o que procura?</h2><p>Informe o veículo que você procura.</p><a class="market-button market-light" href="/radar/">Conhecer o Radar →</a></article>
@@ -146,15 +133,15 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
           <div class="market-about-links">
             <a href="/veiculos/">Estoque de veículos</a>
           </div>
-          <ContactButtons settings={commercialSettings} />
+          {!stitch && <ContactButtons settings={commercialSettings} />}
           <div class="market-about-actions">
-            <a class="market-button" href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe →</a>
+            {!stitch && <a class="market-button" href={commercialSettings?.interestEnabled ? "/contato/" : "#contato"}>Fale com a equipe →</a>}
             <a class="market-button market-outline" href="/agendar-visita/">Agendar visita</a>
           </div>
         </div>
       </section>
 
-      <VideoGallery videos={homepageVideos} compact brandPoster={darkLogoUrl} brandName={name} heading="Veja de perto" />
+      {!stitch && <VideoGallery videos={homepageVideos} compact brandPoster={darkLogoUrl} brandName={name} heading="Veja de perto" />}
     </div>
 
     {testimonials.length > 0 && <section class="market-wrap market-section testimonials-section" aria-labelledby="testimonials-title">

@@ -1,0 +1,487 @@
+/* Shared workspace: form surfaces, rhythm and states in both business themes. */
+:root {
+  --inset: clamp(1rem, 1.8vw, 1.6rem);
+  --soft-accent: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  --field-bg: color-mix(in srgb, var(--surface) 45%, white);
+}
+:root[data-theme=dark] { --field-bg: color-mix(in srgb, var(--surface) 60%, #141414); }
+.content, .stock-dialog { overflow-wrap: anywhere; font-size: .94rem; }
+.content :is(h1,h2,h3), .stock-dialog :is(h2,h3) { text-wrap: balance; }
+.content h1, .stock-page h1 { font-size: clamp(1.65rem, 2.45vw, 2.25rem); }
+.content h2, .stock-dialog h2 { font-size: clamp(1.13rem, 1.65vw, 1.4rem); }
+.content h3, .stock-dialog h3 { font-size: 1rem; font-weight: 700; }
+.content :is(.admin-page-heading,.stock-header) { gap: .9rem; align-items: center; }
+.content :is(.admin-page-heading,.stock-header) p { font-size: .92rem; margin-top: .35rem; max-width: 70ch; }
+.content :is(.stock-page,.school-page) { gap: 1.25rem; }
+.content :where(.school-page,.stock-page) > * { min-width: 0; }
+.content :is(.panel,.stock-section,.stock-filters,.stock-empty,.school-panel,.stock-conflict) {
+  border-radius: var(--radius-panel);
+  padding: var(--inset);
+}
+.content :where(.stock-section,.school-panel,.panel) > :where(h2,h3,p,form,section,ul,.stock-actions,.school-table-scroll) + :where(p,form,ul,section,details,div,fieldset,button,h2,h3) {
+  margin-block-start: .85rem;
+}
+.content :where(.stock-section,.school-panel,.panel) :where(legend,h3) { font-weight: 700; }
+.content :where(.stock-page,.school-page) > a:not(.button),
+.content :where(td, .stock-card, .registration-link-card, .school-panel) a:not(.button) {
+  color: var(--primary);
+  text-decoration: underline;
+  font-weight: 600;
+}
+.content :where(.stock-page,.school-page) > a:not(.button) { justify-self: start; }
+.content :where(.school-page,.stock-page) > .button:not(.primary) { justify-self: start; }
+.content :where(form,fieldset,.stock-actions,.school-form-grid,.admin-page-actions,.stock-header) > * { min-width: 0; }
+.content :where(.stock-card,.stock-page,.school-page) > p:empty,
+.content :is(p[role=status],p[role=alert]):empty { display: none; }
+.content p[role=status]:not(:empty,.loading,.error) {
+  color: var(--foreground);
+  padding: .7rem .9rem;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: 0 .5rem .5rem 0;
+  background: var(--soft-accent);
+}
+.content p[role=alert]:not(:empty) { color: var(--destructive); }
+.content :where(.stock-hint,small), .stock-dialog small { font-size: .8125rem; line-height: 1.5; color: var(--muted-foreground); }
+.content .stock-empty { display: grid; gap: .5rem; }
+.content .stock-empty > .button { justify-self: start; }
+.content .stock-section > summary, .content details > summary { cursor: pointer; font-weight: 650; }
+.content details > summary:focus-visible { border-radius: .25rem; }
+.content .school-page details:not(.student-import-row) > summary::after {
+  content: ""; margin: 0 .4rem .15rem auto; flex: none; width: .52rem; height: .52rem;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.content .school-page details[open] > summary::after { transform: rotate(225deg); }
+
+/* Keep secondary actions quiet, especially when a row has several dialogs. */
+.content :where(.stock-page,.school-page) button:not([class],[role=tab]),
+.stock-dialog button:not([class]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .56rem .85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.content :is(.button,button:not([class])):disabled { cursor: not-allowed; opacity: .55; }
+.content .button, .stock-dialog .button { max-width: 100%; font-size: .875rem; line-height: 1.4; text-align: center; }
+.content .button svg, .stock-dialog .button svg { flex: none; }
+.content .button:hover { text-decoration: none; }
+.content :is(.stock-actions,.school-table-actions,.admin-page-actions) { gap: .55rem; }
+.content .stock-actions:has(> label) { align-items: end; }
+.content :is(.stock-actions,.stock-fields,.stock-form,.school-form-grid, .stock-dialog) label,
+.stock-dialog label { font-size: .87rem; font-weight: 600; }
+.content .stock-actions > label:has(select,input:not([type=checkbox],[type=radio])) {
+  flex: 1 1 12rem;
+  display: grid;
+  gap: .35rem;
+}
+.content :where(.stock-page,.school-page) > label:has(> select,> input:not([type=checkbox],[type=radio])) {
+  display: grid;
+  gap: .4rem;
+  font-size: .875rem;
+  font-weight: 600;
+  max-width: 36rem;
+}
+:is(.content,.stock-dialog) :is(.stock-form,.stock-page,.school-page,.stock-dialog-form,.stock-fields,.field)
+  :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range]),textarea,select),
+.stock-dialog > :is(input,textarea,select), .login-panel .input {
+  min-height: var(--control-height);
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--field-bg);
+  color: var(--foreground);
+  border: 1px solid color-mix(in srgb, var(--control-border) 84%, var(--border));
+  border-radius: .6rem;
+  font: 450 .93rem/1.45 var(--font-body);
+}
+:is(.stock-page,.stock-dialog) :where(label,fieldset) > :where(input:not([type=checkbox],[type=radio]),select,textarea) {
+  width: 100%;
+  padding: .55rem .7rem;
+}
+:is(.stock-page,.stock-dialog) textarea { min-height: 6rem; resize: vertical; }
+:is(.content,.stock-dialog) :is(input,select,textarea):disabled { color: var(--muted-foreground); background-color: var(--muted); }
+:is(.stock-page,.school-page,.stock-dialog) :is(input[type=checkbox],input[type=radio]) {
+  flex: none; accent-color: var(--action); width: 1.05rem; height: 1.05rem;
+}
+:is(.stock-page,.school-page,.stock-dialog) label:has(> input:is([type=checkbox],[type=radio])) {
+  display: flex; align-items: center; gap: .55rem; min-height: 44px;
+}
+:is(.content,.stock-dialog) input[type=file] { display: block; width: 100%; text-overflow: ellipsis; }
+:is(.content,.stock-dialog) input::file-selector-button {
+  font: 600 .825rem var(--font-body);
+  padding: .4rem .6rem;
+  border-radius: .4rem;
+  background: var(--soft-accent);
+  color: var(--primary);
+  margin-inline-end: .65rem;
+  cursor: pointer;
+}
+:is(.content,.stock-dialog) input::placeholder, .login-panel input::placeholder { color: var(--muted-foreground); opacity: .85; }
+.content .school-search-control input { padding-left: 2.4rem; }
+.content .school-filter-bar, .content .stock-filters { background: var(--surface); align-items: end; }
+.content .stock-filter-top { justify-items: stretch; align-items: end; }
+.stock-filter-top > .field { width: 100%; }
+.content .stock-filter-grid .field { min-width: 0; }
+.content .stock-filter-grid .button { align-self: end; }
+.content .stock-footer { row-gap: 1rem; }
+.content .stock-pagination { font-size: .87rem; }
+:is(.content,.stock-dialog) .stock-actions > span { font-size: .85rem; color: var(--muted-foreground); }
+
+/* Native dialogs retain focus handling and keyboard dismissal. */
+body:has(.stock-dialog[open]) { overflow: hidden; }
+.stock-dialog {
+  max-width: calc(100vw - 1.25rem);
+  max-height: calc(100dvh - 2rem);
+  padding: var(--inset);
+  border-radius: 1rem;
+  overscroll-behavior: contain;
+}
+.stock-dialog::backdrop { background: rgb(8 10 16 / 56%); }
+.stock-dialog:has(> .form-close) > h2:first-child {
+  padding-inline-end: 3rem; min-height: 2.75rem; display: flex; align-items: center;
+}
+.stock-dialog .form-close { position: absolute; top: var(--inset); right: var(--inset); }
+.stock-dialog .stock-form > .button.primary { width: 100%; }
+.stock-dialog .stock-form label { min-width: 0; }
+.stock-dialog .level-pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: .85rem; align-items: end; }
+.stock-dialog .level-pair label { display: grid; gap: .35rem; }
+.stock-dialog .level-form input[type=color] { height: 44px; min-width: 0; padding: .25rem; cursor: pointer; }
+.stock-dialog .level-form input[type=color]::-webkit-color-swatch { border: 1px solid var(--border); border-radius: .35rem; }
+.level-panel .school-section-heading { align-items: center; }
+.level-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap: .6rem; }
+.level-list li {
+  display: flex; gap: .55rem; align-items: center; padding: .7rem .85rem;
+  background: var(--background); border-radius: .6rem; font-size: .875rem;
+}
+.level-list li > span { color: var(--muted-foreground); }
+.level-list i { display: inline-block; flex: none; width: 1.65rem; height: .75rem; border: 1px solid var(--control-border); border-radius: .2rem; }
+
+/* Lists and tables share row spacing and keep their actions within reach. */
+.content .stock-table { font-size: .89rem; }
+.content .stock-table th { color: var(--muted-foreground); padding: .75rem .85rem; }
+.content .stock-table td { padding: .8rem .85rem; vertical-align: middle; }
+.content .stock-table tbody tr:focus-within { background: var(--soft-accent); }
+.content .stock-table :is(.button,button:not([class])) {
+  border: 1px solid var(--border); background: var(--surface); color: var(--foreground);
+  font-size: .82rem; padding: .45rem .7rem; font-weight: 600; min-height: 44px;
+}
+.content .stock-table .stock-actions { align-items: center; }
+.content .stock-table .stock-actions > div:has(> .button) { display: inline-flex; }
+.content .stock-table :is(.button,button:not([class])):hover:not(:disabled),
+.content button:not([class],[role=tab]):hover:not(:disabled) { color: var(--primary); background: var(--soft-accent); border-color: var(--primary); }
+.content .school-table-scroll { max-width: 100%; border-radius: var(--radius-panel); }
+.content :where(.school-panel,.stock-section) > .school-table-scroll { margin-top: 1rem; }
+.content :where(.school-panel,.stock-section) > .school-table-scroll + * { margin-top: 1rem; }
+.content .school-tabs { align-items: stretch; }
+.content .school-tabs [role=tab] { padding-inline: .95rem; text-align: center; }
+.content .school-tabs [role=tab][aria-selected=true] { background: var(--soft-accent); color: var(--primary); }
+.content .school-tabs [role=tab]:focus-visible { outline-offset: -3px; }
+.content .school-page .school-status { white-space: normal; }
+.content .dashboard-metrics, .content .automotive-metrics {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr));
+}
+.content .dashboard-metric { display: flex; flex-direction: column; justify-content: space-between; }
+.content .dashboard-metric dd { font-weight: 750; letter-spacing: -.025em; }
+.content .dashboard-sessions li { align-items: center; }
+.content .access-management .stock-catalog form { flex: 1 1 30rem; align-items: end; }
+.content .access-management .stock-catalog > li { gap: 1rem; }
+.content .access-management .stock-catalog > li > div:first-child { min-width: min(100%,13rem); }
+.content .access-management .stock-catalog form > button { justify-self: start; }
+.content .access-management .stock-catalog li { padding: 1rem; }
+.content .stock-page > :is(.stock-actions,.stock-pagination):has(> span):has(> button) { align-items: center; }
+.content .portal-card, .content .stock-page > .stock-card {
+  padding: var(--inset); border-radius: var(--radius-panel); background: var(--surface); border: 1px solid var(--border);
+}
+.content .portal-card > * + *, .content .stock-page > .stock-card > * + * { margin-top: .6rem; }
+.content .school-section-image-picker { display: grid; gap: .6rem; align-content: start; min-width: 0; }
+.school-section-image-picker img { width: 100%; height: auto; max-height: 16rem; object-fit: contain; background: var(--background); border-radius: .75rem; }
+.content .school-settings-group { min-width: 0; }
+.content .school-settings-group .field { align-content: start; }
+.content .school-settings-group .stock-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+.content .school-institutional-settings .school-settings-group textarea { min-height: 7rem; }
+.content .portal-admin-links { padding: 0; }
+.content .portal-admin-links li { background: var(--background); border-radius: var(--radius); padding: .85rem; }
+.content .stock-hint { display: block; }
+.content .stock-page .text-button { color: var(--primary); min-height: 44px; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.content .automotive-sections { gap: .4rem; }
+.content .automotive-sections a { font-size: .875rem; font-weight: 650; }
+.content .automotive-sections a[aria-current] { background: var(--soft-accent); color: var(--primary); }
+.content .stock-photo-grid > li { background: var(--background); border-radius: var(--radius-panel); }
+.content .stock-photo-controls { gap: .5rem; }
+.content .stock-photo-grid .button { font-size: .82rem; }
+.content .commercial-cards > .stock-card { padding: 1.1rem; border-radius: var(--radius-panel); }
+.content .commercial-cards > .stock-card :where(p, .stock-actions) { margin-block-start: .5rem; }
+
+/* Review steps, imports and registration forms. */
+.import-note { border-left: 3px solid var(--primary); padding: .7rem 1rem; font-size: .88rem; }
+.import-note p + p { margin-top: .4rem; }
+.import-progress { margin-inline-start: auto; display: grid; gap: .4rem; min-width: 10rem; }
+.import-progress progress { width: 100%; height: .45rem; accent-color: var(--action); }
+.import-wizard > section, .registration-link-card, .registration-retention, .registration-modality-review {
+  padding: var(--inset); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface);
+}
+.import-wizard > section { display: grid; gap: 1rem; min-width: 0; }
+.import-wizard :where(.student-import-row,.student-import-review-row) { border-radius: .65rem; border: 1px solid var(--border); }
+.import-wizard summary { padding: .8rem 1rem; }
+.import-wizard summary input { vertical-align: middle; margin-right: .5rem; }
+.import-wizard details[open] > summary { background: var(--muted); }
+.import-wizard details[open] > :not(summary) { padding: 1rem; }
+.student-import-association { border-top: 1px solid var(--border); padding-block: .6rem; }
+.content .registration-link-card { background: var(--background); display: grid; gap: .65rem; align-items: start; }
+.registration-link-card img { max-width: 100%; height: auto; border-radius: .5rem; }
+.registration-retention { background: var(--background); font-size: .9rem; }
+.registration-review-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.registration-candidates { display: grid; gap: .8rem; }
+.registration-candidates li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1rem; background: var(--background); border-radius: .65rem; }
+.registration-candidates small { display: block; }
+.registration-identity-check { padding: .8rem; border-radius: .6rem; background: var(--soft-accent); }
+.registration-modality-review { min-width: 0; }
+.registration-modality-review legend { padding-inline: .4rem; }
+
+@media (min-width: 840px) {
+  .registration-link-card:has(img) { grid-template-columns: minmax(0,1fr) 10rem; align-content: center; }
+  .registration-link-card img { grid-column: 2; grid-row: 1 / 4; }
+  .registration-review-fields > :where(fieldset,.registration-identity-check,.stock-actions,textarea,label:has(textarea)) { grid-column: 1 / -1; }
+}
+
+@media (max-width: 767px) {
+  .shell .content { padding-inline: .95rem; }
+  .content :is(.stock-page,.school-page) { gap: 1rem; }
+  .content :is(.panel,.stock-section,.stock-filters,.school-panel,.stock-empty) { padding: .95rem; }
+  .content .stock-actions > :is(.button,button:not([class])) { padding-inline: .65rem; }
+  .content :is(.stock-form,.stock-filters,.stock-page,.school-page) :is(input:not([type=checkbox],[type=radio]),textarea,select),
+  .stock-dialog .stock-form :is(input:not([type=checkbox],[type=radio]),textarea,select), .login-panel .input { font-size: 1rem; }
+  .content .dashboard-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .content .dashboard-metric { padding: .75rem; }
+  .content .dashboard-metric dd { font-size: 1.22rem; }
+  .content .dashboard-metric dt { font-size: .79rem; }
+  .content .stock-page .stock-footer { align-items: flex-start; }
+  .content .stock-page .stock-pagination { gap: .55rem; }
+  .content .stock-page .school-management-filters { grid-template-columns: minmax(0,1fr); }
+  .content .stock-page :is(.stock-filter-top,.stock-filter-grid) { grid-template-columns: minmax(0,1fr); }
+  .content .stock-filter-top > :is(.button,button) { width: 100%; }
+  .import-progress { margin-inline-start: 0; width: 100%; }
+  .stock-dialog { width: calc(100vw - 1.5rem); max-height: calc(100dvh - 1.5rem); }
+  .stock-dialog .level-pair { grid-template-columns: minmax(0,1fr) minmax(0,.75fr); gap: .65rem; }
+
+  /* Keep the native headings available for table navigation. */
+  .content .school-table-scroll.school-records { border: 0; border-radius: 0; overflow: visible; }
+  .school-records :is(table,tbody,tr,td,th) { display: block; }
+  .content .school-records .stock-table { background: transparent; width: 100%; }
+  .school-records .stock-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .school-records tbody { display: grid; gap: .8rem; }
+  .school-records tbody tr {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .85rem;
+    min-width: 0; padding: .85rem; border-radius: .85rem;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .content .school-records .stock-table tbody :is(td,th) {
+    min-width: 0; max-width: 100%; padding: .4rem 0; border: 0; font-size: .9rem; white-space: normal;
+  }
+  .content .school-records .stock-table tbody [data-column]:not([data-column=""])::before {
+    content: attr(data-column);
+    content: attr(data-column) / "";
+    display: block; font-size: .76rem; font-weight: 600; color: var(--muted-foreground); margin-bottom: .15rem;
+  }
+  .school-records tbody tr > :is(:first-child,[colspan],[data-column="Ação"],[data-column="Ações"],[data-column="Selecionar"] + td),
+  .school-records tbody tr > td:has(button,a,form,label,input,select,textarea) { grid-column: 1 / -1; }
+  .content .school-records .stock-table tbody tr > :first-child { padding-top: 0; font-weight: 600; }
+  .content .school-records .stock-table tbody [data-column="Selecionar"] { display: flex; gap: .5rem; align-items: center; }
+  .content .school-records .stock-table tbody tr > :last-child { padding-bottom: 0; }
+  .content .school-records .stock-table tbody [data-column]:is([data-column="Ação"],[data-column="Ações"]) {
+    border-top: 1px solid var(--border); padding-top: .7rem; margin-top: .45rem;
+  }
+  .content .school-records .stock-table tbody [data-column]:is([data-column="Ação"],[data-column="Ações"])::before { display: none; }
+  .content .school-records .stock-table td:last-child .button { white-space: normal; }
+}
+@media (max-width: 359px) {
+  .stock-dialog .level-pair { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Sibling blocks in standard panels. Grid and flex layouts keep their own gaps. */
+.content .school-tab-panel:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.25rem; }
+.content .school-tab-panel > .school-panel + .school-panel { margin-block-start: 0; }
+.content :where(.panel,.school-panel,.stock-section,form:not(.stock-form,.school-form-grid))
+  > :is(.school-section-heading,.school-filter-bar,.school-form-grid,.school-toolbar,.stock-header,.stock-fields)
+  + :not(dialog,[hidden]),
+.content :where(.school-panel,.panel,.stock-section)
+  > :where(label,div,fieldset,p,form) + :is(form,fieldset,.school-action-row,.stock-actions,.school-filter-bar,.school-section-heading) {
+  margin-block-start: 1rem;
+}
+.content .school-section-heading :is(h2,h3) + p { margin-top: .3rem; color: var(--muted-foreground); }
+.content .school-form-grid > .school-action-row { grid-column: 1 / -1; margin-top: 0; }
+
+.stock-dialog.editor-drawer {
+  scroll-padding-bottom: 6rem;
+  width: min(100vw, 41rem); max-width: 100vw; height: 100dvh; max-height: 100dvh;
+  margin: 0 0 0 auto; border-radius: 0; border-width: 0 0 0 1px;
+}
+.achievement-editor > .school-action-row {
+  position: sticky; bottom: calc(-1 * var(--inset)); background: var(--surface);
+  padding-block: .85rem max(.85rem, env(safe-area-inset-bottom));
+  margin-bottom: calc(-1 * var(--inset)); border-top: 1px solid var(--border); z-index: 1;
+}
+.achievement-editor .school-action-row .primary { flex: 1; }
+.school-form-grid.achievement-correction { grid-template-columns: minmax(0,1fr); }
+.achievement-icons { border: 0; padding: 0; margin: 0; min-width: 0; }
+.achievement-icons legend { font-weight: 600; font-size: .87rem; padding: 0; }
+.achievement-icons > div { display: grid; gap: .5rem; grid-template-columns: repeat(3,minmax(0,1fr)); margin: .45rem 0 .75rem; }
+.stock-dialog .achievement-icons label:has(> input[type=radio]) {
+  position: relative; flex-direction: column; justify-content: center; gap: .35rem;
+  border: 1px solid var(--border); border-radius: .7rem; padding: .7rem .1rem; cursor: pointer; font-size: .8rem;
+}
+.achievement-icons label > input { position: absolute; opacity: 0; }
+.achievement-icons label:hover { background: var(--muted); }
+.stock-dialog .achievement-icons label:has(> input[type=radio]:checked) {
+  background: var(--soft-accent); color: var(--primary); border-color: currentColor; box-shadow: inset 0 0 0 1px;
+}
+.achievement-icons label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.achievement-icons strong { display: block; }
+.achievement-icons strong span { font-size: 1.25rem; color: var(--primary); }
+@media (min-width: 620px) {
+  .achievement-icons > div { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+
+/* Keep the native checkbox for labels, keyboard interaction and form submission. */
+#root input[type=checkbox] {
+  appearance: none;
+  display: inline-block;
+  position: relative;
+  width: 2.6rem;
+  min-width: 2.6rem;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  flex: none;
+  padding: 0;
+  border-radius: 2rem;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--foreground) 58%, var(--surface));
+  vertical-align: middle;
+  cursor: pointer;
+}
+#root input[type=checkbox]::before {
+  content: ""; position: absolute; width: 1rem; height: 1rem;
+  left: .19rem; top: 50%; transform: translateY(-50%); background: white;
+  border-radius: 50%; box-shadow: 0 1px 3px #0003;
+}
+#root input[type=checkbox]:checked { background: var(--action); }
+#root input[type=checkbox]:checked::before { left: calc(100% - 1.19rem); }
+#root input[type=checkbox]:indeterminate::before { left: calc(50% - .5rem); }
+#root input[type=checkbox]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+#root input[type=checkbox]:disabled { opacity: .58; cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  #root input[type=checkbox]::before { transition: left .15s ease; }
+}
+@media (forced-colors: active) {
+  #root input[type=checkbox] { appearance: auto; }
+  #root input[type=checkbox]::before { display: none; }
+}
+.content label.student-search { display: grid; gap: .35rem; min-width: 0; font-size: .87rem; font-weight: 600; }
+.content :where(.school-panel,.stock-page,fieldset) > .student-search + label { margin-top: .8rem; }
+
+.editor-drawer:has(> .student-form, .registration-review) { width: min(100vw, 49rem); }
+.stock-dialog .student-form .school-form-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+.stock-dialog .student-form label:has(textarea) { grid-column: 1 / -1; }
+.student-success {
+  display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem;
+  padding: 1rem; background: var(--soft-accent); border-radius: .85rem;
+}
+.student-success svg { flex: none; color: var(--primary); }
+.student-success strong { font-size: 1.05rem; }
+.student-success p { color: var(--muted-foreground); margin-top: .25rem; }
+
+/* Registration and editing drawers */
+.editor-heading {
+  position: sticky; top: calc(-1 * var(--inset)); z-index: 3; background: var(--surface);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding-block: var(--inset); margin: calc(-1 * var(--inset)) 0 1rem;
+  border-bottom: 1px solid var(--border); touch-action: pan-y; cursor: grab; user-select: none;
+}
+.editor-heading:active { cursor: grabbing; }
+.stock-dialog .editor-heading h2 { margin: 0; }
+.editor-heading .icon-button { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .editor-drawer[open] { animation: drawer-in .24s cubic-bezier(.22,.75,.22,1); }
+  .editor-drawer[open]::backdrop { animation: drawer-shade .2s ease-out; }
+}
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes drawer-shade { from { opacity: 0; } to { opacity: 1; } }
+.stock-dialog.editor-drawer { scroll-padding-top: 6rem; }
+.content :is(.stock-page,.stock-dialog) .stock-form fieldset label:has(> :is(input:not([type=checkbox],[type=radio]),select,textarea)) {
+  display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: .4rem;
+}
+.content .stock-table th { overflow-wrap: normal; }
+.content .registration-review { display: grid; gap: 1rem; }
+.content .stock-page .registration-retention:not([open]) { display: block; }
+.content .stock-section > .school-management-filters { margin-block: 1rem; }
+
+.report-period { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.report-period label { display: grid; gap: .35rem; min-width: 0; flex: 1 1 9rem; max-width: 16rem; font-size: .875rem; font-weight: 600; }
+.report-totals, .report-breakdown { display: grid; gap: 1rem; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.report-totals > div { padding: var(--inset); background: var(--surface); border-radius: var(--radius-panel); border: 1px solid var(--border); }
+.report-totals > div:first-child { background: var(--soft-accent); }
+.report-totals > div:first-child dd { color: var(--primary); }
+.finance-report dt { color: var(--muted-foreground); font-size: .9rem; }
+.finance-report dd, .report-breakdown strong { font-variant-numeric: tabular-nums; font-weight: 700; }
+.report-totals dd { margin-top: .55rem; letter-spacing: -.035em; font-size: clamp(1.25rem,1.65vw,2rem); }
+.report-breakdown { grid-template-columns: minmax(0,1.5fr) minmax(19rem,1fr); }
+.report-breakdown :is(dl,ul) { margin-top: .8rem; }
+.report-breakdown :is(dl > div, li) { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; padding-block: .85rem; }
+.report-breakdown dl > div + div { border-top: 1px solid var(--border); }
+.report-breakdown li span::first-letter { text-transform: uppercase; }
+.report-breakdown li > div { flex: 1 0 100%; border-radius: 1rem; height: .5rem; background: var(--muted); }
+.report-breakdown li > div > div { background: var(--primary); height: 100%; border-radius: inherit; }
+@media(max-width: 1100px) {
+  .report-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 760px) {
+  .report-breakdown { grid-template-columns: minmax(0,1fr); }
+  .report-period label { max-width: none; }
+  .report-period .button { flex: 1; }
+  .report-totals { gap: .7rem; }
+  .report-totals > div { padding: .8rem; }
+  .report-totals dt { font-size: .8rem; }
+  .report-totals dd { font-size: 1.08rem; }
+}
+
+.notification-trigger { position: relative; }
+.notification-trigger > span {
+  position: absolute; top: 0; right: 0; border-radius: 1rem; min-width: 1.1rem;
+  background: var(--action); color: white; font-size: .72rem; line-height: 1.1rem;
+}
+.stock-dialog:has(.notification-body) { width: min(100vw,30rem); }
+.notification-body { display: grid; gap: 1rem; }
+.notification-body > .button { justify-self: start; }
+.notification-body small { display: block; color: var(--muted-foreground); }
+.notification-tools { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.notification-body ul { display: grid; gap: .55rem; list-style: none; padding: 0; }
+.notification-row {
+  display: grid; align-items: center; gap: .7rem; padding: 1rem .8rem;
+  grid-template-columns: auto minmax(0,1fr) auto auto; border: 1px solid var(--border);
+  text-decoration: none; color: var(--foreground); border-radius: .85rem;
+}
+.notification-row[data-unread=true] { background: var(--soft-accent); }
+.notification-row:hover { border-color: var(--primary); }
+.notification-row[data-unread=true] svg:first-child, .notification-row b { color: var(--primary); }
+@media(max-width: 400px) {
+  .shell .toolbar .toolbar-brand { display: none; }
+  .shell .toolbar-actions { gap: 0; }
+}
+.stock-dialog .product-editor { display: grid; gap: 1rem; }
+.stock-dialog.editor-drawer:has(.product-editor) { width: min(100vw,54rem); }
+.stock-dialog.editor-drawer :is(.school-form-section, .school-form-grid) { min-width: 0; }
+.stock-dialog.editor-drawer form > .school-action-row { padding-top: 1rem; border-top: 1px solid var(--border); }
+.stock-dialog.editor-drawer .stock-form > .stock-actions > button[type=button] { min-height: 44px; }
+.student-profile { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); margin-top: 1rem; }
+.student-profile dt { color: var(--muted-foreground); font-size: .8rem; margin-bottom: .2rem; }
+.student-profile dd { font-weight: 600; white-space: pre-wrap; }
+
+.content .editor-drawer fieldset.category-fields { border: 0; padding: 0; }

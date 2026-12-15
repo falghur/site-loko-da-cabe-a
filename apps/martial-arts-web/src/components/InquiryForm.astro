@@ -1,7 +1,10 @@
 ---
-const {disciplines,classes}=Astro.props;
+import type { Content } from '../lib/live';
+const { disciplines, classes, preferredSchedule } = Astro.props as {disciplines:Content['disciplines']; classes:Content['schedule']; preferredSchedule:string};
+const selectedClass = classes.find(item => item.classId === Astro.url.searchParams.get('turma'));
+const selected = disciplines.find(item => selectedClass ? item.id === selectedClass.disciplineId : item.slug === Astro.url.searchParams.get('modalidade'));
 ---
-<form class="inquiry-form" data-inquiry-form>
+<form class="inquiry-form" data-inquiry-form method="post" action="/api/public/inquiries" data-astro-reload>
   <input type="hidden" name="submissionKey" value={crypto.randomUUID()} />
   <fieldset>
     <legend>Seus dados de contato</legend>
@@ -15,13 +18,13 @@ const {disciplines,classes}=Astro.props;
     <legend>Preferências para a aula</legend>
     <div class="public-form-grid">
       <label>Modalidade (opcional)<select name="disciplineId"><option value="">Sem preferência</option>
-        {disciplines.map((item:{id:string;name:string}) => <option value={item.id}>{item.name}</option>)}
+        {disciplines.map((item:{id:string;name:string}) => <option value={item.id} selected={selected?.id === item.id}>{item.name}</option>)}
       </select></label>
       <label>Turma (opcional)<select name="classId"><option value="">Sem preferência</option>
-        {classes.map((item:{classId:string;class:string;discipline:string}) => <option value={item.classId}>{item.class} · {item.discipline}</option>)}
+        {classes.map((item) => <option value={item.classId} data-discipline={item.disciplineId} selected={item.classId === selectedClass?.classId}>{item.class} · {item.discipline}</option>)}
       </select></label>
       <label>Data preferida (opcional)<input name="preferredDate" type="date" /></label>
-      <label>Horário preferido (opcional)<input name="preferredSchedule" maxlength="300" /></label>
+      <label>Horário preferido (opcional)<input name="preferredSchedule" value={preferredSchedule} maxlength="300" /></label>
     </div>
   </fieldset>
   <fieldset>
@@ -31,7 +34,7 @@ const {disciplines,classes}=Astro.props;
       <label>Telefone do responsável<input name="guardianPhone" placeholder="DDD e número" type="tel" maxlength="32" /></label>
     </div>
   </fieldset>
-  <label>Mensagem (opcional)<textarea name="message" rows="4" maxlength="2000"></textarea></label>
+  <label>Mensagem (opcional)<textarea name="message" rows="4" maxlength="2000">{selected ? `Gostaria de solicitar uma aula experimental de ${selected.name}${selectedClass ? " na turma " + selectedClass.class : ""}.` : ""}</textarea></label>
   <label class="honeypot" aria-hidden="true">Deixe vazio<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
   <label class="check"><input type="checkbox" name="privacyAccepted" required />
     <span>Autorizo o uso dos dados para responder a esta solicitação. Eles não serão usados para marketing.</span>
@@ -41,7 +44,44 @@ const {disciplines,classes}=Astro.props;
   <div><button class="button" type="submit">Enviar solicitação</button></div>
 </form>
 <script>
- document.querySelectorAll<HTMLFormElement>('[data-inquiry-form]').forEach(form=>{let pending=false;form.addEventListener('submit',async event=>{event.preventDefault();if(pending||!form.reportValidity())return;pending=true;const button=form.querySelector<HTMLButtonElement>('button[type=submit]'),feedback=form.querySelector<HTMLElement>('[data-feedback]');if(button)button.disabled=true;if(feedback){feedback.dataset.kind='pending';feedback.textContent='Enviando solicitação…';}const fields=new FormData(form);const value=(key:string)=>String(fields.get(key)||'').trim();const optional=(key:string)=>value(key)||null;try{const response=await fetch('/api/public/inquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({submissionKey:value('submissionKey'),name:value('name'),phone:value('phone'),email:optional('email'),disciplineId:optional('disciplineId'),classId:optional('classId'),preferredDate:optional('preferredDate'),preferredSchedule:optional('preferredSchedule'),message:optional('message'),guardianName:optional('guardianName'),guardianPhone:optional('guardianPhone'),privacyAccepted:fields.has('privacyAccepted'),honeypot:value('honeypot')})});const result=await response.json();if(!response.ok)throw new Error(typeof result.erro==='string'?result.erro:'Não foi possível enviar.');form.reset();const key=form.querySelector<HTMLInputElement>('[name=submissionKey]');if(key)key.value=crypto.randomUUID();if(feedback){feedback.dataset.kind='success';feedback.textContent='Solicitação recebida. A equipe poderá entrar em contato.';}}catch(error){if(feedback){feedback.dataset.kind='error';feedback.textContent=error instanceof Error?error.message:'Não foi possível enviar agora.';}}finally{pending=false;if(button)button.disabled=false;}})});
+  import { onPublicPage } from '../lib/public-page';
+
+  onPublicPage((signal) => {
+    const discipline = document.querySelector<HTMLSelectElement>('[data-inquiry-form] [name=disciplineId]');
+    const group = document.querySelector<HTMLSelectElement>('[data-inquiry-form] [name=classId]');
+    if (discipline && group) {
+      const message = document.querySelector<HTMLTextAreaElement>('[data-inquiry-form] [name=message]')!;
+      const schedule = document.querySelector<HTMLInputElement>('[data-inquiry-form] [name=preferredSchedule]')!;
+      const initialClass = group.value;
+      let suggested = message.defaultValue;
+      const filter = () => {
+        for (const option of group.options) {
+          option.hidden = Boolean(option.value && discipline.value && option.dataset.discipline !== discipline.value);
+          if (option.hidden && option.selected) group.value = '';
+        }
+        if (group.value !== initialClass && schedule.value === schedule.defaultValue) schedule.value = '';
+        if (message.value === suggested) {
+          const name = discipline.selectedOptions[0]?.text;
+          const label = group.selectedOptions[0]?.text.split(' · ')[0];
+          suggested = discipline.value ? `Gostaria de solicitar uma aula experimental de ${name}${group.value ? " na turma " + label : ""}.`
+            : location.hash === '#aula-experimental' ? 'Gostaria de solicitar uma aula experimental.' : '';
+          message.value = suggested;
+        }
+      };
+      window.addEventListener('hashchange', filter, { signal });
+      discipline.addEventListener('change', filter);
+      group.addEventListener('change', () => {
+        if (group.value) discipline.value = group.selectedOptions[0].dataset.discipline ?? '';
+        filter();
+      });
+      discipline.form?.addEventListener('reset', () => queueMicrotask(() => {
+        suggested = message.defaultValue;
+        filter();
+      }));
+      filter();
+    }
+   document.querySelectorAll<HTMLFormElement>('[data-inquiry-form]').forEach(form=>{let pending=false;form.addEventListener('submit',async event=>{event.preventDefault();if(pending||!form.reportValidity())return;pending=true;const button=form.querySelector<HTMLButtonElement>('button[type=submit]'),feedback=form.querySelector<HTMLElement>('[data-feedback]');if(button)button.disabled=true;if(feedback){feedback.dataset.kind='pending';feedback.textContent='Enviando solicitação…';}const fields=new FormData(form);const value=(key:string)=>String(fields.get(key)||'').trim();const optional=(key:string)=>value(key)||null;try{const response=await fetch('/api/public/inquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({submissionKey:value('submissionKey'),name:value('name'),phone:value('phone'),email:optional('email'),disciplineId:optional('disciplineId'),classId:optional('classId'),preferredDate:optional('preferredDate'),preferredSchedule:optional('preferredSchedule'),message:optional('message'),guardianName:optional('guardianName'),guardianPhone:optional('guardianPhone'),privacyAccepted:fields.has('privacyAccepted'),honeypot:value('honeypot')})});const result=await response.json();if(!response.ok)throw new Error(typeof result.erro==='string'?result.erro:'Não foi possível enviar.');form.reset();const key=form.querySelector<HTMLInputElement>('[name=submissionKey]');if(key)key.value=crypto.randomUUID();if(feedback){feedback.dataset.kind='success';feedback.textContent='Solicitação recebida. A equipe poderá entrar em contato.';}}catch(error){if(feedback){feedback.dataset.kind='error';feedback.textContent=error instanceof Error?error.message:'Não foi possível enviar agora.';}}finally{pending=false;if(button)button.disabled=false;}})});
+  });
 </script>
 <style>
   .inquiry-form { max-width: 49rem; margin: 2rem auto 0; padding: clamp(1rem, 3vw, 2rem); text-align: left; display: grid; gap: 1rem; background: var(--public-surface); }

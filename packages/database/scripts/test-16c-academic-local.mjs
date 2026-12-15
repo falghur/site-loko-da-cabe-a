@@ -44,6 +44,7 @@ try{
  await page.goto('http://admin.localhost:5173/martial-arts/academic-assessments');
  const discipline=await db.query('SELECT id FROM platform.disciplines WHERE organization_id=$1 AND active ORDER BY id LIMIT 1',[org]);assert.equal(discipline.rowCount,1);
  await page.getByLabel('Modalidade').first().selectOption(discipline.rows[0].id);
+ await page.getByRole('button',{name:'Novo modelo',exact:true}).click();
  await page.getByLabel('Nome',{exact:true}).fill(title);
  await page.getByRole('button',{name:'Adicionar critério',exact:true}).click();
  await page.locator('.assessment-criterion').getByLabel('Nome',{exact:true}).fill('Synthetic criterion');

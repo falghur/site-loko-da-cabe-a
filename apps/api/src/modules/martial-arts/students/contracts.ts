@@ -11,3 +11,14 @@ export const sensitiveObservationInput=z.strictObject({revision,value:optionalTe
 export const guardianInput=z.strictObject({revision,name:z.string().trim().min(1).max(150),phone:phone.refine(value=>value!==null),email:z.email().max(254).nullable()});
 export const guardianLink=z.strictObject({guardianId:uuid,relationship:z.string().trim().min(1).max(100),authorizedContact:z.boolean(),responsiblePayer:z.boolean().default(false)});
 export const listing=z.strictObject({page:z.coerce.number().int().min(1).max(10000).default(1),search:z.string().trim().max(100).optional(),status:z.enum(['active','inactive','suspended','former']).optional()});
+
+export const createStudentInput = studentInput.extend({
+  emergencyContact: optionalText(300).optional(),
+  observations: optionalText(4000).optional(),
+  guardian: guardianLink.omit({ guardianId: true }).extend({
+    person: z.union([
+      z.strictObject({ guardianId: uuid }),
+      guardianInput.omit({ revision: true }),
+    ]),
+  }).optional(),
+});

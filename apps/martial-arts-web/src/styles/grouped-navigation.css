@@ -25,11 +25,16 @@ html:has([data-grouped-header]) { scroll-padding-top: 96px; }
 .grouped-primary a { white-space: nowrap; }
 .grouped-header summary { list-style: none; cursor: pointer; white-space: nowrap; }
 .grouped-header summary::-webkit-details-marker { display: none; }
-.grouped-header :is(.grouped-primary,.grouped-popover) a:hover, .grouped-header summary:hover { background: var(--nav-hover); color: var(--nav-accent); }
-.grouped-header a[aria-current]:not(.grouped-cta), .grouped-more:has(a[aria-current]) > summary {
-  background: var(--nav-surface); color: var(--nav-accent); box-shadow: 0 1px 4px #0002;
+.grouped-header .grouped-popover a:hover { background: var(--nav-hover); }
+.grouped-header nav a:is(:hover,[aria-current]), .grouped-more:is(:hover,:has(a[aria-current])) > summary {
+  color: var(--nav-accent);
 }
-.grouped-header .grouped-popover a[aria-current] { background: var(--nav-hover); }
+.grouped-primary > a, .grouped-more > summary { position: relative; }
+.grouped-primary > a[aria-current]::after, .grouped-more:has(a[aria-current]) > summary::after {
+  content: ""; position: absolute; bottom: 1px; inset-inline: clamp(6px,.65vw,12px);
+  height: 2px; border-radius: 2px; background: currentColor;
+}
+.grouped-popover a[aria-current] { text-decoration: underline; text-underline-offset: 5px; }
 .grouped-popover {
   position: absolute; z-index: 1; inset-block-start: calc(100% + .5rem); inset-inline-end: 0;
   width: max-content; min-width: 11rem; max-width: calc(100vw - 2rem); padding: .35rem;

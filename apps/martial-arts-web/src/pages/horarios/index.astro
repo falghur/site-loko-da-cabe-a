@@ -15,10 +15,14 @@ function formatDate(value: string) {
 }
 ---
 
-<Base title="Horários" description="Consulte os horários de treino publicados." schoolName={result.state === 'ready' ? result.data.school?.name : undefined} configured={result.state === 'ready' && !!result.data.school}>
-  <PageIntro label="Horários" title="Encontre seu momento de treino." description="Horários regulares publicados pela escola.">
+<Base title="Horários" description="Consulte os horários de treino publicados." school={result.state === 'ready' ? result.data.school : null}>
+  <PageIntro label="Horários" title="Horários de treinamento" description="Horários regulares publicados pela escola.">
     {result.state === 'ready' ? <>
-      <PublicSchedule schedule={result.data.schedule} />
+      <PublicSchedule schedule={result.data.schedule} trials={result.data.school?.experimentalEnabled} />
+      {result.data.school?.experimentalEnabled && <div class="trial-band">
+        <h2>Quer confirmar o melhor horário para sua aula experimental?</h2>
+        <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>
+      </div>}
       {exceptions.length > 0 && <section class="empty" aria-labelledby="exceptions-title">
         <h2 id="exceptions-title">Alterações nos próximos horários</h2>
         <ul>{exceptions.map(item => <li>

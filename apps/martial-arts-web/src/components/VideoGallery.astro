@@ -26,17 +26,21 @@ const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTub
   </div>
 </section>}
 <script>
-  document.addEventListener("click", (event) => { const target = event.target; if (!(target instanceof Element)) return;
-    const button = target.closest<HTMLButtonElement>("[data-video-player]"); if (!button) return;
-    let url: URL; try { url = new URL(button.dataset.videoPlayer ?? ""); } catch { return; }
-    if (url.protocol !== "https:" || url.hostname !== "www.youtube-nocookie.com") return;
-    const frame = document.createElement("iframe"); frame.src = url.href; frame.title = button.dataset.videoTitle ?? "Vídeo do YouTube";
-    frame.allow = "encrypted-media; picture-in-picture; web-share"; frame.allowFullscreen = true; frame.referrerPolicy = "strict-origin-when-cross-origin"; frame.loading = "eager"; const focused = document.activeElement === button; button.replaceWith(frame);
-    if (focused) frame.focus();
+  import { onPublicPage } from '../lib/public-page';
+
+  onPublicPage(() => {
+    document.body.addEventListener("click", (event) => { const target = event.target; if (!(target instanceof Element)) return;
+      const button = target.closest<HTMLButtonElement>("[data-video-player]"); if (!button) return;
+      let url: URL; try { url = new URL(button.dataset.videoPlayer ?? ""); } catch { return; }
+      if (url.protocol !== "https:" || url.hostname !== "www.youtube-nocookie.com") return;
+      const frame = document.createElement("iframe"); frame.src = url.href; frame.title = button.dataset.videoTitle ?? "Vídeo do YouTube";
+      frame.allow = "encrypted-media; picture-in-picture; web-share"; frame.allowFullscreen = true; frame.referrerPolicy = "strict-origin-when-cross-origin"; frame.loading = "eager"; const focused = document.activeElement === button; button.replaceWith(frame);
+      if (focused) frame.focus();
+    });
+    document.querySelectorAll<HTMLVideoElement>(".video-frame video").forEach(video => video.addEventListener("error", () => {
+      const message = video.closest(".video-frame")?.querySelector<HTMLElement>(".video-error"); if (message) message.hidden = false;
+    }));
   });
-  document.querySelectorAll<HTMLVideoElement>(".video-frame video").forEach(video => video.addEventListener("error", () => {
-    const message = video.closest(".video-frame")?.querySelector<HTMLElement>(".video-error"); if (message) message.hidden = false;
-  }));
 </script>
 <style>
   .video-gallery { border-top: 1px solid var(--line); padding: var(--public-section) var(--public-gutter); }.video-gallery--page { border-top: 0; padding: 1rem 0 0; }

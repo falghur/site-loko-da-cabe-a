@@ -1,0 +1,94 @@
+---
+import Base from "../../layouts/Base.astro";
+import { loadContent } from "../../lib/live";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const content = await loadContent();
+const school = content.state === "ready" ? content.data.school : null;
+let state: "valid" | "unknown" | "invalid" | "limited" | "unavailable" | undefined;
+let maskedName = "";
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData().catch(() => null);
+  const value = form?.get("code");
+  const code = typeof value === "string" ? value.replace(/[\s-]/g, "").toUpperCase() : "";
+  if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{24})$/.test(code)) state = "invalid";
+  else {
+    try {
+      const response = await fetch(new URL("/public/martial-arts/cards/verify", process.env.MARTIAL_ARTS_PUBLIC_API_ORIGIN ?? "http://api:3000"), {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Auth-Bridge": process.env.AUTH_BRIDGE_KEY ?? "",
+          Origin: process.env.MARTIAL_ARTS_APP_ORIGIN ?? "",
+          "X-Auth-Address": Astro.clientAddress.slice(0,128),
+        },
+        body: JSON.stringify({ code }),
+      });
+      const result: unknown = response.ok ? await response.json() : null;
+      if (response.status === 429) state = "limited";
+      else if (!result || typeof result !== "object" || !("valid" in result) || typeof result.valid !== "boolean") state = "unavailable";
+      else if (!result.valid) state = "unknown";
+      else if ("maskedName" in result && typeof result.maskedName === "string" && /^\S+ \*{5}$/.test(result.maskedName)) {
+        maskedName = result.maskedName;
+        state = "valid";
+      } else state = "unavailable";
+    } catch { state = "unavailable"; }
+  }
+}
+const messages = {
+  valid: "Este código pertence a um cadastro ativo na escola.",
+  unknown: "Não foi possível confirmar um cadastro ativo com este código. Confira a carteirinha ou fale com a escola.",
+  invalid: "Digite o código da carteirinha com 8 caracteres, entre letras e números.",
+  limited: "Limite de consultas atingido. Aguarde alguns minutos e tente novamente.",
+  unavailable: "A consulta está temporariamente indisponível. Tente novamente mais tarde.",
+};
+---
+<Base title="Validar carteirinha" description="Verifique a carteirinha de aluno da escola." school={school}>
+  <section class="section pass-check">
+    <div>
+      <p class="eyebrow">Portal do aluno</p>
+      <h1>Validar carteirinha</h1>
+      <p>Escaneie o QR Code no verso da carteirinha ou digite o código de 8 caracteres.</p>
+      <p>Para conferir a carteirinha, compare o primeiro nome exibido com o nome impresso. Esta consulta não confirma a identidade de quem apresenta o cartão.</p>
+    </div>
+    <article class="school-panel">
+      {state && <div role="status" data-result={state}>
+        <h2>{state === "valid" ? "Carteirinha válida" : state === "unknown" ? "Carteirinha não confirmada" : "Verifique a consulta"}</h2>
+        {maskedName && <strong class="pass-holder">{maskedName}</strong>}
+        <p>{messages[state]}</p>
+      </div>}
+      <form action="/carteirinha/" method="post" data-astro-reload>
+        <label for="pass-code">Código de validação</label>
+        <input id="pass-code" name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="8 caracteres"/>
+        <button class="button" type="submit">{state ? "Consultar outro código" : "Validar carteirinha"}</button>
+      </form>
+    </article>
+  </section>
+</Base>
+<script>
+  function checkFragment() {
+    const input = document.querySelector<HTMLInputElement>("#pass-code");
+    const code = location.hash.slice(1);
+    if (input && /^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{24})$/.test(code)) {
+      history.replaceState(null, "", location.pathname);
+      input.value = code;
+      input.form?.requestSubmit();
+    }
+  }
+  checkFragment();
+  window.addEventListener("hashchange", checkFragment);
+</script>
+<style>
+  .pass-check { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(24px,6vw,100px); align-items: center; min-height: 58vh; }
+  .pass-check h1 { font-size: clamp(32px,4vw,64px); }
+  .pass-check p { max-width: 55ch; }
+  form { display: grid; gap: 14px; font-weight: 650; }
+  input { width: 100%; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 600 clamp(13px,1.4vw,18px) monospace; padding: 16px 10px; text-transform: uppercase; }
+  [data-result] { border-inline-start: 3px solid var(--accent); padding-left: 16px; margin-bottom: 28px; }
+  .pass-holder { display: block; font-size: 1.25rem; overflow-wrap: anywhere; }
+  [data-result=valid] { border-color: #328358; }
+  @media(max-width: 860px) { .pass-check { grid-template-columns: 1fr; } }
+</style>

@@ -43,6 +43,17 @@ Os primeiros 12 cartões de publicações carregados pelo perfil tinham apenas d
 
 O painel solicita confirmação de autorização de publicação para fotos cadastradas na loja. A imagem usada na integração é sintética e fica em armazenamento temporário do teste.
 
+## Shen Zhen Tao — Stitch
+
+O HTML do Stitch entregue pela proprietária orientou a composição. O endereço de imagem principal redirecionou para autenticação do Google. Nenhuma foto externa do arquivo foi publicada.
+
+- `apps/martial-arts-web/public/images/tradicao.webp` e `turmas.webp` são ilustrações originais geradas com OpenAI para este site. As cenas são ilustrativas e não identificam alunos, instrutores ou instalações da escola.
+- `apps/martial-arts-web/public/fonts/jakarta.woff2` é o subconjunto latino de Plus Jakarta Sans variável do pacote Fontsource já disponível no workspace. A licença SIL Open Font License 1.1 acompanha a fonte em `jakarta-LICENSE.txt`.
+
+## Guara Motors — coleção de logos
+
+A coleção em `assets/images/Colecao guara motors/` foi fornecida pela pessoa responsável pelo projeto para uso no site da Guara Motors. Os originais permanecem intactos. Os SVGs de `06-compacta` em grafite e branco são usados em `apps/automotive-web/public/branding/` nos fundos claros e escuros, respectivamente. Os SVGs de `03-lobo` são os ícones das abas. Os PNGs de 192 e 512 px em `public/icons/` foram exportados de `03-lobo-grafite.png` para o aplicativo instalável.
+
 ## GOAL 14A — Guara Motors
 
 - [Instagram oficial](https://www.instagram.com/guaramotors/) abriu no Chromium sem login. A bio identifica a marca em Guarapuava, Paraná, e apresenta atendimento para compra e venda de veículos em tom direto e pessoal.

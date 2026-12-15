@@ -1,4 +1,5 @@
 ---
+import { isStitch } from "../features/storefront/stitch";
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
 interface Props {
   settings?: PublicCommercialSettings;
@@ -6,11 +7,20 @@ interface Props {
   upcomingArrival?: { id: string; title: string };
 }
 const { vehicle, upcomingArrival } = Astro.props;
+function initialMessage() {
+  if (!isStitch(Astro.originPathname)) return "";
+  if (upcomingArrival) return `Tenho interesse na próxima chegada: ${upcomingArrival.title}. Gostaria de saber mais detalhes.`;
+  if (!vehicle) return "";
+  if (vehicle.status === "sold") return `Gostaria de conhecer opções semelhantes ao ${vehicle.name}.`;
+  if (vehicle.status === "reserved") return `Tenho interesse no ${vehicle.name}. Gostaria de consultar a situação da reserva.`;
+  return `Tenho interesse no ${vehicle.name}. Gostaria de mais informações.`;
+}
 const submissionKey = crypto.randomUUID();
+const titleId = upcomingArrival ? `interest-title-${upcomingArrival.id}` : "interest-title";
 ---
 
-<section class="interest-section" aria-labelledby="interest-title">
-  <h2 id="interest-title">{upcomingArrival ? `Tenho interesse: ${upcomingArrival.title}` : vehicle ? "Tenho interesse neste veículo" : "Fale com a equipe"}</h2>
+<section class="interest-section" aria-labelledby={titleId}>
+  <h2 id={titleId}>{upcomingArrival ? `Tenho interesse: ${upcomingArrival.title}` : vehicle ? "Tenho interesse neste veículo" : "Fale com a equipe"}</h2>
   {vehicle?.status === "sold" && <p>Este veículo foi vendido. Sua mensagem será sobre opções semelhantes.</p>}
   {vehicle?.status === "reserved" && <p>Este veículo está reservado. A equipe poderá confirmar a situação atual, sem garantia de disponibilidade.</p>}
   <form class="interest-form" data-interest-form method="post" action="/api/public/automotive/interests">
@@ -21,7 +31,7 @@ const submissionKey = crypto.randomUUID();
     <label class="field">WhatsApp ou telefone <span>Informe DDD e número.</span>
       <input class="form-control" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="(42) 99999-9999" required /></label>
     <label class="field">E-mail (opcional)<input class="form-control" name="email" type="email" autocomplete="email" maxlength="254" /></label>
-    <label class="field">Mensagem (opcional)<textarea class="form-control" name="message" maxlength="2000" rows="4"></textarea></label>
+    <label class="field">Mensagem (opcional)<textarea class="form-control" name="message" maxlength="2000" rows="4">{initialMessage()}</textarea></label>
     <label class="interest-honeypot" aria-hidden="true">Não preencher<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
     <label class="interest-privacy"><input type="checkbox" name="privacyAccepted" required />
       <span>Autorizo o uso dos meus dados para responder a esta solicitação. Eles não serão usados para marketing.</span></label>

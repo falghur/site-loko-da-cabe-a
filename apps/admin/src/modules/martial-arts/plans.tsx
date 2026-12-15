@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -177,7 +178,7 @@ export function PlansPage({ org, user }: { org: Organization; user: Identity }) 
     {canManage && <PlanEditor title="Criar plano" options={options} write={write}/>}
     {disciplineList.isError && <p role="alert">Modalidades indisponíveis no momento.</p>}
     <h2>Planos cadastrados</h2>
-    <div className="stock-actions" aria-label="Filtros de planos">
+    <div className="school-filter-bar" aria-label="Filtros de planos">
       <label>Tipo<select value={kind} onChange={event => { setKind(event.target.value as typeof kind); setPlanPage(1); }}>
         <option value="all">Todos</option><option value="individual">Uma modalidade</option><option value="combined">Combinados</option>
       </select></label>
@@ -196,7 +197,7 @@ export function PlansPage({ org, user }: { org: Organization; user: Identity }) 
         <td>{item.audience === 'adult' ? 'Adultos' : item.audience === 'children' ? 'Crianças e adolescentes' : 'Ambos'}</td>
         <td>{item.status === 'archived' ? 'Arquivado' : item.status === 'active' ? `Ativo${item.availableForEnrollment ? ' · novas matrículas' : ' · indisponível'}` : 'Rascunho'}</td><td>{item.studentCount}</td>
         <td><div className="stock-actions">
-          <FormDialog title="Ver plano">
+          <FormDialog drawer={false} title="Ver plano">
             <h3>{item.name}</h3><p>{item.description || 'Sem descrição.'}</p>
             <p>{formatBrl(item.priceCents)} a cada {item.intervalMonths} mês(es).</p>
             <p>Público-alvo: {item.audience === 'adult' ? 'adultos' : item.audience === 'children' ? 'crianças e adolescentes' : 'adultos e crianças'}.</p>
@@ -271,4 +272,5 @@ export function PlansPage({ org, user }: { org: Organization; user: Identity }) 
 }
 
 type AssignmentItem=z.infer<typeof assignments>['items'][number];
-export function GenerateCharge({org,user,assignments,onDone}:{org:Organization;user:Identity;assignments:AssignmentItem[];onDone:()=>Promise<unknown>}){const [message,setMessage]=useState('');const form=useForm<{studentPlanId:string;period:string;discount:string;discountReason:string}>({defaultValues:{studentPlanId:'',period:'',discount:'',discountReason:''}});return <FormDialog title="Gerar cobrança recorrente"><form className="stock-form" onSubmit={form.handleSubmit(async v=>{try{const response=await adminRequest(`/admin/martial-arts/${org.id}/charges/generate`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({studentPlanId:v.studentPlanId,periodStart:v.period+'-01',discountCents:parseStoreMoney(v.discount || '0'),discountReason:v.discountReason||null})});const result=z.object({created:z.boolean()}).parse(await response.json());setMessage(result.created?'Cobrança gerada.':'Cobrança deste período já existia.');await onDone();}catch(e){setMessage(e instanceof Error?e.message:'Falha ao gerar cobrança.');}})}><label>Plano atribuído<select required {...form.register('studentPlanId')}><option value="">Selecione</option>{assignments.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.studentName} · {a.planName}</option>)}</select></label><label>Período<input type="month" required {...form.register('period')}/></label><label>Desconto (R$)<StoreMoneyInput {...form.register('discount')}/></label><label>Motivo do desconto<input maxLength={500} {...form.register('discountReason')}/></label><button className="button" disabled={form.formState.isSubmitting}>Gerar cobrança</button><p role="status">{message}</p></form></FormDialog>}
+export function GenerateCharge({org,user,assignments,onDone}:{org:Organization;user:Identity;assignments:AssignmentItem[];onDone:()=>Promise<unknown>}){const studentSearch = useStudentSearch();
+  const [message,setMessage]=useState('');const form=useForm<{studentPlanId:string;period:string;discount:string;discountReason:string}>({defaultValues:{studentPlanId:'',period:'',discount:'',discountReason:''}});return <FormDialog title="Gerar cobrança recorrente"><form className="stock-form" onSubmit={form.handleSubmit(async v=>{try{const response=await adminRequest(`/admin/martial-arts/${org.id}/charges/generate`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({studentPlanId:v.studentPlanId,periodStart:v.period+'-01',discountCents:parseStoreMoney(v.discount || '0'),discountReason:v.discountReason||null})});const result=z.object({created:z.boolean()}).parse(await response.json());setMessage(result.created?'Cobrança gerada.':'Cobrança deste período já existia.');await onDone();}catch(e){setMessage(e instanceof Error?e.message:'Falha ao gerar cobrança.');}})}>{studentSearch.field()}<label>Plano atribuído<select required {...form.register('studentPlanId')}><option value="">Selecione</option>{assignments.filter(a=>a.active && (a.id===form.watch("studentPlanId") || studentSearch.matches(a.studentName))).map(a=><option key={a.id} value={a.id}>{a.studentName} · {a.planName}</option>)}</select></label><label>Período<input type="month" required {...form.register('period')}/></label><label>Desconto (R$)<StoreMoneyInput {...form.register('discount')}/></label><label>Motivo do desconto<input maxLength={500} {...form.register('discountReason')}/></label><button className="button" disabled={form.formState.isSubmitting}>Gerar cobrança</button><p role="status">{message}</p></form></FormDialog>}

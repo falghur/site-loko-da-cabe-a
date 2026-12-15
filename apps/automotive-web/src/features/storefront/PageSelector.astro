@@ -1,0 +1,18 @@
+---
+interface Props {
+  page: number;
+  total: number;
+  href: (page: number) => string;
+}
+const { page, total: last, href } = Astro.props;
+const firstVisible = Math.max(1, Math.min(page - 1, last - 2));
+const pages = Array.from({length: Math.min(3, last)}, (_, index) => firstVisible + index);
+if (firstVisible > 1) pages.unshift(1);
+if (pages.at(-1) !== last) pages.push(last);
+---
+<div class="stitch-page-picker">
+  {pages.map((number, index) => <>
+    {index > 0 && number > pages[index - 1] + 1 && <span aria-hidden="true">…</span>}
+    <a href={href(number)} aria-label={`Página ${number}`} aria-current={number === page ? "page" : undefined}>{number}</a>
+  </>)}
+</div>

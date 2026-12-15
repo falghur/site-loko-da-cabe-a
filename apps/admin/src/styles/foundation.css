@@ -1,9 +1,10 @@
+@font-face { font-family: "Jakarta"; src: url("./fonts/jakarta.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Admin Sans"; src: url("./fonts/DejaVuSans.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Admin Sans"; src: url("./fonts/DejaVuSans-Bold.ttf") format("truetype"); font-weight: 600 900; font-display: swap; }
 @font-face { font-family: "Admin Editorial"; src: url("./fonts/DejaVuSerif.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 
 :root {
-  --font-body: Inter, "Admin Sans", system-ui, sans-serif;
+  --font-body: "Jakarta", "Admin Sans", system-ui, sans-serif;
   --font-display: var(--font-body);
   --font-editorial: "Admin Editorial", Georgia, serif;
   --text-small: .8125rem;
@@ -15,30 +16,7 @@
   --radius-panel: .75rem;
   --control-height: 2.75rem;
 }
-:root[data-admin-business="martial_arts"] {
-  --font-display: var(--font-editorial);
-  --background: #f8f5ef;
-  --surface: #fffdf8;
-  --foreground: #2b211d;
-  --muted-foreground: #64524a;
-  --muted: #f2e8df;
-  --border: #e3d6ca;
-  --control-border: #8f7468;
-  --primary: #853d2d;
-  --focus: #944334;
-}
-:root[data-admin-business="martial_arts"][data-theme="dark"] {
-  --background: #211b18;
-  --surface: #2c2320;
-  --foreground: #fbede2;
-  --muted-foreground: #d2beb2;
-  --muted: #40312a;
-  --border: #594439;
-  --control-border: #ab8c7d;
-  --primary: #f3b59d;
-  --primary-foreground: #351d16;
-  --focus: #f3b59d;
-}
+h1, h2 { font-weight: 750; letter-spacing: -.025em; }
 
 .content h1 { font-size: var(--text-heading); }
 .school-page { display: grid; gap: var(--space-lg); min-width: 0; align-content: start; }

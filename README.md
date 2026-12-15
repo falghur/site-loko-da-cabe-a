@@ -1,15 +1,23 @@
 # Automotive e Martial Arts
 
-Monorepo pnpm/Turborepo para dois produtos independentes. Automotive mantém o site Prime Motors, com nome provisório, catálogo público servido pela API e administração autenticada em Astro. As rotas públicas não mostram os veículos demonstrativos históricos. Sem `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID`, o estado é de estoque não configurado.
+Monorepo pnpm/Turborepo para dois produtos independentes. Automotive mantém o site Guara Motors, catálogo público servido pela API e administração autenticada em Astro. As rotas públicas não mostram os veículos demonstrativos históricos. Sem `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID`, o estado é de estoque não configurado.
 
 | Aplicação | Estado | Endereço local padrão |
 | --- | --- | --- |
 | `apps/automotive-web` | Astro/Node. Homepage, catálogo e detalhes SSR; login e rotas administrativas existentes. | `http://automotive.localhost:4321` |
-| `apps/martial-arts-web` | Fundação Astro + React, com página provisória. | `http://localhost:4322` |
+| `apps/martial-arts-web` | Astro SSR, site público Shen Zhen Tao, loja e portal do aluno. | `http://localhost:4322` |
 | `apps/admin` | Painel compartilhado React + Vite com sessão central, organizações e navegação por permissão. | `http://admin.localhost:5173` |
 | `apps/api` | Fundação NestJS + Fastify, com liveness e readiness dos três bancos. | `http://localhost:3000/health` |
 
-A identidade Automotive segue a **Direção 2** e as capturas aprovadas. [Design system](docs/DESIGN_SYSTEM.md) · [Licenças](docs/ASSET_SOURCES.md) · [Capturas](docs/screenshots/)
+O site público Automotive usa **Stitch Refined**, aprovado para a Guara Motors. [Design system](docs/DESIGN_SYSTEM.md) · [Licenças](docs/ASSET_SOURCES.md) · [Capturas](docs/screenshots/)
+
+## Guara Motors — Stitch Refined
+
+Abra [a página principal](http://automotive.localhost:4321/) ou [Sobre](http://automotive.localhost:4321/sobre/). As rotas públicas usam o design aprovado com os dados da API. Os formulários do site conectado podem criar solicitações reais.
+
+O site público usa o ClientRouter do Astro para navegar sem recarregar o documento. Para instalar a Guara Motors, use a opção de instalação do navegador em HTTPS ou em localhost. Após a primeira visita online, o service worker permite tentar novamente quando faltar conexão. Seu cache contém apenas a tela offline, o manifesto e os ícones. Estoque, preços, horários e envios precisam de rede.
+
+O [guia visual e de movimento](apps/automotive-web/DESIGN.md) registra os tokens e as decisões. O teste isolado usa Chromium do Playwright e respostas locais. Em um workspace com dependências instaladas e Chromium disponível, execute `pnpm --filter @platform/automotive-web test:stitch`. A variável opcional `CHROMIUM_PATH` indica um executável alternativo. Defina `STITCH_CAPTURES` com o caminho absoluto da pasta de saída para incluir a matriz visual e as capturas com dados de teste.
 
 ## Bootstrap no WSL ou Linux
 
@@ -63,6 +71,21 @@ dc exec automotive-web pnpm admin:create
 ```
 
 A senha administrativa é lida sem eco. O login está em `/admin/login`. A API administrativa legada continua em `/api/admin/login` e `/api/admin/logout`.
+
+## E-mail transacional
+
+O Compose de desenvolvimento inicia o [Mailpit](http://localhost:8025) com a API. A interface fica no loopback do host, com porta configurável por `MAILPIT_PORT`. O transporte usa HTTP na rede Docker, sem encaminhamento externo. As mensagens ficam no contêiner, com limites de 200 mensagens e um dia de retenção. Use apenas dados fictícios.
+
+Para enviar uma prévia por negócio ao Mailpit, execute na raiz do projeto
+
+```bash
+bash infra/scripts/compose-local.sh up -d --wait mailpit api
+bash infra/scripts/compose-local.sh exec -T api pnpm --filter @platform/api email:preview --mailpit
+```
+
+Sem `--mailpit`, o comando apenas imprime o lembrete. A prévia recusa envio externo. Na API, use `emailTransport("martialArts")` ou `emailTransport("automotive")` em `src/core/email/transport.ts` conforme o domínio do serviço. O método `send` exige destinatário, assunto e texto e retorna o identificador de aceitação pelo provedor. Isso não confirma entrega ao destinatário.
+
+Para produção, configure exclusivamente no ambiente seguro da API `NODE_ENV=production`, `EMAIL_TRANSPORT=sendpulse`, `SENDPULSE_API_KEY` (chave estática) e remetentes autorizados em `AUTOMOTIVE_EMAIL_FROM` e `MARTIAL_ARTS_EMAIL_FROM`. A API usa o [envio transacional do SendPulse](https://sendpulse.com/integrations/api/smtp). Não coloque a chave no Compose local. O portal envia links de recuperação de senha por solicitação.
 
 ## Integração isolada
 
@@ -128,6 +151,8 @@ O painel compartilhado usa a autenticação central no host `admin.localhost`. O
 
 ## Painel compartilhado
 
+O sino mostra categorias com novidades da empresa ativa, conforme as permissões do administrador. O painel consulta `GET /admin/automotive/:organizationId/notifications` ou `GET /admin/martial-arts/:organizationId/dashboard/notifications` ao abrir o sino e a cada minuto com a aba ativa. A leitura fica salva neste navegador por usuário e empresa. Abrir uma categoria leva à fila correspondente e mantém as solicitações pendentes até o atendimento. Não há envio externo.
+
 O bootstrap local gera `AUTH_SECRET` e `ADMIN_AUTH_BRIDGE_KEY` para novas instalações. Para subir o painel separadamente em um ambiente já configurado:
 
 ```bash
@@ -136,6 +161,14 @@ dc up -d --wait admin
 ```
 
 Acesse `http://admin.localhost:5173`. Se trocar `ADMIN_PORT`, use a nova porta nesse mesmo host. O proxy local encaminha as rotas de sessão à API pela rede Docker. Use somente a CLI interativa para provisionar organizações e contas autorizadas. O guia de autenticação descreve a autorização, o ensaio em bancos `_test` e o corte operacional pendente do painel legado. [Autenticação](docs/architecture/AUTHENTICATION.md) · [Design administrativo](docs/ADMIN_DESIGN_SYSTEM.md)
+
+O painel abre diretamente o módulo ativo. Sem seleção anterior, usa o destino autorizado da URL ou o primeiro módulo disponível. Para alternar, use o seletor no cabeçalho. Em telas pequenas, abra **Mais** para pesquisar e acessar todas as páginas permitidas.
+
+### Cadastro de aluno
+
+Em **Alunos e responsáveis**, selecione **Novo aluno**. O cadastro permite seguir sem responsável, escolher uma pessoa cadastrada ou incluir uma nova. Contato autorizado e responsabilidade financeira são opções independentes, desmarcadas por padrão. Após a confirmação, é possível abrir a ficha ou iniciar outro cadastro.
+
+O endpoint `POST /admin/martial-arts/{organizationId}/students` aceita os campos opcionais `guardian`, `emergencyContact` e `observations`. Em `guardian.person`, envie apenas `guardianId` ou os dados de criação da pessoa. Consulte o OpenAPI para o contrato. A API valida permissões por campo e salva aluno, dados privados, responsável, vínculo e auditoria em uma transação no banco da escola. As rotas de edição permanecem independentes.
 
 ### Usuários e acessos
 
@@ -180,9 +213,15 @@ A galeria de fotos do estoque usa armazenamento local no volume de mídia da API
 
 ### Martial Arts e Adminer local
 
-O site em `http://localhost:4322/` e o módulo `Martial Arts` do painel `http://admin.localhost:5173/martial-arts` usam a Direção 3 aprovada. As rotas públicas são `/`, `/sobre/`, `/modalidades/`, `/modalidades/[slug]/`, `/professores/`, `/horarios/`, `/galeria/` e `/contato/`. O site Astro busca conteúdo publicado na API a cada requisição, sem rebuild. Configure `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` em `.env` com o UUID explicitamente autorizado; o site nunca escolhe uma organização automaticamente. Sem UUID válido, exibe estado não configurado. A aula experimental só aparece quando habilitada nas configurações escolares.
+O [site público](http://localhost:4322/) usa a referência Stitch Tradição contemporânea. O painel em `http://admin.localhost:5173/martial-arts` mantém a Direção 3. As rotas públicas são `/`, `/sobre/`, `/modalidades/`, `/modalidades/[slug]/`, `/professores/`, `/horarios/`, `/eventos/`, `/galeria/`, `/videos/`, `/loja/`, `/loja/[slug]/`, `/loja/carrinho/` e `/contato/`. O site Astro busca conteúdo publicado na API a cada requisição, sem rebuild. Configure `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` em `.env` com o UUID explicitamente autorizado; o site nunca escolhe uma organização automaticamente. Sem UUID válido, exibe estado não configurado. A aula experimental só aparece quando habilitada nas configurações escolares.
 
-O Portal do aluno fica em `/portal/`, com login em `/portal/login/`. Convites e recuperações são criados manualmente no Admin; nenhum e-mail é enviado. A migration `core/012_student_portal_auth.sql` deve estar aplicada e o papel escolar precisa da permissão `martial_arts.portal.manage`. Consulte o [guia operacional do portal](docs/requirements/MARTIAL_ARTS_PORTAL.md) antes de habilitar o acesso.
+O site público usa o ClientRouter do Astro. O modo instalável exige HTTPS ou localhost e mantém apenas a tela sem conexão, o manifesto e os ícones em cache. Os dados publicados e os formulários dependem da rede. Eventos mostra os vídeos públicos da categoria correspondente. Veja [o guia da escola](docs/design/MARTIAL_ARTS_DIRECTIONS.md).
+
+Depois de `pnpm --filter @platform/martial-arts-web build`, rode `pnpm --filter @platform/martial-arts-web exec node scripts/test-public-browser.mjs` para o estado sem organização e `pnpm --filter @platform/martial-arts-web exec node scripts/test-tradition.mjs` para a API simulada em loopback. Os scripts usam o Playwright Core do ambiente de navegador. É possível ajustar `BROWSER_PACKAGE` para o caminho absoluto de um package.json que resolva playwright-core, `CHROMIUM_PATH` para o executável e `SCHOOL_TEST_PORT` para uma porta local livre.
+
+A [carteirinha do aluno](docs/architecture/student-pass.md) usa código de oito caracteres e QR Code. A consulta pública fica em `/carteirinha/`. Aplique as migrations de Martial Arts até a 066 e configure `MARTIAL_ARTS_APP_ORIGIN` antes de gerar PDFs para uso externo.
+
+O Portal do aluno fica em `/portal/`, com login em `/portal/login/`. A opção **Esqueci minha senha** envia links para o endereço conferido pela secretaria no convite ativado ou já confirmado anteriormente. Aplique também a migration `core/021_portal_email_recovery.sql`. Convites e recuperação assistida continuam disponíveis no Admin. A migration `core/012_student_portal_auth.sql` deve estar aplicada e o papel escolar precisa da permissão `martial_arts.portal.manage`. Consulte o [guia operacional do portal](docs/requirements/MARTIAL_ARTS_PORTAL.md) antes de habilitar o acesso.
 
 As migrations de gestão Martial Arts são aditivas. Valide-as primeiro no PostgreSQL de teste e depois aplique-as localmente:
 

@@ -38,100 +38,161 @@ const primary = photos[selected];
       </li>)}
     </ol>}
     <dialog data-dialog aria-label="Foto ampliada">
-      <button type="button" data-close>Fechar</button>
+      <button type="button" data-close aria-label="Fechar" autofocus>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
       {photos.length > 1 && <nav aria-label="Navegar pelas fotos ampliadas">
-        <button type="button" data-modal-step="-1" aria-label="Foto anterior">← Anterior</button>
+        <button type="button" data-modal-step="-1" aria-label="Foto anterior">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+        </button>
         <span data-modal-count aria-live="polite">{selected + 1} de {photos.length}</span>
-        <button type="button" data-modal-step="1" aria-label="Próxima foto">Próxima →</button>
+        <button type="button" data-modal-step="1" aria-label="Próxima foto">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+        </button>
       </nav>}
-      <img data-large alt="" />
+      <div class="photo-track">
+        <img data-neighbor="-1" alt="" draggable="false" />
+        <img data-large alt="" draggable="false" />
+        <img data-neighbor="1" alt="" draggable="false" />
+      </div>
     </dialog>
   </> : <p>Foto temporariamente indisponível.</p>}
 </section>
 
 <script>
-  for (const gallery of document.querySelectorAll<HTMLElement>("[data-gallery]")) {
-    const main = gallery.querySelector<HTMLImageElement>("[data-photo]");
-    const enlarge = gallery.querySelector<HTMLAnchorElement>("[data-enlarge]");
-    const counter = gallery.querySelector("[data-count]");
-    const error = gallery.querySelector<HTMLElement>("[data-image-error]");
-    const dialog = gallery.querySelector<HTMLDialogElement>("[data-dialog]");
-    const large = dialog?.querySelector<HTMLImageElement>("[data-large]");
-    const items = [...gallery.querySelectorAll<HTMLAnchorElement>("[data-medium]")];
-    const modalCount = dialog?.querySelector<HTMLElement>("[data-modal-count]");
-    if (!main || !enlarge || !counter || !error || !dialog || !large) continue;
-    let index = Math.max(0, items.findIndex((item) => item.hasAttribute("aria-current")));
-    main.addEventListener("error", () => { error.hidden = false; });
-    main.addEventListener("load", () => { error.hidden = true; });
-    if (main.complete && main.naturalWidth === 0) error.hidden = false;
-    function select(next: number) {
-      if (items.length < 2 || !main || !enlarge || !counter || !error) return;
-      index = (next + items.length) % items.length;
-      const item = items[index];
-      error.hidden = true;
-      if (item.dataset.srcset) main.srcset = item.dataset.srcset;
-      else main.removeAttribute("srcset");
-      main.src = item.dataset.medium ?? "";
-      main.alt = item.dataset.alt ?? "";
-      enlarge.href = item.href;
-      counter.textContent = `${index + 1} de ${items.length}`;
-      if (modalCount) modalCount.textContent = `${index + 1} de ${items.length}`;
-      items.forEach((link, position) => position === index
-        ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current"));
-    }
-    items.forEach((item, position) => item.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      select(position);
-    }));
-    for (const button of gallery.querySelectorAll<HTMLButtonElement>("[data-step]")) {
-      button.hidden = items.length < 2;
-      button.addEventListener("click", () => select(index + Number(button.dataset.step)));
-    }
-    let touchStart: { x: number; y: number } | undefined;
-    let swiped = false;
-    enlarge.addEventListener("touchstart", (event) => {
-      const touch = event.touches[0];
-      touchStart = items.length > 1 && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined;
-      swiped = false;
-    }, { passive: true });
-    enlarge.addEventListener("touchcancel", () => { touchStart = undefined; });
-    enlarge.addEventListener("touchend", (event) => {
-      const touch = event.changedTouches[0];
-      if (!touchStart || !touch) return;
-      const dx = touch.clientX - touchStart.x;
-      const dy = touch.clientY - touchStart.y;
-      touchStart = undefined;
-      if (Math.abs(dx) <= 45 || Math.abs(dx) <= Math.abs(dy)) return;
-      swiped = true;
-      select(index + (dx < 0 ? 1 : -1));
-    }, { passive: true });
-    gallery.addEventListener("keydown", (event) => {
-      if (dialog.open || items.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      event.preventDefault();
-      select(index + (event.key === "ArrowLeft" ? -1 : 1));
-    });
-    enlarge.addEventListener("click", (event) => {
-      if (swiped && event.detail > 0) { event.preventDefault(); swiped = false; return; }
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      large.src = enlarge.href;
-      large.alt = main.alt;
-      dialog.showModal();
-    });
-    dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
-    dialog.querySelectorAll<HTMLButtonElement>("[data-modal-step]").forEach(button =>
-      button.addEventListener("click", () => {
-        select(index + Number(button.dataset.modalStep));
-        large.src = items[index]?.href ?? "";
-        large.alt = items[index]?.dataset.alt ?? main.alt;
+  import { onPage } from "../scripts/page";
+  onPage(() => {
+    for (const gallery of document.querySelectorAll<HTMLElement>("[data-gallery]")) {
+      const main = gallery.querySelector<HTMLImageElement>("[data-photo]");
+      const enlarge = gallery.querySelector<HTMLAnchorElement>("[data-enlarge]");
+      const counter = gallery.querySelector("[data-count]");
+      const error = gallery.querySelector<HTMLElement>("[data-image-error]");
+      const dialog = gallery.querySelector<HTMLDialogElement>("[data-dialog]");
+      const large = dialog?.querySelector<HTMLImageElement>("[data-large]");
+      const items = [...gallery.querySelectorAll<HTMLAnchorElement>("[data-medium]")];
+      const modalCount = dialog?.querySelector<HTMLElement>("[data-modal-count]");
+      if (!main || !enlarge || !counter || !error || !dialog || !large) continue;
+      let index = Math.max(0, items.findIndex((item) => item.hasAttribute("aria-current")));
+      main.addEventListener("error", () => { error.hidden = false; });
+      main.addEventListener("load", () => { error.hidden = true; });
+      if (main.complete && main.naturalWidth === 0) error.hidden = false;
+      function select(next: number) {
+        if (items.length < 2 || !main || !enlarge || !counter || !error) return;
+        index = (next + items.length) % items.length;
+        const item = items[index];
+        error.hidden = true;
+        if (item.dataset.srcset) main.srcset = item.dataset.srcset;
+        else main.removeAttribute("srcset");
+        main.src = item.dataset.medium ?? "";
+        main.alt = item.dataset.alt ?? "";
+        enlarge.href = item.href;
+        counter.textContent = `${index + 1} de ${items.length}`;
+        if (modalCount) modalCount.textContent = `${index + 1} de ${items.length}`;
+        items.forEach((link, position) => position === index
+          ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current"));
+      }
+      items.forEach((item, position) => item.addEventListener("click", (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        select(position);
       }));
-    dialog.addEventListener("keydown", event => {
-      if (event.key === "ArrowLeft" && items.length > 1) { event.preventDefault(); select(index - 1); large.src = items[index]?.href ?? ""; large.alt = items[index]?.dataset.alt ?? main.alt; }
-      if (event.key === "ArrowRight" && items.length > 1) { event.preventDefault(); select(index + 1); large.src = items[index]?.href ?? ""; large.alt = items[index]?.dataset.alt ?? main.alt; }
-    });
-    dialog.addEventListener("close", () => { large.removeAttribute("src"); enlarge.focus(); });
-  }
+      for (const button of gallery.querySelectorAll<HTMLButtonElement>("[data-step]")) {
+        button.hidden = items.length < 2;
+        button.addEventListener("click", () => select(index + Number(button.dataset.step)));
+      }
+      let touchStart: { x: number; y: number } | undefined;
+      let swiped = false;
+      enlarge.addEventListener("touchstart", (event) => {
+        const touch = event.touches[0];
+        touchStart = items.length > 1 && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined;
+        swiped = false;
+      }, { passive: true });
+      enlarge.addEventListener("touchcancel", () => { touchStart = undefined; });
+      enlarge.addEventListener("touchend", (event) => {
+        const touch = event.changedTouches[0];
+        if (!touchStart || !touch) return;
+        const dx = touch.clientX - touchStart.x;
+        const dy = touch.clientY - touchStart.y;
+        touchStart = undefined;
+        if (Math.abs(dx) <= 45 || Math.abs(dx) <= Math.abs(dy)) return;
+        swiped = true;
+        select(index + (dx < 0 ? 1 : -1));
+      }, { passive: true });
+      gallery.addEventListener("keydown", (event) => {
+        if (dialog.open || items.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        select(index + (event.key === "ArrowLeft" ? -1 : 1));
+      });
+      const track = dialog.querySelector<HTMLElement>(".photo-track")!;
+      const neighbors = track.querySelectorAll<HTMLImageElement>("[data-neighbor]");
+      const updatePhotos = () => {
+        large.src = enlarge.href;
+        large.alt = main.alt;
+        if (items.length < 2) return;
+        for (const photo of neighbors) {
+          photo.src = items[(index + Number(photo.dataset.neighbor) + items.length) % items.length].href;
+        }
+      };
+      let drag: { id: number; x: number } | undefined;
+      let animation: Animation | undefined;
+      const move = (step: number, offset = 0) => {
+        drag = undefined;
+        animation?.cancel();
+        if (step) {
+          select(index + step);
+          updatePhotos();
+        }
+        track.style.transform = "";
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          animation = track.animate([
+            { transform: `translateX(${offset + step * track.clientWidth}px)` },
+            { transform: "translateX(0)" },
+          ], { duration: 230, easing: "ease-out" });
+        }
+      };
+      dialog.addEventListener("pointerdown", event => {
+        if (items.length < 2 || event.button !== 0 || !event.isPrimary) return;
+        if (event.target instanceof Element && event.target.closest("button")) return;
+        animation?.cancel();
+        drag = { id: event.pointerId, x: event.clientX };
+        dialog.setPointerCapture(event.pointerId);
+      });
+      dialog.addEventListener("pointermove", event => {
+        if (drag?.id !== event.pointerId) return;
+        track.style.transform = `translateX(${event.clientX - drag.x}px)`;
+      });
+      dialog.addEventListener("pointerup", event => {
+        if (drag?.id !== event.pointerId) return;
+        const offset = event.clientX - drag.x;
+        move(Math.abs(offset) > 45 ? -Math.sign(offset) : 0, offset);
+      });
+      dialog.addEventListener("lostpointercapture", event => {
+        if (drag?.id === event.pointerId) move(0);
+      });
+      enlarge.addEventListener("click", (event) => {
+        if (swiped && event.detail > 0) { event.preventDefault(); swiped = false; return; }
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        updatePhotos();
+        dialog.showModal();
+      });
+      dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+      dialog.querySelectorAll<HTMLButtonElement>("[data-modal-step]").forEach(button =>
+        button.addEventListener("click", () => move(Number(button.dataset.modalStep))));
+      dialog.addEventListener("keydown", event => {
+        if (items.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      });
+      dialog.addEventListener("close", () => {
+        drag = undefined;
+        animation?.cancel();
+        track.style.transform = "";
+        for (const image of track.querySelectorAll("img")) image.removeAttribute("src");
+        enlarge.focus({ preventScroll: true });
+      });
+    }
+  });
 </script>
 
 <style>
@@ -144,7 +205,28 @@ const primary = photos[selected];
   .gallery-thumbnails a { display: block; width: 4rem; border: 2px solid transparent; border-radius: 8px; overflow: hidden; }
   .gallery-thumbnails a[aria-current] { border-color: currentColor; }
   .gallery-thumbnails img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; }
-  dialog { max-width: 94vw; max-height: 94vh; color: var(--market-ink); background: var(--market-surface); border: 1px solid var(--market-line); border-radius: 14px; }
-  dialog::backdrop { background: #000b; }
-  dialog img { display: block; max-width: 85vw; max-height: 78vh; object-fit: contain; }
+  dialog {
+    width:96vw; height:94dvh; max-width:none; max-height:none; margin:auto; padding:0;
+    border:0; border-radius:16px; color:white; background:#101114; overflow:clip; touch-action:pan-y pinch-zoom;
+  }
+  dialog::backdrop { background:#000d; }
+  dialog button, [data-modal-count] {
+    position:absolute; z-index:1; color:white; background:#101114cc;
+    border:1px solid #ffffff50; border-radius:999px;
+  }
+  dialog button { display:grid; place-items:center; cursor:pointer; }
+  dialog button:hover { background:#323640; }
+  dialog button:focus-visible { outline:2px solid white; outline-offset:2px; }
+  dialog svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  [data-close] { top:12px; right:12px; }
+  [data-modal-step] { top:calc(50% - 22px); }
+  [data-modal-step="-1"] { left:12px; }
+  [data-modal-step="1"] { right:12px; }
+  [data-modal-count] { bottom:12px; left:50%; transform:translateX(-50%); padding:6px 14px; }
+  .photo-track { position:relative; height:100%; touch-action:pan-y pinch-zoom; user-select:none; }
+  dialog:has(nav) .photo-track { cursor:grab; }
+  dialog:has(nav) .photo-track:active { cursor:grabbing; }
+  .photo-track img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  [data-neighbor="-1"] { transform:translateX(-100%); }
+  [data-neighbor="1"] { transform:translateX(100%); }
 </style>

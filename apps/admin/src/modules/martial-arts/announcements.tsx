@@ -1,3 +1,5 @@
+import { Modal } from "../../components/modal";
+import { useStudentSearch } from "./student-search";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -15,6 +17,8 @@ type Announcement=z.infer<typeof announcementSchema>;
 
 export function AnnouncementsPage({org,user}:{org:Organization;user:Identity}){
   const root=rootFor(org.id),client=useQueryClient(),key=["school",user.id,org.id,"announcements"];
+  const studentSearch = useStudentSearch();
+  const [editorOpen, setEditorOpen] = useState(false);
   const [activeTab,setActiveTab]=useState("announcements");
   const [editing,setEditing]=useState<Announcement|null>(null),[title,setTitle]=useState(""),[message,setMessage]=useState(""),[startsAt,setStartsAt]=useState(""),[expiresAt,setExpiresAt]=useState("");
   const [disciplineId,setDisciplineId]=useState(""),[classId,setClassId]=useState(""),[graduationId,setGraduationId]=useState(""),[ageGroup,setAgeGroup]=useState<"all"|"adult"|"child">("all"),[includeGuardians,setIncludeGuardians]=useState(false),[studentIds,setStudentIds]=useState<string[]>([]);
@@ -25,8 +29,8 @@ export function AnnouncementsPage({org,user}:{org:Organization;user:Identity}){
   const [reminderDays,setReminderDays]=useState<number|null>(null),[settingDraft,setSettingDraft]=useState<Partial<z.infer<typeof settingsSchema>>>({});
   const currentDays=reminderDays??settings?.tuitionReminderDays??3;
   const audience=useMemo(()=>({studentIds,disciplineId:disciplineId||null,classId:classId||null,graduationId:graduationId||null,ageGroup,includeGuardians}),[studentIds,disciplineId,classId,graduationId,ageGroup,includeGuardians]);
-  function clear(){setEditing(null);setTitle("");setMessage("");setStartsAt("");setExpiresAt("");setDisciplineId("");setClassId("");setGraduationId("");setAgeGroup("all");setIncludeGuardians(false);setStudentIds([]);setPreview(null);}
-  function edit(item:Announcement){setEditing(item);setTitle(item.title);setMessage(item.message);setStartsAt(toLocal(item.startsAt));setExpiresAt(item.expiresAt?toLocal(item.expiresAt):"");setDisciplineId(item.audience.disciplineId??"");setClassId(item.audience.classId??"");setGraduationId(item.audience.graduationId??"");setAgeGroup(item.audience.ageGroup);setIncludeGuardians(item.audience.includeGuardians);setStudentIds(item.audience.studentIds);setPreview(null);setNotice("");}
+  function clear(){setEditorOpen(false);studentSearch.reset();setEditing(null);setTitle("");setMessage("");setStartsAt("");setExpiresAt("");setDisciplineId("");setClassId("");setGraduationId("");setAgeGroup("all");setIncludeGuardians(false);setStudentIds([]);setPreview(null);}
+  function edit(item:Announcement){setNotice("");setEditorOpen(true);studentSearch.reset();setEditing(item);setTitle(item.title);setMessage(item.message);setStartsAt(toLocal(item.startsAt));setExpiresAt(item.expiresAt?toLocal(item.expiresAt):"");setDisciplineId(item.audience.disciplineId??"");setClassId(item.audience.classId??"");setGraduationId(item.audience.graduationId??"");setAgeGroup(item.audience.ageGroup);setIncludeGuardians(item.audience.includeGuardians);setStudentIds(item.audience.studentIds);setPreview(null);setNotice("");}
   async function write(path:string,method:string,body:unknown){const response=await adminRequest(`${root}${path}`,{method,headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify(body)});const data=await response.json().catch(()=>null);if(!response.ok)throw new Error(data&&typeof data==="object"&&"erro" in data?String(data.erro):"Operação não concluída.");return data;}
   async function save(){setBusy(true);setNotice("");try{const body={title,message,startsAt:new Date(startsAt).toISOString(),expiresAt:expiresAt?new Date(expiresAt).toISOString():null,audience,revision:editing?.revision??0};await write(`/announcements${editing?`/${editing.id}`:""}`,editing?"PUT":"POST",body);setNotice("Rascunho salvo.");clear();await client.invalidateQueries({queryKey:key});}catch(error){setNotice(error instanceof Error?error.message:"Não foi possível salvar o anúncio.");}finally{setBusy(false);}}
   async function previewAudience(){setNotice("");try{const result=await write("/announcements/preview","POST",audience);setPreview(previewSchema.parse(result));}catch(error){setNotice(error instanceof Error?error.message:"Prévia indisponível.");}}
@@ -43,8 +47,9 @@ export function AnnouncementsPage({org,user}:{org:Organization;user:Identity}){
     <SchoolTabs label="Comunicação do portal" idPrefix="school-announcements" active={activeTab} onChange={setActiveTab}
       items={[{id:"announcements",label:"Avisos",count:query.data.items.length},{id:"notifications",label:"Notificações"}]}/>
     <SchoolTabPanel id="school-announcements-panel-announcements" tabId="school-announcements-tab-announcements" active={activeTab==="announcements"}>
-    <section className="school-panel">
-    <h2>{editing?"Editar rascunho":"Novo anúncio"}</h2>
+    <div><button className="button primary" onClick={() => { clear(); setNotice(""); setEditorOpen(true); }}>Novo anúncio</button></div>
+    {editorOpen && <Modal drawer title={editing ? "Editar rascunho" : "Novo anúncio"} busy={busy} close={clear}>
+    {notice && <p role="alert">{notice}</p>}
     <div className="stock-form"><fieldset className="school-form-section"><legend>Conteúdo e período</legend>
       <label>Título<input value={title} maxLength={160} required onChange={e=>setTitle(e.target.value)}/></label>
       <label>Mensagem<textarea value={message} maxLength={5000} required onChange={e=>setMessage(e.target.value)}/></label>
@@ -55,12 +60,16 @@ export function AnnouncementsPage({org,user}:{org:Organization;user:Identity}){
       <label>Turma<select value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Todas</option>{options.data.classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
       <label>Graduação atual<select value={graduationId} onChange={e=>setGraduationId(e.target.value)}><option value="">Todas</option>{options.data.graduations.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
       <label>Faixa etária<select value={ageGroup} onChange={e=>setAgeGroup(e.target.value as typeof ageGroup)}><option value="all">Todos</option><option value="adult">Adultos</option><option value="child">Crianças e adolescentes</option></select></label>
-      <label>Alunos específicos<select multiple value={studentIds} onChange={e=>setStudentIds(Array.from(e.target.selectedOptions).map(o=>o.value))}>{options.data.students.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      {studentSearch.field()}<label>Alunos específicos<select multiple value={studentIds} onChange={e=>setStudentIds(studentSearch.merge(studentIds, e.currentTarget))}>{options.data.students.filter(x => studentSearch.matches(x.name)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          {studentIds.length > 0 && <div className="school-action-row">
+            <small>{studentIds.length} selecionado(s), incluindo os que estão fora da busca.</small>
+            <button type="button" className="button" onClick={() => setStudentIds([])}>Limpar seleção</button>
+          </div>}
       <label><input type="checkbox" checked={includeGuardians} onChange={e=>setIncludeGuardians(e.target.checked)}/> Incluir responsáveis com acesso acadêmico autorizado</label>
       <div className="stock-actions"><button type="button" onClick={()=>void previewAudience()}>Pré-visualizar público</button>{preview&&<span>{preview.studentCount} alunos · {preview.accountCount} contas autorizadas</span>}</div>
       </fieldset>
       <div className="stock-actions"><button className="button" disabled={busy||!title.trim()||!message.trim()||!startsAt} onClick={()=>void save()}>Salvar rascunho</button>{editing&&<button type="button" onClick={clear}>Cancelar edição</button>}</div>
-    </div></section>
+    </div></Modal>}
     <section className="school-panel"><h2>Anúncios</h2>{query.data.items.length?<SchoolTable label="Anúncios do portal" columns={["Título","Estado","Início","Expira","Ações"]}>{query.data.items.map(item=><tr key={item.id}><td>{item.title}</td><td><SchoolStatus tone={item.state==="published"?"positive":item.state==="draft"?"warning":"neutral"}>{({draft:"Rascunho",published:"Publicado",archived:"Arquivado"} as Record<string,string>)[item.state]}</SchoolStatus></td><td>{new Date(item.startsAt).toLocaleString("pt-BR")}</td><td>{item.expiresAt?new Date(item.expiresAt).toLocaleString("pt-BR"):"Sem expiração"}</td><td><div className="stock-actions">{item.state==="draft"&&<><button onClick={()=>edit(item)}>Editar</button><button className="button" disabled={busy} onClick={()=>void action(item,"publish")}>Publicar</button></>}{item.state!=="archived"&&<button disabled={busy} onClick={()=>void action(item,"archive")}>Arquivar</button>}</div></td></tr>)}</SchoolTable>:<p className="school-empty-state">Nenhum anúncio cadastrado.</p>}</section>
     </SchoolTabPanel>
     <SchoolTabPanel id="school-announcements-panel-notifications" tabId="school-announcements-tab-notifications" active={activeTab==="notifications"}>

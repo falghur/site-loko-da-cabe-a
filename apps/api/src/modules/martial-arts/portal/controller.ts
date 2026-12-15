@@ -18,8 +18,8 @@ import { PortalPush, deviceInput, pushSettingsInput, removeInput } from "./push/
 import { TrainingLibrary } from "../training-library/service.js";
 import { TrainingRoutines } from "../training-library/routines.service.js";
 import {
-  changePortalAccountStatus, createPortalInvitationBatch, createPortalRecovery, portalActivation,
-  portalInvitationToken, portalLogin, portalPasswordChange, portalRecovery, portalContractRequest,
+  cardVerification, changePortalAccountStatus, createPortalInvitationBatch, createPortalRecovery, portalActivation,
+  portalInvitationToken, recoveryRequest, portalLogin, portalPasswordChange, portalRecovery, portalContractRequest,
   approvePortalContractRequest, rejectPortalContractRequest,
 } from "./contracts.js";
 
@@ -236,6 +236,21 @@ export class AdminPortalAccessController {
   }
 }
 
+@Controller("public/martial-arts/cards")
+@UseFilters(PortalErrors)
+export class PublicStudentCardController {
+  constructor(@Inject(PortalAuth) private readonly auth: PortalAuth) {}
+
+  @Post("verify") @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Robots-Tag", "noindex, nofollow")
+  async verify(@Req() request: AuthRequest, @Body() raw: unknown) {
+    bridge(request, true);
+    const { code } = readJson(cardVerification, raw);
+    return this.auth.verifyCard(code, requestHeader(request, "x-auth-address") ?? "unknown");
+  }
+}
+
 @Controller("portal")
 @UseFilters(PortalErrors)
 export class PortalController {
@@ -413,6 +428,14 @@ export class PortalController {
     reply.header("Set-Cookie", serializeCookie(portalCookie(secure, "session"), result.token,
       { secure, maxAge: SESSION_DURATION_SECONDS }));
     return result.user;
+  }
+
+  @Post("auth/recovery/request") @Header("Cache-Control", "no-store, private") @HttpCode(202)
+  async requestRecovery(@Req() request: AuthRequest, @Body() raw: unknown) {
+    const secure = bridge(request, true);
+    const submitted = requestHeader(request, "x-csrf-token");
+    if (!verifyLoginChallenge(authSecret(), cookie(request, portalCookie(secure, "login")), submitted)) throw new ForbiddenException("Solicitação inválida.");
+    return this.auth.requestRecovery(readJson(recoveryRequest, raw).identifier, requestHeader(request, "x-auth-address") ?? "unknown");
   }
 
   @Post("auth/recovery/complete") @Header("Cache-Control", "no-store, private")

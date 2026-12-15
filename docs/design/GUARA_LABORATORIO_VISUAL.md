@@ -1,5 +1,7 @@
 # Guara Motors · Laboratório visual
 
+> Registro histórico. As rotas de prévia foram retiradas após a aprovação do layout.
+
 ## Auditoria prévia
 
 O site atual usa Astro SSR, identidade Guara com variantes claras e escuras, navegação agrupada, busca na home, catálogo com filtros, ficha com galeria, Radar, chegadas, agendamento, vídeos e contato. Os componentes consultam a API pública e usam imagens e configurações por organização. A direção comercial atual usa azul aço, superfícies neutras, tipografia sans-serif e cards compactos. O laboratório usa rotas e folhas de estilo próprias.

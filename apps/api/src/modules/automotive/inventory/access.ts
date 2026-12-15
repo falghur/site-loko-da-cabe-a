@@ -11,6 +11,15 @@ export class InventoryAccess {
     @Inject(DatabaseService) private readonly database: DatabaseService,
   ) {}
 
+  async notificationPermissions(request: AuthRequest, organizationId: string) {
+    const config = boundary(request, false);
+    const { row } = await this.auth.session(cookie(request, cookieName(config, 'session')));
+    if (row.organization_id !== organizationId) throw new ForbiddenException('Acesso não autorizado.');
+    const membership = await this.auth.requireMembership(row.user_id, organizationId, true);
+    if (membership.kind !== "automotive") throw new ForbiddenException('Acesso não autorizado.');
+    return membership.permissions;
+  }
+
   async authorize(request: AuthRequest, organizationId: string, permission: string, mutation = false) {
     const config = boundary(request, mutation);
     const { row, csrf: token } = await this.auth.session(cookie(request, cookieName(config, "session")));

@@ -1,5 +1,129 @@
 # Estado do projeto
 
+## Sites públicos — retirada das prévias
+
+Removidas as rotas de laboratório da Guará e as três prévias da escola, incluindo estilos e scripts exclusivos. Os componentes em uso na Guará passaram para `features/storefront`. Check e build dos dois sites, oito testes unitários e smoke HTTP da Guará passaram. Em desenvolvimento, as prévias verificadas responderam 404 e as páginas principais responderam 200. Sem revisão visual completa nesta etapa.
+
+## Administração — edição em painel lateral e notificações
+
+Padronizados cadastros contextuais em painel lateral animado, com edição preenchida e fechamento por gesto no cabeçalho. Inclui professores, modalidades, alunos, produtos e conteúdos dos dois módulos. Ajustados o relatório financeiro, o campo Nome de categorias, a navegação das solicitações por campanha e o proxy de desenvolvimento da ficha do aluno.
+
+O sino reúne pendências por assunto, com autorização por organização e permissão na API. A leitura é local ao navegador por administrador e empresa. Não exige migração.
+
+Validação em Docker com check, testes unitários e build da API e do admin. Playwright em Chromium com bancos isolados de teste cobriu larguras entre 320 e 1440 px, criação e edição de professor, cancelamento, ficha do aluno, gesto, campanha, relatório, notificações e isolamento entre organizações. A suíte E2E completa não foi executada. O cenário de concessão de acesso ficou sem validação de abertura por falta de perfis atribuíveis na organização de teste.
+
+## Administração — conquistas, seleção e cadastro de alunos
+
+O editor de conquistas abre em painel lateral com seis ícones, nomes em português e prévia do portal. Correções usam modal. Ajustados espaçamentos entre blocos e interruptores dos dois módulos. Incluída busca por aluno em listas locais e paginadas, preservando seleções múltiplas.
+
+O cadastro de aluno aceita responsável existente ou novo, com vínculo opcional. O POST valida permissões específicas e salva os dados na mesma transação, sem migração. A confirmação oferece abrir a ficha ou cadastrar outro aluno. Contrato atualizado no OpenAPI.
+
+TypeScript, 15 testes do admin, 24 da API e ambos os builds passaram. Vite ainda alerta sobre bundle acima de 500 kB. Chromium com API e bancos isolados verificou as 48 rotas durante a revisão dos espaçamentos. Os testes seguintes cobriram ícones, criação e edição de conquistas, reconhecimento e correção, busca local e remota, seleção múltipla, interruptores e cadastro de aluno em três modalidades de vínculo. Um responsável externo foi rejeitado com reversão da transação. Usuário sem permissões de escrita adicionais recebeu 403 para responsável, emergência e observações. A suíte E2E completa não foi executada.
+
+## Admin compartilhado — revisão da área de trabalho
+
+Padronizados campos, diálogos, filtros, paginação e painéis dos dois negócios. Tabelas escolares viram cartões em telas pequenas. Ajustados importação, inscrições, rótulos de situação e carregamento direto de usuários. O cadastro de níveis sugere cores e nomes de faixas e aceita Duan numérico no nome, sem mudança de contrato.
+
+TypeScript, 15 testes unitários e build do admin passaram, com aviso de bundle acima de 500 kB. Auditoria local em Chromium com API e bancos de teste cobriu 48 rotas em 320, 390, 768 e 1440 px e tema escuro em 390 px, sem rolagem horizontal da página. Turmas, matrículas e frequência passaram na repetição após timeout durante o build. Confirmado cadastro de Vermelha 2 e 3º Duan. O roteiro completo de operações administrativas não foi executado.
+
+## Admin compartilhado — navegação e temas
+
+Entrada direta no módulo da sessão, seletor superior, busca nos grupos autorizados, controle na lateral e atalhos móveis. O tema acompanha o negócio nos modos claro e escuro. A página intermediária de escolha foi removida. O Chromium verificou seleção automática e troca de contexto com respostas simuladas, busca, teclado, permissões e largura em 320, 390, 768, 1024 e 1440 px. Login da escola e convite testados com a API e PostgreSQL isolados. Os roteiros completos de gestão e radar não foram executados.
+
+## E-mail transacional compartilhado
+
+A API inclui transporte para SendPulse em produção e Mailpit no Docker local, com remetentes separados por negócio. O portal permite recuperação por e-mail e preserva a recuperação pela secretaria. Compose validado, API e Mailpit saudáveis, prévias de ambos os negócios conferidas na caixa local. Check, build e 24 testes unitários da API passaram. SendPulse validado com respostas simuladas, sem envio externo. Configuração no README.
+
+## Shen Zhen Tao — portal do aluno
+
+O formulário de recuperação usa o espaço disponível entre cabeçalho e rodapé. Validado no Chromium em 320, 390 e 1440 px, sem rolagem horizontal. O link de validação da carteirinha permanece visível nas duas faces. O componente foi testado com dados sintéticos no Chromium em 390 e 1440 px.
+
+**Esqueci minha senha** aceita usuário ou e-mail. O aluno não precisa confirmar o e-mail em **Minha conta**. A API usa a conferência da secretaria no convite ativado da mesma escola ou uma confirmação anterior. Migration `core/021_portal_email_recovery.sql` aplicada em teste e no ambiente local. O login administrativo e a ativação por convite permanecem separados. Consulte o [guia do portal](requirements/MARTIAL_ARTS_PORTAL.md).
+
+API e portal passaram em check e build. Os 24 testes unitários da API passaram. O cenário dedicado com Chromium, Mailpit e PostgreSQL isolados cobriu respostas públicas, redefinição direta após a ativação, revogação da sessão, rejeição de reutilização, expiração, suspensão, isolamento entre escolas e login com a nova senha. A entrega em produção depende de configuração do SendPulse e não foi testada ao vivo.
+
+O login do portal mantém o limite por conta e endereço. Acesso bem-sucedido libera a própria tentativa no endereço e preserva falhas de outros usuários. Tentativas bloqueadas informam os minutos restantes sem acumular penalidade. A API passou em check, build e 20 testes unitários. Em PostgreSQL isolado, foram verificados 11 acessos válidos consecutivos, falhas anteriores no mesmo endereço e bloqueio sem dupla contagem. O E2E completo da carteirinha ficou pendente porque o cenário de publicação de PDFs recebeu 409 antes dessa etapa.
+
+A [validação pública da carteirinha](architecture/student-pass.md) está em `/carteirinha/`, com link no rodapé. A API devolve apenas o primeiro nome seguido de cinco asteriscos para um código de cadastro ativo. A resposta é igual para códigos desconhecidos, de outra escola ou de cadastros sem atividade. As migrations 064 a 066 foram aplicadas em desenvolvimento e no banco isolado. Não houve publicação. Códigos numéricos provisórios foram substituídos e os QR Codes foram preservados.
+
+O teste de banco verificou códigos distintos em mil registros sintéticos, persistência do identificador do QR Code, rejeição de duplicatas, estados de cadastro, reativação, isolamento e limite de consultas. O Chromium isolado confirmou a ausência de QR na frente e a leitura em cada verso do PDF com zero, duas e cinco matrículas. O site e a API passaram no check e no build. Os 20 testes unitários da API e os testes de navegação do site público passaram. A leitura em um aparelho externo depende de uma origem HTTPS acessível no lugar de localhost.
+
+A carteirinha tem prévia e exportação local em PDF de 85,60 × 53,98 mm por página. A frente identifica o aluno e resume suas modalidades ativas. O verso reúne os detalhes de até três modalidades por página, o QR Code e o código alfanumérico de oito caracteres. Sempre há um verso para validação, mesmo sem matrícula. O PDF usa imagens de alta resolução e não tem camada de texto. A agenda permite navegar por mês e selecionar as próximas aulas autorizadas, preservando a lista. Minha conta e o perfil do aluno têm separação entre blocos. Nas notificações, o check identifica apenas a mensagem lida. O menu Mais abre acima da barra inferior.
+
+Validação local com `pnpm check`, build e testes públicos aprovados. O roteiro Chromium adaptado ao servidor local passou nas 81 verificações com cinco perfis de demonstração. O PDF de duas páginas foi aberto com pdf-lib e as medidas foram conferidas digitalmente, sem impressão física. Após o ajuste final do check, o teste isolado no Chromium validou toque em Mais, navegação até Minha conta, espaçamento e ícones das notificações.
+
+O login e as telas internas usam navegação React no mesmo documento. O Astro mantém os links diretos. A próxima tela entra após a consulta da sessão e dos dados autorizados, com cancelamento da navegação anterior. A troca de dependentes e o histórico do navegador mantêm a seleção em memória. O PWA não armazena respostas privadas. Sair, ativar e recuperar acesso continuam com navegação de documento. Notificações tem interruptor acessível para filtrar as não lidas.
+
+Validação da navegação com `pnpm check`, build e os dois testes públicos aprovados. No Chromium local, o perfil adulto passou por evolução, notificações, filtro via teclado e clique e histórico sem novo documento. O limite de login HTTP 429 interrompeu a rodada seguinte com responsável. Em teste isolado com dados sintéticos passaram a troca de dependentes, o menu restrito, a navegação com requisição lenta e cancelamento, o histórico e o filtro de 320 a 1440 px. A rodada completa posterior validou os cinco perfis.
+
+A entrada em `/portal/` redireciona visitantes sem cookie de sessão para `/portal/login/` com HTTP 302 privado e sem cache. A API continua responsável por validar a sessão. Uma resposta 401 na consulta inicial leva ao login sem manter a tela intermediária no histórico. Falhas de conexão permitem tentar novamente. Validação local com Chromium pelo link público, sessão inválida e falha de rede simulada, além de `pnpm check` e `pnpm build`.
+
+A interface em `/portal/` adota a proposta A — Jornada Marcial do arquivo `stitch_psor (2).zip`. O login reutiliza a ilustração institucional local. O painel combina graduação por modalidade, próxima aula e frequência. O seletor leva a modalidade para a evolução. A navegação lateral no desktop e a barra inferior no celular respeitam os acessos do perfil selecionado. Foram ajustados os temas, a instalação e a tela sem conexão. O cache continua limitado a arquivos públicos. O trabalho preserva a API, as permissões e as rotas existentes. Recursos exclusivos das maquetes, como o mural social e o programa de indicação, ficam fora deste ajuste visual.
+
+- `pnpm check`, `pnpm build`, `test-tradition.mjs`, `test-public-browser.mjs` e `git diff --check` passaram no workspace local. O Chromium verificou a tela offline do portal.
+- O roteiro de `test-portal-visual-browser.mjs`, adaptado para Chromium local diretamente no servidor de desenvolvimento, passou com cinco perfis de demonstração na primeira rodada. Na repetição, a modalidade selecionada foi preservada na evolução. O último login recebeu HTTP 429. Após o ajuste final do menu financeiro, um teste isolado verificou três configurações de acesso em cinco larguras de 320 a 1440 px. Depois da janela de limitação, o fluxo completo com a nova entrada passou nas 80 verificações, com cinco logins e cinco encerramentos de sessão.
+
+## Shen Zhen Tao — site público com referência Stitch
+
+Implementação local pronta para revisão visual. A proposta 1 do arquivo `stitch_psor (1).zip` segue a direção Tradição contemporânea já adotada. A interface pública usa Plus Jakarta Sans, temas claro e escuro, largura fluida, navegação pelo ClientRouter e manifesto próprio. A tela offline guarda apenas recursos estáticos. O painel administrativo permanece separado do site público.
+A página inicial termina com um convite compacto e os canais de atendimento no rodapé. A barra destaca a página atual com sublinhado e recolhe os links excedentes em “Mais” conforme a largura disponível. A aula experimental sugere uma mensagem editável e aproveita a modalidade, turma e horário publicados quando selecionados. Dados pessoais e consentimento continuam manuais. Validação local com pnpm check, build e os scripts test-tradition e test-public-browser. O ajuste final de largura dos botões foi conferido no Chromium local entre 390 e 1920 px, incluindo a navegação pela Loja em “Mais”.
+
+
+- Início, modalidades, horários, escola, professores, contato, galeria, vídeos e loja seguem a nova apresentação. A rota `/eventos/` exibe apenas vídeos publicados na categoria Eventos. A API administrativa de eventos continua privada.
+- A página Horários filtra por turma e período quando há aulas publicadas. A solicitação de aula experimental aceita a modalidade ou a turma de origem, com mensagem editável e consentimento ainda por preencher. A loja oferece grade, lista, filtros, paginação numérica e diálogos de produto.
+- A imagem principal do arquivo exigiu login do Google. Duas ilustrações originais locais suprem a falta de imagens nas seções institucionais. Fotos configuradas têm prioridade. Textos e dados do ambiente local ainda incluem conteúdo de teste. Não houve edição de registros ou envio de mensagens.
+- Validação com dependências congeladas em cópia isolada do workspace, por `pnpm check`, `pnpm build`, `node scripts/test-public-browser.mjs` e `node scripts/test-tradition.mjs`. Chromium com 32 combinações de rota e largura sem organização. API local simulada para filtros de horários, seleção de turma, galeria, paginação, carrinho e retomada offline. O servidor de desenvolvimento respondeu em 11 rotas públicas de 320 a 1920 px sem excesso horizontal. Navegação sem recarga, tema e critérios de instalação verificados no Chromium. Não houve instalação em dispositivo físico, teste de submissão real, publicação ou mudança no banco.
+
+## Guara Motors — Stitch Refined · site principal
+
+A proprietária aprovou Stitch Refined. A página inicial e as rotas públicas agora usam essa apresentação. Os links antigos de Stitch redirecionam em desenvolvimento. As demais propostas ficam no laboratório e não participam da navegação pública. A atualização abrange a home, o estoque, detalhes, Radar, próximas chegadas, vídeos, Sobre, contato e visita. A página de privacidade herda o tema. Consulte [DESIGN.md](../apps/automotive-web/DESIGN.md) para tokens, movimento e escolhas de interação.
+
+O Astro mantém as consultas SSR, a navegação e os formulários. O showroom usa uma ilha React, Embla com Fade, Motion e Lucide. A galeria existente ganhou gestos no diálogo ampliado. Tailwind 4 já estava integrado. A fonte Plus Jakarta Sans é local. Não houve mudança em API, banco, regras de negócio, painel ou escola.
+
+### Logo do site público
+
+A coleção fornecida substitui as marcas com fundo cinza no site público. A versão compacta usa SVG transparente grafite ou branco conforme a superfície. O lobo identifica a aba e o aplicativo instalável. Os arquivos configurados no painel continuam tendo prioridade. Em Chromium, verificados carregamento em nove páginas, cabeçalho nos dois temas em 320, 390 e 1440 px, rodapé, seção Sobre e critérios de instalação.
+
+### Navegação e largura da página
+
+O ClientRouter do Astro troca as páginas públicas sem recarga completa. Os controles são inicializados a cada troca e os eventos globais são removidos ao sair. O manifesto e o service worker permitem instalação em navegadores compatíveis. O cache guarda apenas ícones, manifesto e tela offline. Consultas e envios dependem da conexão.
+
+A largura do site acompanha a janela com margens de 16 a 48 px. As miniaturas do carrossel ficam centralizadas quando cabem e rolam nas telas menores. A consulta inclui até 100 destaques e a faixa pode ser completada até seis itens com veículos recentes. “Busca rápida” fica ao lado de “Ver catálogo”. No celular e no tablet, a seção Atendimento ocupa a largura do rodapé com dois botões por linha. O Chromium confirmou o alinhamento em nove larguras entre 320 e 1440 px. Os atalhos de atendimento acompanham o fundo escuro do rodapé e foram removidos da seção Sobre na página inicial.
+
+O Chromium local verificou os critérios de instalação, o cache, a tela offline, a retomada da consulta e a manutenção do tema ao voltar. A faixa com seis veículos foi conferida de 320 a 1920 px e a largura do site até 2560 px. Sem instalação manual em dispositivo físico ou publicação.
+
+### Detalhe e solicitação de visita
+
+Os cards e o detalhe usam o mesmo componente para exibir a situação antes do preço, com quebra em telas estreitas e indicação de valores demonstrativos. A galeria ampliada acompanha o arraste com mouse ou toque e mantém setas, teclado, contador e fechamento pelo X no alto à direita. A solicitação de visita usa o veículo consultado na API para preencher o motivo e as observações editáveis. Dados pessoais, horário e consentimento continuam sob controle do visitante.
+
+Contato apresenta o título acima dos painéis alinhados de atendimento e formulário. No celular os canais usam duas colunas e o formulário fica abaixo. A apresentação foi conferida em Chromium local, incluindo a navegação do veículo até o formulário sem envio de dados.
+
+### Estoque e páginas internas
+
+A partir de 960 px os filtros acompanham a rolagem à esquerda do estoque. Em telas menores ficam em um painel recolhível. Grade e lista preservam a quantidade selecionada na paginação (12, 24 ou 48). O parâmetro de apresentação `view` permanece no site e a API recebe `pageSize` pelo contrato existente.
+
+O Radar distribui os grupos de campos em duas colunas no desktop. Sobre e Contato compartilham endereço, horários e agendamento quando disponíveis. Sobre mantém os canais de atendimento no rodapé. Contato reúne canais compactos e formulário. O Chromium local verificou as páginas de 320 a 1920 px nos dois temas, incluindo filtros abertos, rolagem da lateral e 24 veículos em lista.
+
+### Refinamentos do site
+
+A navegação exibe Radar sem ícone. O detalhe usa dois painéis superiores iguais e uma ficha abaixo em toda a largura. Busca rápida e interesse abrem em diálogos. Radar, contato e agendamento continuam na página. A mensagem de interesse considera o item e sua disponibilidade. Ao agendar uma conversa, a chegada publicada determina o motivo e a observação editável. Identificação, horário e consentimento ficam a cargo do visitante.
+
+O catálogo e os vídeos têm links numéricos, reticências e navegação anterior e próxima. A API de estoque fornece apenas `hasMore`. Para encontrar a última página, o catálogo consulta páginas adicionais com os mesmos filtros por busca exponencial e binária. Se a consulta auxiliar falhar, a navegação anterior e próxima continua disponível.
+
+### Validação local em 14/12/2026
+
+- Node 26.13.1 e pnpm 10.34.9. Instalação congelada, check e build em cópia isolada do workspace para não substituir as dependências do Docker. Automotive com zero erros e quatro sugestões. Painel e Martial Arts passaram em check e build. Os scripts de lint não estão definidos nesses pacotes.
+- Testes unitários no repositório com oito aprovações Automotive e quinze do painel. O smoke HTTP do build verifica a home Stitch e a página Sobre e bloqueio 404 do laboratório, além de catálogo, login, proteção de rota e CSRF. O desenvolvimento continua com indexação desabilitada. Em um processo local do build com origem HTTPS fictícia e indexação habilitada somente para o teste, a home, o catálogo e o detalhe mantiveram canonical e Open Graph. O detalhe incluiu BreadcrumbList e o sitemap inclui a página Sobre e exclui o laboratório.
+- Playwright com API local simulada. O teste cobre sincronização e gestos do showroom, autoplay, pausa manual, foco, hover, movimento reduzido, galeria, filtros, busca, ordenação, paginação, categorias de vídeo, chegada vinculada à solicitação, menu e formulários. Os envios de contato, visita e Radar foram interceptados no navegador para validar sucesso e erro. Nenhum envio comercial real.
+- Dez páginas, temas claro e escuro, larguras de 1920, 1440, 1280, 1024, 768, 430, 390 e 360 px. Sem excesso de largura no documento. As capturas completas em 1440 e 390 px são comparáveis em `design-references/guara-motors/capturas/index.html`. A pasta local contém os 13 originais renderizados, estados sem configuração e cenários sintéticos.
+- Desempenho avaliado por inspeção do build. O chunk do carrossel tem cerca de 108 KiB antes de compressão, fora os módulos compartilhados. A página inicial carrega a ilha do carrossel quando há veículos elegíveis. Em uma amostra local de desenvolvimento no Chromium, o LCP foi 504 ms em 1440 px e 120 ms em 390 px na segunda visita, com CLS abaixo de 0,003 em ambas. A fonte carregou e 12 das 20 imagens usaram carregamento tardio. Os tempos incluem efeitos de cache e não representam produção.
+
+### Limites
+
+O Docker Desktop foi iniciado e os serviços PostgreSQL, API e Automotive ficaram saudáveis. O [site principal](http://automotive.localhost:4321/) usa a API local. A API local retornou seis itens para o showroom, doze na primeira página do catálogo e horários habilitados. A matriz conectada cobriu dez páginas nas oito larguras em ambos os temas, sem overflow horizontal, erros HTTP ou falhas de carregamento das imagens com origem definida. O teste de leitura percorreu a navegação entre showroom e detalhe e abriu a galeria. Sem configuração de API, a página inicial usa a apresentação institucional e a visita indica indisponibilidade.
+
+Os dados locais incluem veículos DEMO e imagens incompatíveis com o veículo, como um cartaz de séries. Nenhum registro foi corrigido ou publicado. A falta de imagens remotas no export também limita a comparação de enquadramento. A alteração foi aplicada no projeto local, sem deploy.
+
 ## GOAL 16F — integridade de banco e prontidão de provisionamento (concluído tecnicamente)
 
 Ledgers locais confirmados em Core 020, Automotive 019 e Martial Arts 062; 899 constraints FK/CHECK validadas, sem índices inválidos. Migrations corretivas aditivas revogam todos os privilégios runtime nos registries DEMO; o provisionador repete a revogação direcionada quando esses objetos já existem. Um cluster PostgreSQL descartável passou instalação limpa, migrations completas/repetidas e reprovisionamento idempotente. Testes comprovaram que runtime não lê ou altera os registries, que DML normal de rate-limit continua funcional e que migrator mantém o seed DEMO idempotente. A inserção de novos alunos DEMO foi ajustada para não tentar gravar campos plaintext removidos na migration Martial 059.

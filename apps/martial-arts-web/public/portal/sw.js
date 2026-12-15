@@ -1,4 +1,4 @@
-const cacheName = "school-portal-public-v1";
+const cacheName = "school-portal-public-v2";
 const publicFiles = ["/portal/offline.html", "/portal/icon-192.png", "/portal/icon-512.png", "/portal/icon-512-maskable.png"];
 
 self.addEventListener("install", event => {

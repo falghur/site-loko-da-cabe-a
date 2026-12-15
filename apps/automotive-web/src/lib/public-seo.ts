@@ -15,5 +15,5 @@ export function indexingEnabled() {
 }
 
 export function isIndexablePublicPath(path: string) {
-  return indexingEnabled() && (path === "/" || path === "/veiculos/" || /^\/veiculos\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path));
+  return indexingEnabled() && (path === "/" || path === "/veiculos/" || path === "/sobre/" || /^\/veiculos\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path));
 }

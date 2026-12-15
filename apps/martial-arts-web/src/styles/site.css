@@ -191,7 +191,7 @@
   .portal-mobile-nav { position:fixed; z-index:40; right:0; bottom:0; left:0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.1rem; padding:.45rem .35rem calc(.45rem + env(safe-area-inset-bottom)); border-top:1px solid var(--portal-line); background:var(--portal-surface); box-shadow:0 -6px 24px rgba(0,0,0,.1); }
   .portal-mobile-nav > a,.portal-more-mobile > summary { display:grid; place-items:center; align-content:center; gap:.18rem; min-height:3.2rem; padding:.25rem .1rem; border-radius:.55rem; color:var(--portal-muted); text-decoration:none; font-size:.64rem; font-weight:700; cursor:pointer; }
   .portal-mobile-nav > a[aria-current="page"] { background:var(--portal-accent-soft); color:var(--portal-accent); }
-  .portal-more-mobile .portal-more-links { position:fixed; right:.65rem; bottom:calc(4.7rem + env(safe-area-inset-bottom)); left:auto; min-width:min(18rem,calc(100vw - 1.3rem)); max-height:min(65vh,30rem); overflow:auto; }
+  .portal-more-mobile .portal-more-links { position:fixed; top:auto; right:.65rem; bottom:calc(4.7rem + env(safe-area-inset-bottom)); left:auto; min-width:min(18rem,calc(100vw - 1.3rem)); max-height:min(65vh,30rem); overflow:auto; }
   .portal-main { min-height:60vh; padding:1.4rem 0 calc(6.5rem + env(safe-area-inset-bottom)); }
   .portal-main > .portal-panel { padding:0; }
   .portal-app .portal-academic-nav { display:none; }

@@ -1,3 +1,5 @@
+import { Modal } from "../../components/modal";
+import { useStudentSearch } from "./student-search";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
@@ -64,6 +66,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
   const [tuitionEnabled, setTuitionEnabled] = useState(true);
   const [graceDays, setGraceDays] = useState(0);
   const [libraryEnabled, setLibraryEnabled] = useState(false);
+  const studentSearch = useStudentSearch();
   const [studentId, setStudentId] = useState("");
   const [tuitionPreview, setTuitionPreview] = useState<TuitionPreview | null>(null);
   const [exemptions, setExemptions] = useState<Array<{ id: string; disciplineName: string | null; startsOn: string; endsOn: string; reason: string; revokedAt: string | null }>>([]);
@@ -244,7 +247,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     { id: "access", label: "Acesso e mensalidades" },
     { id: "categories", label: "Categorias", count: categories.length },
   ];
-  const openNewMaterial = () => { resetEditor(); setEditorOpen(true); setActiveTab("materials"); };
+  const openNewMaterial = () => { resetEditor(); setNotice(""); setEditorOpen(true); setActiveTab("materials"); };
   const assetState = (asset: Asset) => assetStateLabels[asset.assetType === "pdf" ? asset.state ?? "pending_scan" : asset.videoState ?? asset.state ?? "ready"] ?? (asset.state ?? "Disponível");
 
   return <main className="school-page">
@@ -255,8 +258,9 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     {notice && <p role="status" aria-live="polite">{notice}</p>}
 
     <SchoolTabPanel id="training-library-panel-materials" tabId="training-library-tab-materials" active={activeTab === "materials"}>
-      {editorOpen && <section className="school-panel">
-        <div className="school-section-heading"><div><h2>{editing ? "Editar rascunho" : "Novo material"}</h2><p>Os arquivos permanecem privados e só são entregues após validar o acesso do aluno.</p></div></div>
+      {editorOpen && <Modal drawer title={editing ? "Editar rascunho" : "Novo material"} busy={busy} close={resetEditor}>
+        <p>Os arquivos permanecem privados e só são entregues após validar o acesso do aluno.</p>
+        {notice && <p role="alert">{notice}</p>}
         <form onSubmit={event => void saveMaterial(event)}>
           <fieldset className="school-form-section"><legend>Identificação e conteúdo</legend>
             <div className="school-form-grid">
@@ -286,7 +290,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
             <Button type="button" onClick={resetEditor}>Cancelar</Button>
           </div>
         </form>
-      </section>}
+      </Modal>}
 
       {preview && <section className="school-panel" aria-label="Prévia de acesso">
         <div className="school-section-heading"><div><h2>Prévia administrativa</h2><p>{preview.studentCount} aluno(s) atendem hoje aos critérios de <strong>{preview.material.title}</strong>.</p></div>
@@ -353,7 +357,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
       {org.permissions.includes("martial_arts.charges.read") && <section className="school-panel">
         <h2>Elegibilidade financeira</h2>
         <p>Esta prévia consulta a elegibilidade real do aluno por modalidade; não altera cobranças.</p>
-        <label>Aluno<Select value={studentId} onChange={event => void loadTuitionStudent(event.target.value)}><option value="">Selecione um aluno</option>{(tuitionStudents.data ?? []).map(student => <option key={student.id} value={student.id}>{student.name}</option>)}</Select></label>
+        {studentSearch.field()}<label>Aluno<Select value={studentId} onChange={event => void loadTuitionStudent(event.target.value)}><option value="">Selecione um aluno</option>{(tuitionStudents.data ?? []).filter(item => item.id === studentId || studentSearch.matches(item.name)).map(student => <option key={student.id} value={student.id}>{student.name}</option>)}</Select></label>
         {tuitionStudents.isError && <p role="alert">Não foi possível carregar a lista de alunos autorizada para esta consulta.</p>}
         {studentId && !tuitionPreview && !notice && <p role="status">Carregando elegibilidade…</p>}
         {tuitionPreview && <ul className="school-record-list">{tuitionPreview.modalities.map(item => <li key={item.disciplineName}>

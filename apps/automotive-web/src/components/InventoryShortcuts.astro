@@ -1,10 +1,10 @@
 ---
 import { bodyTypeOptions } from "../features/catalog/filters";
 const shortcuts = ["sedan", "suv", "hatch", "picape"] as const;
-const { selected } = Astro.props as { selected?: string };
+const { selected, preferences } = Astro.props as { selected?: string; preferences?: string };
 ---
 <nav class="market-categories" aria-label="Atalhos por carroceria">
-  {shortcuts.map(type => <a href={`/veiculos/?bodyType=${type}#veiculos`} aria-current={selected === type ? "true" : undefined}>
+  {shortcuts.map(type => <a href={`/veiculos/?bodyType=${type}${preferences ? "&" + preferences : ""}#veiculos`} aria-current={selected === type ? "true" : undefined}>
     <strong>{bodyTypeOptions[type]}</strong><span aria-hidden="true">→</span>
   </a>)}
 </nav>

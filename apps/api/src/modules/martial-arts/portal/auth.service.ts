@@ -1,5 +1,7 @@
+import { requestEmailLink } from "./email-recovery.js";
 import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import QRCode from "qrcode";
 import { sql } from "@platform/database";
 import { isValidAdminEmail, normalizeAdminEmail, validateAdminPassword } from "@platform/auth-security/admin-input";
 import { hashAdminPassword, verifyAdminPassword } from "@platform/auth-security/password-hash";
@@ -43,27 +45,38 @@ export class PortalAuth {
     const normalized = identifier.trim().toLowerCase();
     const orgId = await this.organizationId();
     const lookupKey = `${normalized.includes("@") ? "email" : "username"}:${normalized}`;
-    const keys = [lookupKey, `address:${address || "unknown"}`]
-      .map((key) => createHmac("sha256", secret).update(`martial-portal:${key}`).digest("hex")).sort();
-    const limited = await this.core.transaction(async (tx) => {
+    const hashKey = (key: string) => createHmac("sha256", secret).update(`martial-portal:${key}`).digest("hex");
+    const accountKey = hashKey(lookupKey);
+    const addressKey = hashKey(`address:${address || "unknown"}`);
+    const keys = [accountKey, addressKey].sort();
+
+    // Reserve both slots before password verification. A rejection rolls back both
+    // increments so a locked address cannot also lock unrelated accounts.
+    const windows = await this.core.transaction(async (tx) => {
       await tx.execute(sql`DELETE FROM platform.login_limits WHERE key_hash IN (
         SELECT key_hash FROM platform.login_limits WHERE opened_at < now() - interval '1 day' LIMIT 32 FOR UPDATE SKIP LOCKED
       )`);
-      const attempts: number[] = [];
+      const reservations = [];
+      let waitMinutes = 0;
       for (const key of keys) {
-        const result = await tx.execute<{ attempts: number }>(sql`
+        const { rows: [slot] } = await tx.execute<{ attempts: number; opened: string; minutes: number }>(sql`
           INSERT INTO platform.login_limits (key_hash,attempts,opened_at) VALUES (${key},1,now())
           ON CONFLICT (key_hash) DO UPDATE SET
             attempts=CASE WHEN platform.login_limits.opened_at <= now()-interval '15 minutes' THEN 1
               ELSE least(platform.login_limits.attempts+1,10) END,
             opened_at=CASE WHEN platform.login_limits.opened_at <= now()-interval '15 minutes' THEN now()
-              ELSE platform.login_limits.opened_at END RETURNING attempts
+              ELSE platform.login_limits.opened_at END
+          RETURNING attempts, opened_at::text AS opened,
+            ceil(extract(epoch FROM opened_at + interval '15 minutes' - now()) / 60)::integer AS minutes
         `);
-        attempts.push(result.rows[0].attempts);
+        if (slot.attempts >= 10) waitMinutes = Math.max(waitMinutes, slot.minutes);
+        reservations.push({ key, opened: slot.opened });
       }
-      return attempts.some((value) => value >= 10);
+      if (waitMinutes) {
+        throw new HttpException(`Muitas tentativas. Tente novamente em ${waitMinutes} ${waitMinutes === 1 ? "minuto" : "minutos"}.`, 429);
+      }
+      return reservations;
     });
-    if (limited) throw new HttpException("Muitas tentativas. Aguarde alguns minutos e tente novamente.", 429);
 
     const { rows } = await this.core.execute<{ id: string; name: string; email: string | null; username: string | null; password_hash: string; is_active: boolean }>(sql`
       SELECT id,name,email,username,password_hash,is_active FROM platform.users
@@ -75,14 +88,27 @@ export class PortalAuth {
     const { rows: [account] } = await this.core.execute(sql`SELECT 1 FROM platform.portal_accounts
       WHERE organization_id=${orgId} AND user_id=${user.id} AND status='active'`);
     if (!account) throw new UnauthorizedException("Usuário ou senha inválidos.");
-    const key = createHmac("sha256", secret).update(`martial-portal:${lookupKey}`).digest("hex");
-    await this.core.execute(sql`DELETE FROM platform.login_limits WHERE key_hash=${key}`);
     const sessionId = randomUUID();
     const token = createOpaqueToken();
     const csrf = portalCsrf(secret, sessionId, token);
-    await this.core.execute(sql`INSERT INTO platform.sessions
-      (id,user_id,token_hash,csrf_token_hash,organization_id,expires_at,audience)
-      VALUES (${sessionId},${user.id},${hashSecret(token)},${hashSecret(csrf)},${orgId},now()+interval '8 hours',${PORTAL_AUDIENCE})`);
+    await this.core.transaction(async tx => {
+      // A successful login clears the account's failures, but removes only its
+      // own reservation from the shared address, never another client's failures.
+      for (const { key, opened } of windows) {
+        const { rows: [slot] } = await tx.execute<{ attempts: number }>(sql`
+          SELECT attempts FROM platform.login_limits
+          WHERE key_hash=${key} AND opened_at=${opened}::timestamptz FOR UPDATE`);
+        if (!slot) continue;
+        if (key === accountKey || slot.attempts === 1) {
+          await tx.execute(sql`DELETE FROM platform.login_limits WHERE key_hash=${key}`);
+        } else {
+          await tx.execute(sql`UPDATE platform.login_limits SET attempts=attempts-1 WHERE key_hash=${key}`);
+        }
+      }
+      await tx.execute(sql`INSERT INTO platform.sessions
+        (id,user_id,token_hash,csrf_token_hash,organization_id,expires_at,audience)
+        VALUES (${sessionId},${user.id},${hashSecret(token)},${hashSecret(csrf)},${orgId},now()+interval '8 hours',${PORTAL_AUDIENCE})`);
+    });
     return { token, user: { id: user.id, name: user.name, email: user.email, username: user.username } };
   }
 
@@ -178,17 +204,37 @@ export class PortalAuth {
       email: user.result_email, username: user.result_username } };
   }
 
+  async requestRecovery(identifier: string, address: string) {
+    const org = await this.organizationId();
+    // Delivery and eligibility checks must not affect public response timing.
+    void requestEmailLink(this.core, org, identifier, address).catch(() => {
+      console.error("Falha ao processar recuperação por e-mail.");
+    });
+    return { status: "accepted" };
+  }
+
   async completeRecovery(token: string, password: string) {
     const issue = validateAdminPassword(password);
     if (issue) throw new ConflictException(issue);
     const orgId = await this.organizationId();
     const tokenDigest = digest(token);
+    const { rows } = await this.core.execute(sql`SELECT 1 FROM platform.portal_accounts
+      WHERE organization_id=${orgId} AND email_link_kind='reset' AND email_link_digest=${tokenDigest}
+        AND email_link_expires_at>now() AND status='active'
+      UNION ALL SELECT 1 FROM platform.portal_invitations WHERE organization_id=${orgId} AND purpose='recovery'
+        AND token_digest=${tokenDigest} AND expires_at>now() AND consumed_at IS NULL AND revoked_at IS NULL`);
+    if (!rows.length) throw new UnauthorizedException("Link inválido ou expirado. Solicite outro link.");
     const passwordHash = await hashAdminPassword(password);
     await this.core.transaction(async (tx) => {
       const { rows: [invite] } = await tx.execute<{ userId: string }>(sql`SELECT target_user_id AS "userId"
         FROM platform.portal_invitations WHERE organization_id=${orgId} AND purpose='recovery' AND token_digest=${tokenDigest}
           AND expires_at>now() AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE`);
-      if (!invite) throw new UnauthorizedException("O link não está disponível. Solicite um novo acesso à escola.");
+      if (!invite) {
+        const { rows: [reset] } = await tx.execute(sql`SELECT platform.reset_portal_password_by_email(
+          ${orgId},${tokenDigest},${passwordHash}) AS subject`);
+        if (!reset?.subject) throw new UnauthorizedException("Link inválido ou expirado. Solicite outro link.");
+        return;
+      }
       await tx.execute(sql`SELECT platform.complete_portal_recovery(${orgId},${tokenDigest},${passwordHash})`);
       await tx.execute(sql`UPDATE platform.sessions SET revoked_at=now() WHERE organization_id=${orgId}
         AND user_id=${invite.userId} AND audience=${PORTAL_AUDIENCE} AND revoked_at IS NULL`);
@@ -268,7 +314,7 @@ export class PortalAuth {
     await this.authorizedStudent(userId, studentId, "academicAccess");
     const orgId = await this.organizationId();
     const { rows: [card] } = await this.school.execute(sql`
-      SELECT s.full_name AS name,
+      SELECT s.full_name AS name, s.card_code AS "qrToken", s.card_number AS "cardCode",
         CASE WHEN regexp_replace(btrim(s.external_student_identifier),'[ .-]','','g') ~ '^[0-9]{11}$'
           THEN NULL ELSE s.external_student_identifier END AS "studentNumber",
         s.status AS "studentStatus", s.enrollment_date::text AS "practiceStart",
@@ -302,7 +348,36 @@ export class PortalAuth {
       WHERE s.organization_id=${orgId} AND s.id=${studentId}
     `);
     if (!card) throw new ForbiddenException("Acesso não autorizado.");
-    return card;
+    const { qrToken, ...details } = card;
+    const origin = process.env.MARTIAL_ARTS_APP_ORIGIN;
+    if (!origin || !/^https:\/\//.test(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      throw new ConflictException("Origem de validação da carteirinha indisponível.");
+    }
+    // The fragment is consumed by the school site, never sent in the URL of an HTTP request.
+    const url = new URL(`/carteirinha/#${qrToken}`, origin);
+    const verificationQr = await QRCode.toDataURL(url.href, { errorCorrectionLevel: "M", margin: 4, scale: 8 });
+    return { ...details, verificationQr };
+  }
+
+  async verifyCard(code: string, address: string) {
+    const key = createHmac("sha256", authSecret()).update(`card-verify:${address || "unknown"}`).digest("hex");
+    const { rows: [limit] } = await this.core.execute(sql`
+      INSERT INTO platform.login_limits(key_hash,attempts,opened_at) VALUES(${key},1,now())
+      ON CONFLICT(key_hash) DO UPDATE SET
+        attempts=CASE WHEN platform.login_limits.opened_at<=now()-interval '15 minutes'
+          THEN 1 ELSE least(platform.login_limits.attempts+1,21) END,
+        opened_at=CASE WHEN platform.login_limits.opened_at<=now()-interval '15 minutes'
+          THEN now() ELSE platform.login_limits.opened_at END
+      RETURNING attempts`);
+    if (Number(limit.attempts) > 20) throw new HttpException("Muitas consultas. Tente novamente mais tarde.", 429);
+    const orgId = await this.organizationId();
+    const lookup = code.length === 8 ? sql`card_number=${code}` : sql`card_code=${code}`;
+    const { rows: [row] } = await this.school.execute<{ firstName: string | null }>(sql`
+      SELECT substring(full_name FROM '[^[:space:]]+') AS "firstName"
+      FROM platform.students
+      WHERE organization_id=${orgId} AND ${lookup} AND status='active' LIMIT 1`);
+    if (!row?.firstName) return { valid: false };
+    return { valid: true, maskedName: `${row.firstName} *****` };
   }
 
   async academic(userId: string, studentId: string) {

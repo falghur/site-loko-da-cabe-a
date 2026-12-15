@@ -4,7 +4,7 @@ import { parse } from '../../automotive/inventory/contracts.js';
 import { SchoolAccess } from '../content/access.js';
 import { uuid } from '../content/contracts.js';
 import { SchoolErrors } from '../content/controller.js';
-import { emergencyContactInput, guardianInput, guardianLink, listing, sensitiveObservationInput, studentInput } from './contracts.js';
+import { createStudentInput, emergencyContactInput, guardianInput, guardianLink, listing, sensitiveObservationInput, studentInput } from './contracts.js';
 import { Students } from './service.js';
 @Controller('admin/martial-arts/:organizationId')
 @UseFilters(SchoolErrors)
@@ -16,7 +16,21 @@ export class StudentsController {
   @Put('students/:id/emergency-contact') @Header('Cache-Control','no-store, private') async saveEmergencyContact(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string,@Body() body:unknown){const org=parse(uuid,raw),id=parse(uuid,rawId),actor=await this.access.authorize(req,org,'martial_arts.students.manage',true);await this.access.authorize(req,org,'martial_arts.guardians.read');await this.access.authorize(req,org,'martial_arts.guardians.manage',true);const input=parse(emergencyContactInput,body);return this.students.savePrivateField(org,id,actor,'emergency_contact',input.value,input.revision);}
   @Get('students/:id/observations') @Header('Cache-Control','no-store, private') async observations(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string){const org=parse(uuid,raw),id=parse(uuid,rawId),actor=await this.access.authorize(req,org,'martial_arts.students.sensitive.read');return this.students.privateField(org,id,actor,'observations');}
   @Put('students/:id/observations') @Header('Cache-Control','no-store, private') async saveObservations(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string,@Body() body:unknown){const org=parse(uuid,raw),id=parse(uuid,rawId),actor=await this.access.authorize(req,org,'martial_arts.students.sensitive.read');await this.access.authorize(req,org,'martial_arts.students.sensitive.manage',true);const input=parse(sensitiveObservationInput,body);return this.students.savePrivateField(org,id,actor,'observations',input.value,input.revision);}
-  @Post('students') @Header('Cache-Control','no-store, private') async create(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Body() body:unknown){const org=parse(uuid,raw);const actor=await this.access.authorize(req,org,'martial_arts.students.manage',true);return this.students.save(org,null,actor,parse(studentInput,body));}
+  @Post('students') @Header('Cache-Control','no-store, private')
+  async create(@Req() req: AuthRequest, @Param('organizationId') raw: string, @Body() body: unknown) {
+    const org = parse(uuid, raw);
+    const actor = await this.access.authorize(req, org, 'martial_arts.students.manage', true);
+    const input = parse(createStudentInput, body);
+    if (input.guardian || input.emergencyContact !== undefined) {
+      await this.access.authorize(req, org, 'martial_arts.guardians.read');
+      await this.access.authorize(req, org, 'martial_arts.guardians.manage', true);
+    }
+    if (input.observations !== undefined) {
+      await this.access.authorize(req, org, 'martial_arts.students.sensitive.read');
+      await this.access.authorize(req, org, 'martial_arts.students.sensitive.manage', true);
+    }
+    return this.students.create(org, actor, input);
+  }
   @Put('students/:id') @Header('Cache-Control','no-store, private') async update(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string,@Body() body:unknown){const org=parse(uuid,raw);const actor=await this.access.authorize(req,org,'martial_arts.students.manage',true);return this.students.save(org,parse(uuid,rawId),actor,parse(studentInput,body));}
   @Get('guardians') @Header('Cache-Control','no-store, private') async guardians(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.guardians.read');return this.students.guardians(org,parse(listing,query).page);}
   @Post('guardians') @Header('Cache-Control','no-store, private') async createGuardian(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Body() body:unknown){const org=parse(uuid,raw);const actor=await this.access.authorize(req,org,'martial_arts.guardians.manage',true);return this.students.saveGuardian(org,null,actor,parse(guardianInput,body));}

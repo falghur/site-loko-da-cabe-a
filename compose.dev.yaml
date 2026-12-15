@@ -1,4 +1,20 @@
 services:
+  mailpit-test:
+    image: axllent/mailpit:v1.35.1
+    profiles: [test]
+    networks:
+      database-test:
+        aliases: [mailpit]
+    environment:
+      MP_MAX_MESSAGES: "50"
+      MP_MAX_AGE: 1h
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_MAX_MESSAGES: "200"
+      MP_MAX_AGE: 1d
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
   adminer:
     image: adminer:4.8.1
     environment:
@@ -32,6 +48,10 @@ services:
       - ./apps/admin/index.html:/workspace/apps/admin/index.html:ro
       - ./apps/admin/vite.config.ts:/workspace/apps/admin/vite.config.ts:ro
   api:
+    environment:
+      EMAIL_TRANSPORT: mailpit
+      AUTOMOTIVE_EMAIL_FROM: guara@example.test
+      MARTIAL_ARTS_EMAIL_FROM: escola@example.test
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     volumes:

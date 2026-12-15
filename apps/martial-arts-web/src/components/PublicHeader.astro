@@ -1,13 +1,14 @@
 ---
 import "../styles/grouped-navigation.css";
-const { name, configured, links } = Astro.props as {
+const { name, configured, links, trialHref } = Astro.props as {
   name: string;
+  trialHref: string;
   configured: boolean;
   links: [string,string][];
 };
-const primaryPaths = ['/sobre/','/modalidades/','/horarios/','/loja/'];
+const primaryPaths = ['/modalidades/','/horarios/','/sobre/','/eventos/','/galeria/','/contato/'];
 const main = [['/','Início'], ...primaryPaths.flatMap(path => links.filter(([href]) => href === path))];
-const secondary = [...links.filter(([href]) => !primaryPaths.includes(href) && href !== '/portal/'), ['/contato/#aula-experimental','Aula experimental']];
+const secondary = links.filter(([href]) => !primaryPaths.includes(href) && href !== '/portal/');
 const mobileExtra = [['/portal/','Portal do Aluno']];
 
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
@@ -24,7 +25,7 @@ const current = (href: string) => {
   <div class="grouped-header-bar">
     <a class="brand grouped-brand" href="/" aria-label={`${name}, início`}>
       {configured && <><img class="brand-logo sports-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" width="44" height="44" /><img class="brand-logo sports-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="44" height="44" /></>}
-      <span>{name}</span>
+      <span>{name}<small>Artes marciais</small></span>
     </a>
     <nav class="grouped-primary" aria-label="Navegação principal">
       {main.map(([href,label]) => <a href={href} aria-current={current(href)}>{label}</a>)}
@@ -36,7 +37,8 @@ const current = (href: string) => {
       </details>
     </nav>
     <div class="grouped-actions">
-      <a class="grouped-cta" href="/portal/">Portal do Aluno</a>
+      <a class="school-portal-link" data-astro-reload href="/portal/">Portal do aluno</a>
+      <a class="grouped-cta" href={trialHref}>Aula experimental</a>
       <button class="sports-theme-toggle grouped-theme" type="button" aria-label="Tema claro" aria-pressed="false" hidden>
     <svg class="sports-sun" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
     <svg class="sports-moon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15.1A8.8 8.8 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z"/></svg>
@@ -52,65 +54,105 @@ const current = (href: string) => {
 </header>
 
 <script>
-  for (const header of document.querySelectorAll<HTMLElement>('[data-grouped-header]')) {
-    const disclosures = [...header.querySelectorAll<HTMLDetailsElement>('details')];
-    const desktop = matchMedia('(min-width: 1001px)');
-    const close = (menu: HTMLDetailsElement, restore = false) => {
-      if (!menu.open) return;
-      menu.open = false;
-      if (restore) menu.querySelector('summary')?.focus();
-    };
-    for (const menu of disclosures) {
-      const trigger = menu.querySelector('summary');
-      menu.addEventListener('toggle', () => {
-        trigger?.setAttribute('aria-expanded', String(menu.open));
-        if (menu.open) for (const other of disclosures) if (other !== menu) close(other);
-      });
-      menu.addEventListener('click', event => {
-        if (event.target instanceof Element && event.target.closest('a')) close(menu, true);
+  import { onPublicPage } from '../lib/public-page';
+
+  onPublicPage((signal) => {
+    for (const header of document.querySelectorAll<HTMLElement>('[data-grouped-header]')) {
+      const disclosures = [...header.querySelectorAll<HTMLDetailsElement>('details')];
+      const desktop = matchMedia('(min-width: 1001px)');
+      const close = (menu: HTMLDetailsElement, restore = false) => {
+        if (!menu.open) return;
+        menu.open = false;
+        if (restore) menu.querySelector('summary')?.focus();
+      };
+      for (const menu of disclosures) {
+        const trigger = menu.querySelector('summary');
+        menu.addEventListener('toggle', () => {
+          trigger?.setAttribute('aria-expanded', String(menu.open));
+          if (menu.open) for (const other of disclosures) if (other !== menu) close(other);
+        });
+        menu.addEventListener('click', event => {
+          if (event.target instanceof Element && event.target.closest('a')) close(menu, true);
+        });
+      }
+      document.addEventListener('click', event => {
+        for (const menu of disclosures) if (event.target instanceof Node && !menu.contains(event.target)) close(menu);
+      }, { signal });
+      document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        for (const menu of disclosures) {
+          if (!menu.open) continue;
+          const returnFocus = event.target instanceof Node && menu.contains(event.target);
+          close(menu, returnFocus);
+          if (returnFocus) event.preventDefault();
+        }
+      }, { signal });
+      desktop.addEventListener('change', () => disclosures.forEach(menu => close(menu)), { signal });
+      const bar = header.querySelector<HTMLElement>('.grouped-header-bar')!;
+      const nav = bar.querySelector<HTMLElement>('.grouped-primary')!;
+      const more = nav.querySelector<HTMLDetailsElement>('.grouped-more')!;
+      const overflow = more.querySelector<HTMLElement>('.grouped-popover')!;
+      const brand = bar.querySelector<HTMLElement>('.grouped-brand')!;
+      const actions = bar.querySelector<HTMLElement>('.grouped-actions')!;
+      const links = [...nav.querySelectorAll('a')];
+      const fitNavigation = () => {
+        if (!desktop.matches || signal.aborted) return;
+        const focused = document.activeElement;
+        const available = bar.clientWidth - brand.offsetWidth - actions.offsetWidth
+          - 2 * parseFloat(getComputedStyle(bar).columnGap);
+        more.hidden = false;
+        for (const link of links) nav.insertBefore(link, more);
+        const gap = parseFloat(getComputedStyle(nav).columnGap);
+        const widths = links.map(link => link.getBoundingClientRect().width + gap);
+        let width = widths.reduce((sum, value) => sum + value, 0);
+        more.hidden = width - gap <= available;
+        if (more.hidden) close(more);
+        else {
+          const limit = available - more.offsetWidth;
+          for (let i = links.length - 1; i >= 0 && width > limit; i--) {
+            overflow.prepend(links[i]);
+            width -= widths[i];
+          }
+        }
+        if (focused instanceof HTMLElement && nav.contains(focused)) {
+          if (more.hidden && more.contains(focused)) links.at(-1)?.focus();
+          else if (!more.open && overflow.contains(focused)) more.querySelector('summary')?.focus();
+          else focused.focus({ preventScroll: true });
+        }
+      };
+      const observer = new ResizeObserver(fitNavigation);
+      for (const element of [bar, brand, actions]) observer.observe(element);
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+      fitNavigation();
+      void document.fonts.ready.then(fitNavigation);
+      const updateActive = () => {
+        const pathname = location.pathname.replace(/\/$/, '') || '/';
+        for (const link of header.querySelectorAll<HTMLAnchorElement>('nav a')) {
+          const target = new URL(link.href);
+          const path = target.pathname.replace(/\/$/, '') || '/';
+          const active = path === '/' ? pathname === '/' && (target.hash === '#sobre' ? location.hash === '#sobre' : location.hash !== '#sobre')
+            : target.hash ? pathname === path && location.hash === target.hash
+            : (pathname === path || pathname.startsWith(path + '/'));
+          if (active) link.setAttribute('aria-current', pathname === path ? 'page' : 'location');
+          else link.removeAttribute('aria-current');
+        }
+      };
+      window.addEventListener('hashchange', updateActive, { signal });
+      updateActive();
+    }
+
+    const toggle = document.querySelector<HTMLButtonElement>('.sports-theme-toggle');
+    if (toggle) {
+      const root = document.documentElement;
+      const update = () => toggle.setAttribute('aria-pressed', String(root.dataset.schoolTheme === 'light'));
+      update();
+      toggle.hidden = false;
+      toggle.addEventListener('click', () => {
+        const preference = root.dataset.schoolTheme === 'light' ? 'dark' : 'light';
+        root.dataset.schoolTheme = preference;
+        update();
+        try { localStorage.setItem('shen-zhen-public-theme', preference); } catch {}
       });
     }
-    document.addEventListener('click', event => {
-      for (const menu of disclosures) if (event.target instanceof Node && !menu.contains(event.target)) close(menu);
-    });
-    document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape') return;
-      for (const menu of disclosures) {
-        if (!menu.open) continue;
-        const returnFocus = event.target instanceof Node && menu.contains(event.target);
-        close(menu, returnFocus);
-        if (returnFocus) event.preventDefault();
-      }
-    });
-    desktop.addEventListener('change', () => disclosures.forEach(menu => close(menu)));
-    const updateActive = () => {
-      const pathname = location.pathname.replace(/\/$/, '') || '/';
-      for (const link of header.querySelectorAll<HTMLAnchorElement>('nav a')) {
-        const target = new URL(link.href);
-        const path = target.pathname.replace(/\/$/, '') || '/';
-        const active = path === '/' ? pathname === '/' && (target.hash === '#sobre' ? location.hash === '#sobre' : location.hash !== '#sobre')
-          : target.hash ? pathname === path && location.hash === target.hash
-          : (pathname === path || pathname.startsWith(path + '/')) && !(path === '/contato' && location.hash === '#aula-experimental');
-        if (active) link.setAttribute('aria-current', pathname === path ? 'page' : 'location');
-        else link.removeAttribute('aria-current');
-      }
-    };
-    window.addEventListener('hashchange', updateActive);
-    updateActive();
-  }
-</script>
-<script>
-const toggle = document.querySelector<HTMLButtonElement>('.sports-theme-toggle');
-if (toggle) {
-  const root = document.documentElement;
-  const update = () => toggle.setAttribute('aria-pressed', String(root.dataset.schoolTheme === 'light'));
-  update();
-  toggle.hidden = false;
-  toggle.addEventListener('click', () => {
-    const preference = root.dataset.schoolTheme === 'light' ? 'dark' : 'light';
-    root.dataset.schoolTheme = preference;
-    update();
-    try { localStorage.setItem('shen-zhen-public-theme', preference); } catch {}
   });
-}
 </script>

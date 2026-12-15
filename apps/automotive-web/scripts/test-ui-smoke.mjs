@@ -60,7 +60,16 @@ async function main() {
   assert.ok(homepage, "Servidor Node não iniciou.");
   assert.equal(homepage.status, 200);
   const homepageHtml = await homepage.text();
-  assert.match(homepageHtml, /Escolhas que/);
+  assert.match(homepageHtml, /Encontre o veículo que combina com você/);
+  assert.match(homepageHtml, /class="market stitch"/);
+  assert.match(homepageHtml, /href="\/sobre\/"/);
+  assert.doesNotMatch(homepageHtml, /\/laboratorio\/|stitch-notice/);
+  const about = await fetch(origin + "/sobre/");
+  assert.equal(about.status, 200);
+  assert.match(await about.text(), /class="about-intro"/);
+  for (const path of ["/laboratorio/", "/laboratorio/carbono/", "/laboratorio/stitch/", "/laboratorio/stitch/sobre/", "/laboratorio/stitch/veiculos/"]) {
+    assert.equal((await fetch(origin + path, { redirect: "manual" })).status, 404, path);
+  }
 
   const catalog = await fetch(`${origin}/veiculos/`);
   assert.equal(catalog.status, 200);
@@ -90,6 +99,7 @@ async function main() {
   assert.match(login.headers.get("cache-control") ?? "", /no-store/);
   const loginHtml = await login.text();
   assert.match(loginHtml, /noindex, nofollow/);
+  assert.doesNotMatch(loginHtml, /class="market stitch"|stitch-notice/);
   assert.match(loginHtml, /Mostrar/);
   assert.match(loginHtml, /Retornar ao site/);
   const csrfCookie = login.headers.getSetCookie().find((cookie) => cookie.startsWith("prime_admin_login_csrf="));

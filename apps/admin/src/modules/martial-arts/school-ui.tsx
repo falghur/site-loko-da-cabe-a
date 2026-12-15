@@ -1,4 +1,4 @@
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../components/ui";
@@ -12,8 +12,17 @@ export function formatBrl(cents: string | number) {
 }
 
 export function SchoolTable({ label, columns, children }: { label: string; columns: string[]; children: ReactNode }) {
-  return <div className="school-table-scroll" role="region" aria-label={label} tabIndex={0}>
-    <table className="stock-table">
+  // Keep a single set of controls and form values when a row becomes a card.
+  function labelCells(table: HTMLTableElement | null) {
+    if (!table) return;
+    for (const row of Array.from(table.tBodies[0].rows)) {
+      for (const cell of Array.from(row.cells)) {
+        cell.dataset.column = cell.colSpan === 1 ? columns[cell.cellIndex] : "";
+      }
+    }
+  }
+  return <div className="school-table-scroll school-records" role="region" aria-label={label} tabIndex={0}>
+    <table ref={labelCells} className="stock-table" role="table">
       <caption className="sr-only">{label}</caption>
       <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
       <tbody>{children}</tbody>
@@ -58,17 +67,17 @@ export function SchoolStatus({ tone, children }: { tone: "neutral" | "positive" 
   return <span className="school-status" data-tone={tone}>{children}</span>;
 }
 
-export function FormDialog({ title, children, control }: {
-  title: string; children: ReactNode; control?: { open: boolean; onChange: (open: boolean) => void };
+export function FormDialog({ title, children, control, drawer = true }: {
+  title: string; children: ReactNode; drawer?: boolean; control?: { open: boolean; onChange: (open: boolean) => void };
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = control?.open ?? localOpen;
   const setOpen = control?.onChange ?? setLocalOpen;
   return <div>
     <Button className="primary" onClick={() => setOpen(true)}>{title}</Button>
-    {open && <Modal title={title} close={() => setOpen(false)}>
+    {open && <Modal drawer={drawer} title={title} close={() => setOpen(false)}>
+      {!drawer && <Button className="icon-button form-close" aria-label="Fechar" onClick={() => setOpen(false)}><X size={19}/></Button>}
       {children}
-      <div className="stock-actions school-dialog-footer"><Button onClick={() => setOpen(false)}>Fechar</Button></div>
     </Modal>}
   </div>;
 }

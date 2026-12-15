@@ -19,3 +19,5 @@ export function publicClasses(schedule: Content['schedule']) {
     slots: slots.sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || a.startsAt.localeCompare(b.startsAt)),
   }));
 }
+
+export const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];

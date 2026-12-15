@@ -1,6 +1,10 @@
 # Design system — Guara Motors
 
-## Regra oficial
+## Direção pública aprovada — Stitch Refined
+
+O site público da Guara Motors segue [Stitch Refined](../apps/automotive-web/DESIGN.md). Esse guia tem precedência sobre as direções públicas anteriores registradas abaixo. A aprovação mantém a identidade do painel administrativo e da Shen Zhen Tao.
+
+## Histórico das direções anteriores
 
 ## GOAL 18C.1 — Direção pública Automotive em revisão
 

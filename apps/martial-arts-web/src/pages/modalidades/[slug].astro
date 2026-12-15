@@ -22,11 +22,11 @@ const sections = item ? [
 ].filter(section => section.copy.trim()) : [];
 ---
 
-<Base title={item?.name || 'Modalidade indisponível'} description={item?.summary || 'Informações sobre modalidades.'} schoolName={data?.school?.name} configured={!!data?.school}>
+<Base title={item?.name || 'Modalidade indisponível'} description={item?.summary || 'Informações sobre modalidades.'} school={data?.school}>
   <PageIntro label="Modalidade" title={item?.name || 'Modalidade não encontrada.'} description={item?.summary || ''}>
     {result.state !== 'ready' && <ContentState state={result.state} />}
     {item && <>
-      <div class="modality-detail">
+      <div class:list={["modality-detail",isKravMagaBukan && "krav"]}>
         <div>
           {isKravMagaBukan && <img class="bukan-modality-logo" src="/branding/krav-maga-bukan-vertical.webp" alt="Emblema oficial da modalidade Krav Maga Bukan" width="420" height="540" decoding="async" />}
           {item.description && <p>{item.description}</p>}
@@ -44,7 +44,7 @@ const sections = item ? [
     </>}
     <div class="public-actions">
       <a class="button secondary" href="/modalidades/">Todas as modalidades</a>
-      {item && data?.school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental</a>}
+      {item && data?.school?.experimentalEnabled && <a class="button" href={`/contato/?modalidade=${item.slug}#aula-experimental`}>Solicitar aula experimental</a>}
     </div>
   </PageIntro>
 </Base>

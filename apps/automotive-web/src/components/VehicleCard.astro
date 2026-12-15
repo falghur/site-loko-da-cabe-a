@@ -1,8 +1,9 @@
 ---
 import { browserPhoto } from "../features/catalog/photo-path";
 import type { LiveVehicle } from "../features/catalog/live";
-import { priceInCents, type PublicVehicle } from "../features/catalog/vehicle";
-import { bodyTypeLabels, formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../features/catalog/presentation";
+import VehiclePrice from "./VehiclePrice.astro";
+import type { PublicVehicle } from "../features/catalog/vehicle";
+import { bodyTypeLabels, vehiclePath, vehicleSpecs } from "../features/catalog/presentation";
 import VehicleImagePlaceholder from "./VehicleImagePlaceholder.astro";
 
 interface Props {
@@ -18,7 +19,6 @@ const cover = live ? vehicle.cover : vehicle.images[0];
 const src = cover && (live ? browserPhoto(cover.src, "medium") : cover.src);
 const primaryImage = cover && src ? { ...cover, src } : undefined;
 const specs = vehicleSpecs(vehicle);
-const price = vehicle.price === undefined ? undefined : formatBrlFromCents(priceInCents(vehicle.price));
 ---
 
 <article class:list={["vehicle-card", isCatalogCard && "vehicle-card--catalog"]}>
@@ -41,14 +41,7 @@ const price = vehicle.price === undefined ? undefined : formatBrlFromCents(price
         {specs.map(({ label, value }) => <li><span>{label}</span><strong>{value}</strong></li>)}
       </ul>
     )}
-    {price && (
-      <div class="vehicle-price-row">
-        <span>{vehicle.demonstration ? "Preço demonstrativo" : vehicle.status === "sold" ? "Preço registrado" : "Preço"}</span><strong>{price}</strong>
-      </div>
-    )}
-    <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
-      <span aria-hidden="true"></span>{statusLabels[vehicle.status]}{vehicle.demonstration && " · demonstrativo"}
-    </p>
+    <VehiclePrice vehicle={vehicle} />
     {isCatalogCard && <span class="vehicle-body-type">{live ? ({ car: "Carro", motorcycle: "Moto" }[vehicle.category] ?? "Veículo") : bodyTypeLabels[vehicle.bodyType]}</span>}
     {market && <a class="market-button market-outline market-card-link" href={vehiclePath(vehicle.slug)} aria-label={`Ver detalhes de ${vehicle.brand} ${vehicle.model}`}>Ver detalhes <span aria-hidden="true">↗</span></a>}
   </div>
@@ -56,15 +49,18 @@ const price = vehicle.price === undefined ? undefined : formatBrlFromCents(price
 
 
 <script>
-  for (const photo of document.querySelectorAll<HTMLImageElement>("[data-inventory-photo]")) {
-    const fallback = photo.parentElement?.querySelector<HTMLElement>("[data-inventory-photo-error]");
-    const showFallback = () => {
-      photo.hidden = true;
-      if (fallback) fallback.hidden = false;
-    };
-    photo.addEventListener("error", showFallback, { once: true });
-    if (photo.complete && photo.naturalWidth === 0) showFallback();
-  }
+  import { onPage } from "../scripts/page";
+  onPage(() => {
+    for (const photo of document.querySelectorAll<HTMLImageElement>("[data-inventory-photo]")) {
+      const fallback = photo.parentElement?.querySelector<HTMLElement>("[data-inventory-photo-error]");
+      const showFallback = () => {
+        photo.hidden = true;
+        if (fallback) fallback.hidden = false;
+      };
+      photo.addEventListener("error", showFallback, { once: true });
+      if (photo.complete && photo.naturalWidth === 0) showFallback();
+    }
+  });
 </script>
 
 <style>

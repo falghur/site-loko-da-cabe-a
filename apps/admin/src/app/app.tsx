@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Button, Feedback, Loading, Panel } from "../components/ui";
 import { ManagedUsers } from "../features/access/users";
@@ -43,7 +42,8 @@ export function App() {
       autoSelected.current = null;
     }
     if (session.isSuccess && previousIdentity.current !== scope) {
-      void discardScopedQueries(cache, scope);
+      // The initial session has no prior scope. Its children may already be fetching.
+      if (previousIdentity.current !== null) void discardScopedQueries(cache, scope);
       previousIdentity.current = scope;
     }
   }, [cache, scope, session.isSuccess]);
@@ -79,15 +79,22 @@ export function App() {
     }
   }, [cache, navigate, refetch]);
 
-  const single = context?.organizations.length === 1 ? context.organizations[0] : null;
   const user = context?.user;
-  const autoSelectKey = user && single && !user.organization ? `${user.id}:${single.id}` : null;
+  const choices = (context?.organizations ?? []).flatMap(company => adminModules
+    .filter(module => module.allows(company)).map(module => ({ company, module })));
+  const selected = choices.find(choice => choice.company.id === user?.organization?.id);
+  const requested = location.pathname === "/login" && typeof location.state?.from === "string"
+    ? location.state.from : location.pathname;
+  const initial = choices.find(({ module }) => requested === module.path || requested.startsWith(module.path + "/")) ?? choices[0];
+  const single = context?.organizations.length === 1 ? context.organizations[0] : null;
+  const initialId = !selected && (initial?.company.id ?? (!user?.organization && single?.id));
+  const autoSelectKey = user && initialId ? user.id + ":" + initialId : null;
 
   useEffect(() => {
-    if (!autoSelectKey || !single || !user || busy || session.isError || autoSelected.current === autoSelectKey) return;
+    if (!autoSelectKey || !initialId || !user || busy || session.isError || autoSelected.current === autoSelectKey) return;
     autoSelected.current = autoSelectKey;
-    void changeContext(() => authApi.select(single.id, user.csrf), "Não foi possível selecionar a organização.");
-  }, [autoSelectKey, busy, changeContext, session.isError, single, user]);
+    void changeContext(() => authApi.select(initialId, user.csrf), "Não foi possível abrir o módulo. Selecione uma organização.");
+  }, [autoSelectKey, busy, changeContext, session.isError, initialId, user]);
 
   if (session.isPending) return <main className="center-page"><Loading>Verificando sessão…</Loading></main>;
   if (session.isError) return <main className="center-page">
@@ -108,10 +115,9 @@ export function App() {
     return <Navigate replace to={typeof from === "string" && (from === "/usuarios" || from.startsWith("/automotive/") || from.startsWith("/martial-arts/") || adminModules.some(({ path }) => path === from)) ? from : "/"} />;
   }
 
+  if (autoSelectKey && !message && (busy || autoSelected.current !== autoSelectKey)) return <main className="center-page" aria-busy="true" aria-label="Abrindo módulo" />;
   const organization = context.user.organization;
   const modules = organization ? adminModules.filter((module) => module.allows(organization)) : [];
-  const choices = context.organizations.flatMap((company) => adminModules.filter((module) => module.allows(company))
-    .map((module) => ({ company, module })));
   const openModule = (id: string) => {
     const choice = choices.find(({ company }) => company.id === id);
     if (!choice) return;
@@ -123,25 +129,18 @@ export function App() {
     onLogout={() => void changeContext(() => authApi.logout(context.user.csrf), "Não foi possível sair. Tente novamente.", true)}>
     {message && <p className="error" role="alert">{message}</p>}
     {busy ? <Loading>Atualizando sessão…</Loading> : <Routes>
-      <Route index element={<>
-        <div className="page-heading"><h1>Visão geral</h1><p>Olá, {context.user.name}.</p></div>
-        {choices.length ? <div className="overview-modules">
-          {choices.map(({ company, module: { name, icon: Icon } }) => <Panel className="organization-panel" key={company.id}>
-            <Icon size={22} aria-hidden="true" />
-            <div><h2>{name}</h2><p>{company.name}</p>
-              <Button className="action-link" disabled={busy} onClick={() => openModule(company.id)}>Abrir {name} <ArrowRight size={16} /></Button>
-            </div>
-          </Panel>)}
-        </div> : <Panel><h2>Nenhum módulo disponível</h2>
-          <p>Sua conta ainda não possui acesso aos módulos. Solicite acesso ao responsável.</p></Panel>}
-      </>} />
+      <Route index element={selected ? <Navigate replace to={selected.module.path} />
+        : choices.length ? <p role="status">Escolha o módulo no menu superior.</p>
+        : context.user.platformAdmin ? <Navigate replace to="/usuarios" />
+        : <Panel><h2>Nenhum módulo disponível</h2>
+          <p>Sua conta ainda não possui acesso aos módulos. Solicite acesso ao responsável.</p></Panel>} />
       <Route path="/usuarios" element={context.user.platformAdmin ? <ManagedUsers key={context.user.id} user={context.user} /> : <Feedback title="Acesso negado" error />} />
       <Route path="/automotive/*" element={<Suspense fallback={<Loading>Carregando estoque…</Loading>}><InventoryRoutes key={scope} user={context.user} organization={organization} setDirty={setDirty} /></Suspense>} />
       <Route path="/martial-arts/*" element={<Suspense fallback={<Loading>Carregando escola…</Loading>}><SchoolRoutes key={scope} user={context.user} organization={organization} /></Suspense>} />
       {adminModules.filter(({ path }) => path !== "/automotive" && path !== "/martial-arts").map((module) => <Route key={module.path} path={module.path}
         element={<ModuleOverview module={module} organization={organization} />} />)}
       <Route path="*" element={<Feedback title="Página não encontrada">
-        <Link to="/">Voltar à visão geral</Link>
+        <Link to="/">Voltar ao início</Link>
       </Feedback>} />
     </Routes>}
   </Shell>;

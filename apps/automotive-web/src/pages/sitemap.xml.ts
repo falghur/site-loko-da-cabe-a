@@ -9,7 +9,7 @@ export const GET: APIRoute = async () => {
   const origin = configuredPublicOrigin();
   const headers = { "Cache-Control": "no-store" };
   if (!origin || !indexingEnabled()) return new Response(null, { status: 404, headers });
-  const paths = new Set(["/", "/veiculos/"]);
+  const paths = new Set(["/", "/veiculos/", "/sobre/"]);
   for (let page = 1; page <= 20; page++) {
     const result = await liveInventory.list({ page: String(page), pageSize: "100", sort: "recent" });
     if (result.state !== "ready" || (page === 20 && result.data.hasMore)) {

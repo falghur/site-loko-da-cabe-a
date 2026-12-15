@@ -1,6 +1,28 @@
 import {Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import {DatabaseService} from '../../../core/database/database.service.js';
 @Injectable() export class SchoolDashboard{
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}private get db(){return this.database.connections.martialArts.db;}
+  async notifications(org: string, permissions: string[]) {
+    const sources = [];
+    if (permissions.includes("martial_arts.students.read")) sources.push(sql`
+      SELECT 'registrations' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.student_registration_requests WHERE organization_id=${org} AND status='pending' AND anonymized_at IS NULL HAVING count(*) > 0`);
+    if (permissions.includes("martial_arts.inquiries.read")) sources.push(sql`
+      SELECT 'inquiries' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.experimental_inquiries WHERE organization_id=${org} AND status='new' HAVING count(*) > 0`);
+    if (permissions.includes("martial_arts.portal.manage")) sources.push(sql`
+      SELECT 'contracts' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.portal_contract_requests WHERE organization_id=${org} AND status='pending' HAVING count(*) > 0`);
+    if (permissions.includes("martial_arts.store.orders.read")) sources.push(sql`
+      SELECT 'orders' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.store_orders WHERE organization_id=${org} AND status='new' HAVING count(*) > 0`);
+    if (permissions.includes("martial_arts.events.read")) sources.push(sql`
+      SELECT 'events' AS source, count(*)::int AS total, max(created_at) AS latest
+      FROM platform.school_event_registrations WHERE organization_id=${org} AND status='pending' HAVING count(*) > 0`);
+    if (!sources.length) return [];
+    const { rows } = await this.db.execute(sql`${sql.join(sources, sql` UNION ALL `)} ORDER BY latest DESC`);
+    return rows;
+  }
+
  async operational(org:string){const {rows:[row]}=await this.db.execute(sql`SELECT
  (SELECT count(*)::int FROM platform.students WHERE organization_id=${org} AND status='active') AS "activeStudents",
  (SELECT count(*)::int FROM platform.enrollments WHERE organization_id=${org} AND status='active') AS "activeEnrollments",

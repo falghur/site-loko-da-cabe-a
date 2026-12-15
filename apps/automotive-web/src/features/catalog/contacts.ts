@@ -37,7 +37,7 @@ export function automotiveLogoUrl(image: PublicBrandingImage | undefined, commer
   if (configuredLogo) return configuredLogo;
   const organizationName = (commercialName ?? siteIdentity.name).trim().toLocaleLowerCase("pt-BR");
   if (!["guara motors", "automotive smoke"].includes(organizationName)) return undefined;
-  return `/branding/guara-motors-${surface}.webp`;
+  return `/branding/guara-motors-${surface}.svg`;
 }
 
 export function vehicleWhatsAppUrl(settings: PublicCommercialSettings, vehicle: {

@@ -1,8 +1,28 @@
 # Design system da administração
 
-A interface usa superfícies neutras, oliva para ações e Georgia em títulos. Essa combinação adapta a hierarquia editorial da Direção 2 à leitura frequente de formulários e navegação. O painel tem uma paleta administrativa própria em CSS. O tema administrativo de Martial Arts usa terracota e marfim com títulos editoriais seletivos.
+O painel usa a estrutura de navegação do portal do aluno e a paleta do negócio selecionado. A [Guara Motors](../apps/automotive-web/DESIGN.md) usa azul e cinzas frios. A [Shen Zhen Tao](../apps/martial-arts-web/src/styles/portal-sports.css) usa vermelho e cinzas neutros, também na entrada sem módulo definido. O modo escuro usa fundo grafite nos dois casos. O azul dos links fica mais claro para manter contraste sobre os cartões.
 
 As referências de composição foram o formulário de login simples e os padrões de sidebar agrupada e recolhível do shadcn/ui. Foram consultados os recursos de design e ferramentas disponíveis. Huashu Design estava indisponível. [Direção 2](DESIGN_SYSTEM.md) · [Login](https://ui.shadcn.com/blocks/login) · [Sidebar](https://ui.shadcn.com/blocks/sidebar)
+
+## Área de trabalho
+
+Em `apps/admin/src/styles/workspace.css`, os dois módulos usam o mesmo espaçamento para cabeçalhos, campos, filtros, ações, diálogos e paginação. As cores vêm do tema ativo. Até 767 px, as tabelas de `SchoolTable` exibem cada registro como cartão com rótulos derivados das colunas, mantendo uma única instância dos controles. Ações e campos interativos ocupam a largura do cartão.
+
+Em graduações, a faixa sugere nome e cor. Vermelha 1 e Vermelha 2 usam tons distintos. A opção Duan sugere o nome a partir do número inteiro positivo e envia a cor nula. O número faz parte do nome editável, sem campo adicional no banco. Quando há um nome manual, o usuário decide se aplica a sugestão.
+
+### Conquistas e formulários contextuais
+
+Use `Modal drawer` para criar e editar registros a partir de uma lista. Ao editar, carregue os valores e vínculos atuais. Cancelar descarta o rascunho e mantém a lista. Reserve diálogos curtos para confirmações. O painel entra pela direita e pode ser fechado pelo botão, por Escape ou arrastando o cabeçalho para a direita. Preserve a rolagem vertical e respeite `prefers-reduced-motion`.
+
+O painel lateral de criação e edição mantém o catálogo e os filtros no lugar. Em telas pequenas, ocupa a largura disponível. Os seis ícones são opções de rádio com nome, ilustração e foco visível. A prévia combina o nome com o símbolo textual usado pelo portal do aluno. Se esses símbolos mudarem em `PortalApp.tsx`, revisar a prévia em `achievements.tsx`. A correção de um reconhecimento manual usa um diálogo curto. Os erros aparecem dentro do formulário aberto.
+
+Para painéis em abas, use `SchoolTabPanel` com os blocos como filhos diretos. Cabeçalhos, filtros e grupos de campos usam as regras de espaçamento em `workspace.css`.
+
+### Seleção e cadastro
+
+As caixas de seleção do painel recebem aparência de interruptor e mantêm o controle HTML nativo, inclusive nos formulários e na navegação por teclado. Para cores forçadas, preserve o controle do sistema. A busca de alunos usa o filtro da API em listas paginadas e filtra localmente as opções completas já autorizadas. Seleções múltiplas preservam os itens fora do filtro.
+
+O cadastro de aluno oferece vínculo opcional no próprio formulário. Exiba a confirmação em um segundo diálogo somente após a conclusão da transação. Em caso de falha, mantenha os campos preenchidos.
 
 ## Tokens e componentes
 
@@ -14,7 +34,7 @@ O tema claro é o padrão. A chave `admin-theme` é a preferência visual persis
 
 ## Navegação e organizações
 
-A Visão geral mostra os módulos autorizados. A navegação lateral agrupa as páginas da organização vigente e destaca a rota ativa. No celular, o mesmo menu está no drawer. A sessão continua validando os vínculos no servidor, inclusive quando o usuário escolhe o módulo pelo atalho na Visão geral.
+Na raiz, o painel abre diretamente o módulo da sessão. Sem módulo selecionado, prioriza o destino autorizado da URL e depois o primeiro módulo disponível. A troca no cabeçalho passa pela API. A barra lateral permanece à vista com rolagem independente e controle de recolhimento ao lado da marca. A busca aceita termos sem acentos. Abaixo de 768 px, os atalhos autorizados aparecem na barra inferior e **Mais** abre o menu completo.
 
 O seletor e a navegação podem exibir o símbolo institucional conforme a organização e o tema, por meio do mapeamento explícito em `apps/admin/src/app/organization-branding.ts`. Guara Motors e Shen Zhen Tao (incluindo os aliases locais Automotive Smoke e Martial Arts Smoke) usam seus próprios arquivos em `apps/admin/public/branding/`. Antes da seleção e para nomes não mapeados, permanece o símbolo genérico da plataforma. Esse mapeamento é apenas apresentação; não altera seleção, autorização ou isolamento entre organizações. Os originais e transformações estão documentados em [`GOAL_18A_BRAND_IDENTITY.md`](qa/GOAL_18A_BRAND_IDENTITY.md).
 
@@ -40,7 +60,7 @@ A galeria na ficha e na edição usa miniaturas em grade e os tokens existentes.
 
 ## Base compartilhada A+ (GOAL 17A.2)
 
-O painel usa os tokens de `admin.css` e `foundation.css`. A fonte local DejaVu Sans cobre a interface e DejaVu Serif é reservada aos títulos da escola. O tema de Automotive usa os controles comerciais da Direção 2. A organização da escola usa marfim e terracota, com superfícies próprias no modo escuro. A sessão selecionada define qual tema e quais atalhos são usados.
+O painel usa os tokens de `admin.css` e `foundation.css`. A composição da navegação fica em `navigation.css`. A fonte Plus Jakarta Sans foi copiada dos recursos locais do portal, com licença SIL OFL em `apps/admin/src/styles/fonts/jakarta-LICENSE.txt`. DejaVu Sans permanece como alternativa.
 
 A barra superior contém o seletor de organização, tema e conta. Os menus agrupam links já autorizados por contexto. O navegador salva o tema, o estado compacto da barra lateral e as preferências dos grupos por organização. O mesmo menu aparece no diálogo móvel, que fecha ao navegar. Cada página operacional mantém seus títulos e ações dentro do conteúdo.
 

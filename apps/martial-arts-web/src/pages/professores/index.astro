@@ -10,7 +10,7 @@ if (result.state === 'unavailable') Astro.response.status = 503;
 const data = result.state === 'ready' ? result.data : null;
 ---
 
-<Base title="Professores" description="Conheça os professores da escola." schoolName={data?.school?.name} configured={!!data?.school}>
+<Base title="Professores" description="Conheça os professores da escola." school={data?.school}>
   <PageIntro label="Professores" title="Quem orienta seu caminho." description="Perfis publicados pela escola.">
     {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.instructors.length ? <div class="school-profile-grid">
       {data.instructors.map(person => <article class="school-panel instructor-profile">

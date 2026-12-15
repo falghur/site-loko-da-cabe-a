@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
@@ -363,12 +364,13 @@ export function StudentImportPage({ org, user }: { org: Organization; user: Iden
   if (optionsError) return <div className="stock-page"><SchoolBack to="/martial-arts/students">Voltar aos alunos</SchoolBack><Feedback title={optionsError} error/></div>;
   if (!options) return <div className="stock-page"><Loading>Carregando opções de importação…</Loading></div>;
 
-  return <div className="stock-page">
+  return <div className="stock-page import-wizard">
     <SchoolBack onClick={closeWizard}>Voltar aos alunos</SchoolBack>
     <PageHeading title="Importar alunos" description="Conferência dos dados e importação controlada de cadastros." />
-    <p>Selecione uma aba por lote. Para importar outra aba, reabra o mesmo arquivo e faça uma revisão separada.</p>
-    <p>O arquivo original fica neste navegador; o servidor recebe somente campos mapeados e linhas selecionadas após a prévia. Fechar ou concluir limpa os dados temporários.</p>
-    <div className="stock-actions"><button type="button" onClick={downloadTemplate}>Baixar modelo opcional (CSV fictício)</button><span>Etapa {Math.min(step + 1, 6)} de 6</span></div>
+    <div className="import-note"><p>Importe uma aba por vez. Para revisar outra aba, reabra o arquivo.</p>
+    <p>O arquivo fica neste navegador. Só enviamos os campos mapeados e as linhas selecionadas após a prévia. Ao fechar ou concluir, os dados temporários são apagados.</p></div>
+    <div className="stock-actions"><button type="button" onClick={downloadTemplate}>Baixar modelo opcional (CSV fictício)</button><label className="import-progress">Etapa {Math.min(step + 1, 6)} de 6
+      <progress value={Math.min(step + 1, 6)} max={6}/></label></div>
     {step === 0 && <section className="stock-form" aria-labelledby="import-file-title">
       <h2 id="import-file-title">1. Arquivo, aba e intervalo</h2>
       <label>Planilha .xlsx ou CSV UTF-8<input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void chooseFile(event.currentTarget.files?.[0])}/></label>
@@ -512,6 +514,7 @@ function DraftRowEditor({ row, options, onInclude, onData, onModality, onAssocia
 
 function ImportReviewRow({ row, errors, onChange }: { row: DraftRow; errors: string[]; onChange: (patch: Partial<DraftRow>) => void }) {
   const review = row.serverReview;
+  const studentSearch = useStudentSearch();
   const candidates = review?.candidates ?? [];
   const exact = candidates.some((candidate) => candidate.reasons.includes("externalStudentIdentifier"));
   const canCreate = !exact && !review?.candidatesTruncated;
@@ -527,7 +530,7 @@ function ImportReviewRow({ row, errors, onChange }: { row: DraftRow; errors: str
       {review?.issues.map((issue) => <p role="alert" key={issue}>{issue}</p>)}
       {review?.candidatesTruncated && <p role="alert">Foram encontrados muitos cadastros parecidos para confirmar a criação segura. Selecione um cadastro existente ou ignore esta linha.</p>}
       {review?.duplicateRows.length ? <p>Possível repetição dentro da planilha: linhas {review.duplicateRows.join(", ")}.</p> : null}
-      {candidates.length > 0 && <><p>Cadastros parecidos encontrados nesta organização. Revise antes de escolher uma ação.</p><label>Cadastro existente<select value={row.existingStudentId ?? ""} onChange={(event) => onChange({ existingStudentId: event.target.value || null, updateFields: [] })}><option value="">Selecione para atualizar</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.fullName} · nascimento {candidate.dateOfBirth.slice(0, 10)} · motivo: {candidate.reasons.map(matchLabel).join(", ")}</option>)}</select></label></>}
+      {candidates.length > 0 && <><p>Cadastros parecidos encontrados nesta organização. Revise antes de escolher uma ação.</p>{candidates.length > 1 && studentSearch.field()}<label>Cadastro existente<select value={row.existingStudentId ?? ""} onChange={(event) => onChange({ existingStudentId: event.target.value || null, updateFields: [] })}><option value="">Selecione para atualizar</option>{candidates.filter(item => item.id === row.existingStudentId || studentSearch.matches(item.fullName)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.fullName} · nascimento {candidate.dateOfBirth.slice(0, 10)} · motivo: {candidate.reasons.map(matchLabel).join(", ")}</option>)}</select></label></>}
       <label>Ação<select value={errors.length || review?.status === "invalid" ? "skip" : row.action} onChange={(event) => onChange({ action: event.target.value as DraftRow["action"], allowPotentialDuplicate: false })}>
         <option value="skip">Ignorar esta linha</option>
         {!errors.length && review?.status !== "invalid" && <><option value="create" disabled={!canCreate}>Criar novo aluno</option><option value="update" disabled={!row.existingStudentId}>Atualizar cadastro selecionado</option></>}

@@ -28,12 +28,15 @@ try{
  await page.waitForFunction(async expected=>{const r=await fetch('/auth/me');return r.ok&&(await r.json()).organization?.id===expected;},org);
  await page.goto('http://admin.localhost:5173/martial-arts/gallery',{waitUntil:'networkidle'});
  const sharp=createRequire('/workspace/apps/api/package.json')('sharp');const image=await sharp({create:{width:48,height:48,channels:3,background:'#557788'}}).png().toBuffer();
+ await page.getByRole('button',{name:'Adicionar imagem'}).click();
  await page.getByLabel('Imagem JPEG, PNG ou WebP').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});await page.getByLabel('Texto alternativo').first().fill(title);await page.getByLabel('Confirmei autorização').check();
  const upload=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/media'));
  await page.getByRole('button',{name:'Enviar imagem',exact:true}).click();const response=await upload;assert.equal(response.status(),201);announcement=(await db.query('SELECT id FROM platform.school_media WHERE organization_id=$1 AND alt=$2',[org,title])).rows[0]?.id;assert.ok(announcement);console.log('Upload status 201 and exact synthetic row confirmed');
  const card=page.locator('article').filter({has:page.locator(`img[alt="${title}"]`)});await card.waitFor();
+ await card.getByRole('button',{name:'Editar imagem'}).click();
  await card.getByLabel('Publicar imagem autorizada').check();const update=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().endsWith('/'+announcement));await card.getByRole('button',{name:'Salvar',exact:true}).click();assert.equal((await update).status(),200);
  assert.equal((await db.query('SELECT published FROM platform.school_media WHERE organization_id=$1 AND id=$2',[org,announcement])).rows[0].published,true);
+ await card.getByRole('button',{name:'Editar imagem'}).click();
  page.once('dialog',d=>d.accept());const remove=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().endsWith('/'+announcement));await card.getByRole('button',{name:'Remover',exact:true}).click();assert.equal((await remove).status(),200);
  assert.ok((await db.query('SELECT removed_at FROM platform.school_media WHERE organization_id=$1 AND id=$2',[org,announcement])).rows[0].removed_at);
  console.log('PASS actual local gallery: upload 201, authorized publication 200, confirmed removal 200');

@@ -3,7 +3,7 @@ import { sql } from '@platform/database';
 import type { z } from 'zod';
 import { DatabaseService } from '../../../core/database/database.service.js';
 import type { MartialTransaction } from '../database-types.js';
-import type { studentInput, guardianInput, guardianLink, listing } from './contracts.js';
+import type { createStudentInput, studentInput, guardianInput, guardianLink, listing } from './contracts.js';
 import { decryptStudentPrivateText, encryptStudentPrivateText } from './private-data.js';
 type Student=z.infer<typeof studentInput>; type Guardian=z.infer<typeof guardianInput>; type Link=z.infer<typeof guardianLink>; type Listing=z.infer<typeof listing>;
 @Injectable()
@@ -33,24 +33,44 @@ export class Students {
     });
   }
   async savePrivateField(org:string,id:string,actor:string,field:'emergency_contact'|'observations',value:string|null,revision:number){
+    return this.db.transaction(tx => this.savePrivateInTransaction(tx, org, id, actor, field, value, revision));
+  }
+
+  private async savePrivateInTransaction(tx: MartialTransaction, org: string, id: string, actor: string,
+    field: 'emergency_contact' | 'observations', value: string | null, revision: number) {
     const column=field==='emergency_contact'?'emergency_contact_ciphertext':'observations_ciphertext';
     const revisionColumn=field==='emergency_contact'?'emergency_revision':'observations_revision';
     const otherRevision=field==='emergency_contact'?'observations_revision':'emergency_revision';
     const otherCipher=field==='emergency_contact'?'observations_ciphertext':'emergency_contact_ciphertext';
     const ciphertext=encryptStudentPrivateText(value,org,id,field);
-    return this.db.transaction(async tx=>{
-      const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${id} FOR UPDATE`);
-      if(!student)throw new NotFoundException('Aluno não encontrado.');
-      const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.student_private_data (organization_id,student_id,${sql.raw(column)},${sql.raw(revisionColumn)},${sql.raw(otherRevision)},${sql.raw(otherCipher)}) SELECT ${org},${id},${ciphertext},1,0,NULL
-        WHERE ${revision}=0 OR EXISTS (SELECT 1 FROM platform.student_private_data current_data WHERE current_data.organization_id=${org}
-          AND current_data.student_id=${id} AND current_data.${sql.raw(revisionColumn)}=${revision})
-        ON CONFLICT (organization_id,student_id) DO UPDATE SET ${sql.raw(column)}=excluded.${sql.raw(column)},${sql.raw(revisionColumn)}=platform.student_private_data.${sql.raw(revisionColumn)}+1,updated_at=now()
-        WHERE platform.student_private_data.${sql.raw(revisionColumn)}=${revision} RETURNING ${sql.raw(revisionColumn)} AS revision`);
-      if(!row)throw new ConflictException('Dado privado alterado. Recarregue e tente novamente.');
-      await tx.execute(sql`INSERT INTO platform.student_private_data_events (organization_id,student_id,actor_id,action) VALUES (${org},${id},${actor},${field==='emergency_contact'?'emergency_updated':'observations_updated'})`);
-      return {revision:Number(row.revision)};
+    const {rows:[student]}=await tx.execute(sql`SELECT id FROM platform.students WHERE organization_id=${org} AND id=${id} FOR UPDATE`);
+    if(!student)throw new NotFoundException('Aluno não encontrado.');
+    const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.student_private_data (organization_id,student_id,${sql.raw(column)},${sql.raw(revisionColumn)},${sql.raw(otherRevision)},${sql.raw(otherCipher)}) SELECT ${org},${id},${ciphertext},1,0,NULL
+      WHERE ${revision}=0 OR EXISTS (SELECT 1 FROM platform.student_private_data current_data WHERE current_data.organization_id=${org}
+        AND current_data.student_id=${id} AND current_data.${sql.raw(revisionColumn)}=${revision})
+      ON CONFLICT (organization_id,student_id) DO UPDATE SET ${sql.raw(column)}=excluded.${sql.raw(column)},${sql.raw(revisionColumn)}=platform.student_private_data.${sql.raw(revisionColumn)}+1,updated_at=now()
+      WHERE platform.student_private_data.${sql.raw(revisionColumn)}=${revision} RETURNING ${sql.raw(revisionColumn)} AS revision`);
+    if(!row)throw new ConflictException('Dado privado alterado. Recarregue e tente novamente.');
+    await tx.execute(sql`INSERT INTO platform.student_private_data_events (organization_id,student_id,actor_id,action) VALUES (${org},${id},${actor},${field==='emergency_contact'?'emergency_updated':'observations_updated'})`);
+    return {revision:Number(row.revision)};
+  }
+
+  async create(org: string, actor: string, input: z.infer<typeof createStudentInput>) {
+    const { guardian, emergencyContact, observations, ...student } = input;
+    return this.db.transaction(async tx => {
+      const saved = await this.saveInTransaction(tx, org, null, actor, student);
+      if (emergencyContact) await this.savePrivateInTransaction(tx, org, saved.id, actor, 'emergency_contact', emergencyContact, 0);
+      if (observations) await this.savePrivateInTransaction(tx, org, saved.id, actor, 'observations', observations, 0);
+      if (!guardian) return saved;
+
+      const { person, ...link } = guardian;
+      const guardianId = 'guardianId' in person ? person.guardianId
+        : (await this.saveGuardianInTransaction(tx, org, null, actor, { ...person, revision: 0 })).id;
+      const { revision } = await this.linkInTransaction(tx, org, saved.id, actor, { ...link, guardianId });
+      return { id: saved.id, revision };
     });
   }
+
   async save(org:string,id:string|null,actor:string,input:Student){
     return this.db.transaction(tx=>this.saveInTransaction(tx,org,id,actor,input));
   }

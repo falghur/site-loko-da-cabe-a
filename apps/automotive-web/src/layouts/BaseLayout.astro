@@ -1,8 +1,10 @@
 ---
+import { ClientRouter } from "astro:transitions";
 import "../styles/global.css";
+import { isStitch } from "../features/storefront/stitch";
+const stitch = isStitch(Astro.originPathname);
+const stylesheet = stitch ? (await import("../features/storefront/stitch.css?url")).default : undefined;
 import "../styles/inventory-market.css";
-import "../styles/carbon-lab.css";
-import { carbonRoot } from "../features/visual-lab/carbon";
 import { configuredPublicOrigin, isIndexablePublicPath } from "../lib/public-seo";
 
 interface Props {
@@ -20,13 +22,12 @@ interface Props {
 
 const { title, siteName, description, preloadHero = false, noIndex = false, publicPath, breadcrumbs, imagePath, faviconPath, heroImagePath } = Astro.props;
 const publicSite = !/^\/admin(?:\/|$)/.test(Astro.url.pathname);
-const carbon = import.meta.env.DEV && (Astro.originPathname === carbonRoot || Astro.originPathname.startsWith(carbonRoot + "/"));
 const effectiveFaviconPath = faviconPath?.startsWith("/branding/guara-motors-")
   ? faviconPath.replace("/guara-motors-", "/guara-motors-symbol-")
   : faviconPath;
 const origin = publicPath ? configuredPublicOrigin() : undefined;
 const canonical = origin && publicPath ? new URL(publicPath, origin).href : undefined;
-const preventIndexing = carbon || noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
+const preventIndexing = noIndex || Boolean(publicPath && (!origin || !isIndexablePublicPath(publicPath)));
 const structuredData = origin && breadcrumbs ? JSON.stringify({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -46,7 +47,12 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
       } catch {}
     </script>}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#24232a" />
+    <meta name="theme-color" content={stitch ? "#141414" : "#24232a"} />
+    {stitch && <>
+      <link rel="manifest" href="/manifest.webmanifest" />
+      <link rel="apple-touch-icon" href="/icons/guara-192.png" />
+      <ClientRouter fallback="swap" />
+    </>}
     <meta name="description" content={description} />
     {preventIndexing && <meta name="robots" content="noindex, nofollow" />}
     {canonical && <link rel="canonical" href={canonical} />}
@@ -63,33 +69,30 @@ const structuredData = origin && breadcrumbs ? JSON.stringify({
     )}
     {structuredData && <script is:inline type="application/ld+json" set:html={structuredData} />}
     <title>{title}</title>
-    <link rel="icon" type={effectiveFaviconPath ? (effectiveFaviconPath.endsWith(".png") ? "image/png" : "image/webp") : "image/svg+xml"} href={effectiveFaviconPath ?? "/images/hero-vehicle.svg"} />
+    {effectiveFaviconPath?.endsWith(".svg") ? <>
+      <link rel="icon" type="image/svg+xml" href={effectiveFaviconPath} />
+      <link rel="icon" type="image/svg+xml" href="/branding/guara-motors-symbol-dark.svg" media="(prefers-color-scheme: dark)" />
+    </> : (
+        <link rel="icon" type={effectiveFaviconPath ? (effectiveFaviconPath.endsWith(".png") ? "image/png" : "image/webp") : "image/svg+xml"} href={effectiveFaviconPath ?? "/images/hero-vehicle.svg"} />
+    )}
     {preloadHero && <link rel="preload" as="image" href={heroImagePath ?? "/images/hero-city-atmosphere.webp"} fetchpriority="high" />}
+    {stylesheet && <link rel="stylesheet" href={stylesheet} />}
   </head>
-  <body class:list={[publicSite && "market", carbon && "carbon-lab"]} id="topo">
-    {carbon && <div class="carbon-review"><a href="/laboratorio/">← Laboratório</a><span>Carbono · Prévia local</span></div>}
+  <body class:list={[publicSite && "market", stitch && "stitch"]} id="topo">
     <slot />
     <script>
       import "../scripts/site.ts";
-      import { carbonRoot, isCarbonDestination } from "../features/visual-lab/carbon";
-
-      if (document.body.classList.contains("carbon-lab")) {
-        const map = (value: string) => {
-          const url = new URL(value, location.href);
-          if (url.origin !== location.origin || !isCarbonDestination(url.pathname)) return value;
-          return carbonRoot + (url.pathname.endsWith("/") ? url.pathname : url.pathname + "/") + url.search + url.hash;
-        };
-        for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-          const dest = link.getAttribute("href");
-          if (dest) link.setAttribute("href", map(dest));
+      if (document.body.matches(".stitch")) {
+        void import("../features/storefront/interactions");
+        document.addEventListener("astro:after-swap", () => {
+          try {
+            if (localStorage.getItem("guara-public-theme") === "dark") document.documentElement.dataset.publicTheme = "dark";
+          } catch { /* Storage may be disabled. */ }
+        });
+        if (window.isSecureContext && "serviceWorker" in navigator) {
+          navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+            .catch(() => console.warn("Modo offline indisponível."));
         }
-        for (const form of document.querySelectorAll<HTMLFormElement>("form[action]")) {
-          if (form.method === "get") form.action = map(form.action);
-        }
-        document.addEventListener("click", event => {
-          const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
-          if (link) link.href = map(link.href);
-        }, { capture: true });
       }
     </script>
   </body>

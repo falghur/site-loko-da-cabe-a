@@ -1,0 +1,10 @@
+---
+interface Props { page:number; total:number; href:(page:number)=>string }
+const { page, total, href } = Astro.props;
+const numbers = Array.from({length:total}, (_,i)=>i+1)
+  .filter(n => n === 1 || n === total || Math.abs(page-n) <= 1 || (page === 1 && n === 3) || (page === total && n === total-2));
+---
+{numbers.map((number, i) => <>
+  {i > 0 && number - numbers[i-1] > 1 && <span aria-hidden="true">…</span>}
+  <a href={href(number)} aria-label={`Página ${number}`} aria-current={page === number ? 'page' : undefined}>{number}</a>
+</>)}

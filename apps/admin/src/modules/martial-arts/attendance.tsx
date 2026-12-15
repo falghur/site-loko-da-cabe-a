@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { FormDialog, SchoolTable, SchoolBack } from "./school-ui";
 import {useEffect,useState} from 'react';
 import {useForm} from 'react-hook-form';
@@ -35,13 +36,14 @@ export function AttendancePage({org,user}:{org:Organization;user:Identity}){
 
 type RosterStudent=z.infer<typeof rosterSchema>['students'][number];
 function AttendanceRoster({students, org, user, canReadEmergency, ...rowProps}: Omit<Parameters<typeof AttendanceStudentRow>[0], 'student'|'org'|'user'|'canReadEmergency'> & {students: RosterStudent[];org:Organization;user:Identity;canReadEmergency:boolean}) {
- const expected = students.filter(student => student.expected);
+ const studentSearch = useStudentSearch();
+  const expected = students.filter(student => student.expected);
  const optional = students.filter(student => !student.expected && (student.status || rowProps.fullEditable));
  return <>
-  <h3>Alunos esperados</h3>
-  {expected.length ? <ul className="school-attendance-roster">{expected.map(student => <AttendanceStudentRow key={student.id} student={student} org={org} user={user} canReadEmergency={canReadEmergency} {...rowProps}/>)}</ul>
+  {studentSearch.field()}<h3>Alunos esperados</h3>
+  {expected.length ? <ul className="school-attendance-roster">{expected.filter(student => studentSearch.matches(student.fullName) || studentSearch.matches(student.preferredName ?? "")).map(student => <AttendanceStudentRow key={student.id} student={student} org={org} user={user} canReadEmergency={canReadEmergency} {...rowProps}/>)}</ul>
    : <p>Nenhum aluno esperado neste horário.</p>}
-  {optional.length > 0 && <><h3>Fora do horário contratado</h3><ul className="school-attendance-roster">{optional.map(student =>
+  {optional.length > 0 && <><h3>Fora do horário contratado</h3><ul className="school-attendance-roster">{optional.filter(student => studentSearch.matches(student.fullName) || studentSearch.matches(student.preferredName ?? "")).map(student =>
    <AttendanceStudentRow key={student.id} student={student} org={org} user={user} canReadEmergency={canReadEmergency} {...rowProps}/>)}</ul></>}
  </>;
 }

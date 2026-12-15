@@ -2,22 +2,24 @@
 
 :root {
   color-scheme: light;
-  --background: #f7f6f3;
-  --surface: #fffefa;
-  --foreground: #262820;
-  --muted-foreground: #5d6054;
-  --muted: #eeeee6;
-  --border: #dcded1;
-  --control-border: #797e6d;
-  --primary: #37452d;
+  --background: #f5f3ef;
+  --surface: #ffffff;
+  --foreground: #1e1e1e;
+  --muted-foreground: #626268;
+  --muted: #f5f3ef;
+  --border: #e3dfd7;
+  --control-border: #888892;
+  --action: #b5242e;
+  --on-action: #fff;
+  --primary: var(--action);
   --primary-foreground: #fff;
   --destructive: #912e29;
   --destructive-surface: #faeae7;
   --status-active: #346146;
-  --focus: #4c6639;
-  --overlay: #23261e66;
+  --focus: #b5242e;
+  --overlay: #14141466;
   --radius: .5rem;
-  --shadow: 0 8px 22px #23261e14;
+  --shadow: 0 8px 22px #14141414;
   --gap: 1rem;
   --gutter: clamp(1rem, 4vw, 3rem);
   --motion: 140ms;
@@ -27,21 +29,50 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #1b1e19;
-  --surface: #242820;
-  --foreground: #f2f2e9;
-  --muted-foreground: #bec2b4;
-  --muted: #353b31;
-  --border: #444a3f;
-  --control-border: #8b9584;
-  --primary: #cce0b6;
-  --primary-foreground: #232c1c;
+  --background: #141414;
+  --surface: #1e1e1e;
+  --foreground: #f5f3ef;
+  --muted-foreground: #b9b9bd;
+  --muted: #292929;
+  --border: #393939;
+  --control-border: #787880;
+  --primary: #ff646d;
+  --primary-foreground: #141414;
   --destructive: #ffb9b1;
-  --destructive-surface: #4c2726;
+  --destructive-surface: #3c1b22;
   --status-active: #9ed1ac;
-  --focus: #cce0b6;
+  --focus: #ff646d;
   --overlay: #0009;
   --shadow: 0 8px 22px #0004;
+}
+
+/* Guara Motors · Stitch Refined */
+:root[data-admin-business="automotive"] {
+  --background: #fff;
+  --surface: #f3f4f6;
+  --foreground: #141414;
+  --muted-foreground: #303236;
+  --muted: #e5e7eb;
+  --border: #e5e7eb;
+  --control-border: #6b7280;
+  --action: #2454cf;
+  --primary: #2454cf;
+  --focus: #2454cf;
+  --destructive: #ba1a1a;
+}
+:root[data-admin-business="automotive"][data-theme="dark"] {
+  --background: #141414;
+  --surface: #1e2024;
+  --foreground: #f3f4f6;
+  --muted-foreground: #c2c6cc;
+  --muted: #272a30;
+  --border: #303236;
+  --control-border: #9ca0a6;
+  --action: #4d7cfe;
+  --on-action: #101113;
+  --primary: #98b5ff;
+  --focus: #98b5ff;
+  --destructive: #ffb4ab;
 }
 
 body { background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-body); }
@@ -56,7 +87,7 @@ button:disabled, select:disabled, [data-disabled] { cursor: not-allowed; opacity
 .button, .input, select { min-height: 44px; border-radius: var(--radius); }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; padding: .5rem .85rem; border: 1px solid var(--border); cursor: pointer; font-weight: 600; }
 .button:hover:not(:disabled), .navigation a:hover { background: var(--muted); }
-.button.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.button.primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
 .button.primary:hover:not(:disabled) { filter: brightness(.88); }
 .input { display: block; width: 100%; padding: .55rem .75rem; border: 1px solid var(--control-border); }
 .field { display: grid; gap: .35rem; }
@@ -101,15 +132,8 @@ button:disabled, select:disabled, [data-disabled] { cursor: not-allowed; opacity
 .menu-item { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .65rem; border-radius: var(--radius); cursor: pointer; }
 .menu-item[data-highlighted] { background: var(--muted); outline: 2px solid var(--focus); outline-offset: -2px; }
 .content { max-width: 72rem; padding: clamp(1.6rem, 5vw, 4.5rem) var(--gutter); }
-.content.content-wide { max-width: none; }
-.page-heading { margin-bottom: 1.5rem; }
-.page-heading p { margin-top: .4rem; }
-.organization-panel { display: flex; gap: var(--gap); }
-.organization-panel > svg { flex: none; color: var(--primary); }
-.action-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; text-decoration: underline; }
 .breadcrumb { display: flex; gap: .5rem; margin-bottom: 1rem; color: var(--muted-foreground); font-size: .9rem; }
 .breadcrumb a { text-decoration: underline; }
-.mobile-trigger { display: none; }
 .drawer { margin: 0; min-height: 100dvh; width: min(20rem, 88vw); max-width: none; background: var(--surface); color: var(--foreground); }
 .drawer::backdrop { background: var(--overlay); }
 .drawer-content { padding: 1rem; }
@@ -119,7 +143,6 @@ button:disabled, select:disabled, [data-disabled] { cursor: not-allowed; opacity
 @media (max-width: 767px) {
   .shell, .shell.collapsed { display: block; }
   .sidebar, .desktop-trigger { display: none; }
-  .mobile-trigger { display: inline-flex; }
   .toolbar, .toolbar-context, .toolbar-actions { gap: .4rem; }
   .toolbar-account-name, .account-trigger > svg { display: none; }
   .account-trigger { width: 44px; }
@@ -128,8 +151,6 @@ button:disabled, select:disabled, [data-disabled] { cursor: not-allowed; opacity
   .button { transition: background-color var(--motion), filter var(--motion); }
 }
 
-.overview-modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
-.overview-modules .action-link { margin-top: .75rem; }
 .module-toggle { display: flex; align-items: center; gap: .6rem; min-height: 44px; width: 100%; padding: .55rem; border: 1px solid transparent; border-radius: var(--radius); font-weight: 650; text-align: left; cursor: pointer; }
 .module-toggle > svg { flex: none; }
 .module-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,4 +1,5 @@
 ---
+import PageLinks from '../../components/PageLinks.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Base from '../../layouts/Base.astro';
 import VideoGallery from '../../components/VideoGallery.astro';
@@ -18,7 +19,7 @@ const videos = allVideos.slice((page - 1) * pageSize, page * pageSize);
 const school = content.state === 'ready' ? content.data.school : null;
 const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `?category=${encodeURIComponent(nextCategory)}&page=${nextPage}` : nextPage > 1 ? `?page=${nextPage}` : ''}`;
 ---
-<Base title="Conheça nossa jornada" description="Vídeos de depoimentos, modalidades, eventos e da trajetória da escola." schoolName={school?.name} configured={!!school}>
+<Base title="Conheça nossa jornada" description="Vídeos de depoimentos, modalidades, eventos e da trajetória da escola." school={school}>
   <PageIntro label="Vídeos" title="A escola em movimento." description="Vídeos publicados pela escola, com depoimentos, modalidades e eventos." />
   <section class="section video-page" aria-label="Biblioteca de vídeos">
     <nav class="video-filters" aria-label="Filtrar vídeos por categoria">
@@ -27,7 +28,7 @@ const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `
     <VideoGallery videos={videos} mode="gallery" compact heading={category ? categories.find(item => item.id === category)?.label ?? 'Vídeos' : 'Todos os vídeos'}
       eyebrow={`${allVideos.length} vídeo${allVideos.length === 1 ? '' : 's'} publicado${allVideos.length === 1 ? '' : 's'}`} />
     {allVideos.length > pageSize && <nav class="video-pages" aria-label="Páginas de vídeos">
-      {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<span>Página {page} de {pageCount}</span>{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
+      {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<PageLinks page={page} total={pageCount} href={number=>href(category,number)} />{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
     </nav>}
   </section>
 </Base>

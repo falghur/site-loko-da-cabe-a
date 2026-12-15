@@ -1,14 +1,9 @@
 import { PortalPushPreferences } from "./PortalPushPreferences";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { portalRoute } from "../lib/portal-navigation";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-type StudentCard = {
-  name: string; studentNumber: string | null; studentStatus: string;
-  practiceStart: string | null; schoolName: string | null;
-  modalities: { id: string; name: string; graduation: string | null; practiceStart: string; status: string }[];
-};
-const cardStatus: Record<string, string> = {
-  active: "Ativa", suspended: "Suspensa", inactive: "Inativa", ended: "Encerrada", former: "Encerrada",
-};
+import { StudentPass, type StudentCard } from "./StudentPass";
+import { ClassCalendar } from "./ClassCalendar";
 
 type Mode = "home" | "login" | "activate" | "recover" | "profile" | "attendance" | "schedule" | "progression" | "achievements" | "events" | "certificates" | "card" | "financial" | "notifications" | "library";
 type Certificate = { id:string; certificateType:"participation"|"completion"; status:"active"|"revoked"; issuedAt:string; revokedAt:string|null; certificateTitle:string; eventName:string; eventDate:string; workloadHours:string };
@@ -39,7 +34,7 @@ type AttendanceData = {
   modalities: Array<{ disciplineId: string; disciplineName: string } & AttendanceSummary>;
   limited: boolean;
 };
-type ScheduleData = {
+export type ScheduleData = {
   classes: Academic["classes"];
   upcoming: NonNullable<Academic["nextClass"]>[];
   nextClass: Academic["nextClass"];
@@ -76,11 +71,14 @@ type FinancialData = {
   purchases: Array<{ id: string; studentId: string; studentName: string; purchasedAt: string; amountCents: string; orderStatus: string | null; pickupExpiresAt: string | null; reversed: boolean; items: Array<{ name: string; quantity: number; unitCents: string }> }>;
 };
 
+class SessionExpiredError extends Error {}
+
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api/portal/${path}`, {
     ...init, credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers },
   });
+  if ((path === "auth/me" || init.signal) && response.status === 401) throw new SessionExpiredError();
   if (!response.ok) {
     const data: unknown = await response.json().catch(() => null);
     const message = data && typeof data === "object" && "erro" in data && typeof data.erro === "string" ? data.erro : "Não foi possível concluir. Tente novamente.";
@@ -95,89 +93,173 @@ function takeFragment(): string {
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : "";
 }
 
-export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string }) {
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [auth, setAuth] = useState<AuthState | null>(null);
-  const [dependents, setDependents] = useState<Dependent[]>([]);
-  const [inviteToken, setInviteToken] = useState("");
-  const [inviteInfo, setInviteInfo] = useState<{ recipientName: string; requiresExistingPassword: boolean } | null>(null);
-  const [profile, setProfile] = useState<{ id: string; name: string; preferredName: string | null; dateOfBirth: string } | null>(null);
-  const [studentCard, setStudentCard] = useState<StudentCard | null>(null);
-  const [academic, setAcademic] = useState<Academic | null>(null);
-  const [attendance, setAttendance] = useState<AttendanceData | null>(null);
-  const [schedule, setSchedule] = useState<ScheduleData | null>(null);
-  const [progression, setProgression] = useState<ProgressionData | null>(null);
-  const [achievements, setAchievements] = useState<AchievementData | null>(null);
-  const [schoolEvents, setSchoolEvents] = useState<SchoolEvent[] | null>(null);
-  const [schoolCertificates, setSchoolCertificates] = useState<Certificate[] | null>(null);
-  const [financial, setFinancial] = useState<FinancialData | null>(null);
-  const [library, setLibrary] = useState<LibraryData | null>(null);
-  const [selectedStudentId, setSelectedStudentId] = useState("");
+type Route = { mode: Mode; studentId?: string };
+type StudentProfile = { id: string; name: string; preferredName: string | null; dateOfBirth: string };
+type ContractOverview = { contracts: Contract[]; requests: Array<{ id: string; type: string; description: string; status: string }> };
+type Inbox = { items: PortalNotification[]; unreadCount: number };
+
+async function loadPortal({ mode, studentId }: Route, preferred: string, signal: AbortSignal) {
+  const get = <T,>(path: string) => api<T>(path, { signal });
+  const auth = await get<AuthState>("auth/me");
+  const { dependents } = await get<{ dependents: Dependent[] }>("dependents");
+  const selected = dependents.find(item => item.id === (studentId || preferred)) ??
+    (studentId ? undefined : dependents.find(item => item.academicAccess) ?? dependents[0]);
+  const id = encodeURIComponent(selected?.id ?? "");
+  const base = `dependents/${id}/`;
+  const academicAccess = selected?.academicAccess;
+  const home = mode === "home";
+  const profilePage = mode === "profile" && !!studentId;
+  const errors: string[] = [];
+  async function read<T>(path: string): Promise<T | null> {
+    try { return await get<T>(path); }
+    catch (error) {
+      if (signal.aborted || error instanceof SessionExpiredError || error instanceof TypeError) throw error;
+      errors.push(error instanceof Error ? error.message : "Não foi possível consultar a escola.");
+      return null;
+    }
+  }
+  const [academic, schedule, achievements, events, attendance, progression, certificates,
+    card, profile, contract, financial, materials, routines, inbox] = await Promise.all([
+    academicAccess && (home || profilePage || mode === "attendance" || mode === "schedule" || mode === "achievements")
+      ? read<Academic>(base + "academic") : null,
+    academicAccess && (home || mode === "schedule") ? read<ScheduleData>(base + "schedule") : null,
+    academicAccess && (home || mode === "achievements") ? read<AchievementData>(base + "achievements") : null,
+    academicAccess && (home || mode === "events") ? read<SchoolEvent[]>(base + "events") : null,
+    academicAccess && mode === "attendance" ? read<AttendanceData>(base + "attendance") : null,
+    academicAccess && mode === "progression" ? read<ProgressionData>(base + "progression") : null,
+    academicAccess && mode === "certificates" ? read<Certificate[]>(base + "certificates") : null,
+    academicAccess && mode === "card" ? read<StudentCard>(base + "card") : null,
+    profilePage && selected?.personalAccess ? read<StudentProfile>(base + "profile") : null,
+    profilePage && selected?.contractAccess ? read<ContractOverview>(base + "contract") : null,
+    mode === "financial" ? read<FinancialData>("financial") : null,
+    academicAccess && mode === "library" ? read<Omit<LibraryData,"routines">>("training-library/" + id) : null,
+    academicAccess && mode === "library" ? read<RoutineData>("training-routines/" + id) : null,
+    read<Inbox>("notifications"),
+  ]);
+  if (studentId && !selected) errors.push("Este perfil não está disponível para sua conta.");
+  return { auth, dependents, selectedStudentId: selected?.id ?? "", academic, schedule, achievements,
+    events, attendance, progression, certificates, card, profile, contract, financial, inbox,
+    library: materials && routines ? { ...materials, routines } : null, error: [...new Set(errors)].join(" ") };
+}
+
+type Screen = Awaited<ReturnType<typeof loadPortal>>;
+type Navigate = (url: URL, preferred?: string, push?: boolean) => Promise<void>;
+
+export function PortalApp({mode, studentId}: Route) {
+  const guest = mode === "login" || mode === "activate" || mode === "recover";
+  const [screen, setScreen] = useState<{ route: Route; data: Screen; key: number } | null>(null);
+  const [error, setError] = useState("");
+  const retry = useRef<(() => void) | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const sequence = useRef(0);
+  const selectedStudent = useRef("");
+  const navigate = useCallback<Navigate>(async (url, preferred = "", push = true) => {
+    const route = portalRoute(url);
+    if (!route) { location.replace(url); return; }
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    setError("");
+    try {
+      const data = await loadPortal(route, preferred, request.signal);
+      if (request.signal.aborted) return;
+      if (push && url.href !== location.href) {
+        if (/^\/portal\/login\/?$/.test(location.pathname)) history.replaceState(null, "", url);
+        else history.pushState(null, "", url);
+      }
+      retry.current = null;
+      selectedStudent.current = data.selectedStudentId;
+      document.title = route.title + " | Shen Zhen Tao";
+      setScreen({ route, data, key: ++sequence.current });
+    } catch (cause) {
+      if (request.signal.aborted) return;
+      if (cause instanceof SessionExpiredError) {
+        setScreen(null);
+        location.replace("/portal/login/");
+        return;
+      }
+      setScreen(null);
+      retry.current = () => void navigate(url, preferred, push);
+      setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message :
+        "Não foi possível conectar à escola. Verifique sua conexão.");
+    }
+  }, []);
 
   useEffect(() => {
-    if (mode === "activate" || mode === "recover") {
+    const restore = () => {
+      if (mode === "recover" && location.hash) return;
+      const url = new URL(location.href);
+      url.hash = "";
+      void navigate(url, selectedStudent.current, false);
+    };
+    if (!guest) restore();
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      pending.current?.abort();
+    };
+  }, [guest, mode, navigate]);
+
+  useEffect(() => {
+    if (!screen || (!guest && screen.key === 1)) return;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    document.getElementById("portal-content")?.focus({ preventScroll: true });
+  }, [guest, screen]);
+
+  if (error) return <section className="portal-panel"><p role="alert">{error}</p>
+    <button className="button" onClick={() => retry.current?.()}>Tentar novamente</button>
+  </section>;
+  if (!screen && guest) return <PortalPage mode={mode} studentId={studentId} navigate={navigate}/>;
+  if (!screen) return <div className="portal-entry" aria-busy="true" aria-label="Portal do aluno"/>;
+  return <div onClick={event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!link?.hasAttribute("href") || link.target || link.hasAttribute("download")) return;
+    const url = new URL(link.href);
+    if (!portalRoute(url)) return;
+    event.preventDefault();
+    void navigate(url, screen.data.selectedStudentId);
+  }}>
+    <PortalPage key={screen.key} {...screen.route} data={screen.data} navigate={navigate}/>
+  </div>;
+}
+
+function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen; navigate: Navigate }) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [schoolEvents, setSchoolEvents] = useState(data?.events ?? null);
+  const [library, setLibrary] = useState(data?.library ?? null);
+  const [linkMode, setLinkMode] = useState<"request" | "reset" | "sent">("request");
+  const [inviteToken, setInviteToken] = useState("");
+  const [inviteInfo, setInviteInfo] = useState<{ recipientName: string; requiresExistingPassword: boolean } | null>(null);
+  useEffect(() => {
+    if (mode === "login" && new URLSearchParams(location.search).get("recuperado") === "1") {
+      setMessage("Senha atualizada. Entre usando a nova senha.");
+    }
+    if (mode === "recover") {
+      const readLink = () => {
+        const fragment = location.hash.slice(1);
+        if (!fragment) return;
+        history.replaceState(null, "", location.pathname);
+        const valid = /^[A-Za-z0-9_-]{43}$/.test(fragment);
+        setMessage("");
+        if (!valid) { setMessage("Link inválido. Solicite outro link."); return; }
+        setInviteToken(fragment);
+        setLinkMode("reset");
+      };
+      readLink();
+      window.addEventListener("hashchange", readLink);
+      return () => window.removeEventListener("hashchange", readLink);
+    }
+    if (mode === "activate") {
       const token = takeFragment(); setInviteToken(token);
       if (!token) { setMessage("O link está incompleto. Abra o link recebido da escola ou solicite outro."); return; }
-      if (mode === "activate") void api<{ recipientName: string; requiresExistingPassword: boolean }>("auth/activation/inspect", {
+      void api<{ recipientName: string; requiresExistingPassword: boolean }>("auth/activation/inspect", {
         method: "POST", body: JSON.stringify({ token }),
       }).then(setInviteInfo).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Link indisponível."));
       return;
     }
-    if (mode === "login") return;
-    let cancelled = false;
-    void api<AuthState>("auth/me").then(async (current) => {
-      if (cancelled) return;
-      setAuth(current);
-      const result = await api<{ dependents: Dependent[] }>("dependents");
-      if (!cancelled) {
-        setDependents(result.dependents);
-        setSelectedStudentId(current => current || result.dependents.find(item => item.academicAccess)?.id || result.dependents[0]?.id || "");
-      }
-    }).catch((error: unknown) => { if (!cancelled) setMessage(error instanceof Error ? error.message : "Entre novamente no portal."); });
-    return () => { cancelled = true; };
   }, [mode]);
-
-  useEffect(() => {
-    if (mode !== "financial" || !auth) return;
-    void api<FinancialData>("financial").then(setFinancial)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Não foi possível carregar os dados financeiros."));
-  }, [mode, auth]);
-
-  useEffect(() => {
-    if (!studentId || !auth || !dependents.length) return;
-    const target = dependents.find((item) => item.id === studentId);
-    if (!target) { setMessage("Este perfil não está disponível para sua conta."); return; }
-    if (mode === "card") {
-      if (!target.academicAccess) return;
-      let cancelled = false;
-      setStudentCard(null);
-      void api<StudentCard>(`dependents/${encodeURIComponent(studentId)}/card`)
-        .then(card => { if (!cancelled) setStudentCard(card); })
-        .catch((error: unknown) => { if (!cancelled) setMessage(error instanceof Error ? error.message : "Carteirinha indisponível."); });
-      return () => { cancelled = true; };
-    }
-    if (target.personalAccess) void api<typeof profile>(`dependents/${encodeURIComponent(studentId)}/profile`).then(setProfile).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Perfil indisponível."));
-    if (!target.academicAccess) return;
-    void api<Academic>(`dependents/${encodeURIComponent(studentId)}/academic`).then(setAcademic)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Informações acadêmicas indisponíveis."));
-    const endpoint = mode === "attendance" ? "attendance" : mode === "schedule" ? "schedule" : mode === "progression" ? "progression" : null;
-    if (endpoint === "attendance") void api<AttendanceData>(`dependents/${encodeURIComponent(studentId)}/${endpoint}`).then(setAttendance)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Frequência indisponível."));
-    if (endpoint === "schedule") void api<ScheduleData>(`dependents/${encodeURIComponent(studentId)}/${endpoint}`).then(setSchedule)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Horários indisponíveis."));
-    if (endpoint === "progression") void api<ProgressionData>(`dependents/${encodeURIComponent(studentId)}/${endpoint}`).then(setProgression)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Progressão indisponível."));
-    if (mode === "achievements") void api<AchievementData>(`dependents/${encodeURIComponent(studentId)}/achievements`).then(setAchievements)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Conquistas indisponíveis."));
-    if (mode === "events") void api<SchoolEvent[]>(`dependents/${encodeURIComponent(studentId)}/events`).then(setSchoolEvents)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Eventos indisponíveis."));
-    if (mode === "certificates") void api<Certificate[]>(`dependents/${encodeURIComponent(studentId)}/certificates`).then(setSchoolCertificates)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Certificados indisponíveis."));
-    if (mode === "library") void Promise.all([api<Omit<LibraryData,"routines">>(`training-library/${encodeURIComponent(studentId)}`),api<RoutineData>(`training-routines/${encodeURIComponent(studentId)}`)])
-      .then(([materials,routines])=>setLibrary({...materials,routines}))
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Biblioteca indisponível."));
-  }, [auth, dependents, mode, studentId]);
 
   async function submit(event: React.SyntheticEvent<HTMLFormElement>, action: (values: FormData) => Promise<void>) {
     event.preventDefault(); setMessage(""); setBusy(true);
@@ -188,21 +270,20 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
 
   if (mode === "login") return <div className="portal-login-layout">
     <aside className="portal-login-brand">
-      <img className="portal-logo-dark" src="/branding/shen-zhen-tao-dark.webp" alt="Shen Zhen Tao" width="210"/>
-      <img className="portal-logo-light" src="/branding/shen-zhen-tao-light.webp" alt="Shen Zhen Tao" width="210"/>
-      <p>Acompanhe treinos, evolução e avisos da escola.</p>
+      <img className="portal-login-art" src="/images/tradicao.webp" alt=""/>
+      <div><span>Shen Zhen Tao</span><p>Sua jornada marcial em um espaço sereno e organizado.</p></div>
     </aside>
     <section className="portal-panel portal-login-panel"><div className="portal-login-title"><p className="eyebrow">Alunos e responsáveis</p><PortalThemeToggle/></div><h1>Entrar no portal</h1>
     <p>Use o e-mail ou usuário fornecido pela escola.</p>
     <form onSubmit={(event) => submit(event, async (values) => {
       const challenge = await api<{ csrf: string }>("auth/challenge");
       await api("auth/login", { method: "POST", headers: { "X-CSRF-Token": challenge.csrf }, body: JSON.stringify({ identifier: values.get("identifier"), password: values.get("password") }) });
-      window.location.assign("/portal/");
+      await navigate(new URL("/portal/", location.origin));
     })}>
       <label>E-mail ou usuário<input name="identifier" autoComplete="username" required maxLength={254}/></label>
       <label>Senha<input type="password" name="password" autoComplete="current-password" required maxLength={1024}/></label>
       <button className="button" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
-    </form><p><a href="/portal/recuperar-acesso/">Tenho um link de recuperação</a></p><p role="alert">{message}</p>
+    </form><p><a href="/portal/recuperar-acesso/">Esqueci minha senha</a></p><p role="alert">{message}</p>
   </section></div>;
 
   if (mode === "activate") return <section className="portal-panel"><p className="eyebrow">Acesso individual</p><h1>Ativar acesso</h1>
@@ -222,6 +303,28 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
       </form></>}
     <p role="alert">{message}</p></section>;
 
+  if (mode === "recover" && linkMode !== "reset") return <section className="portal-panel">
+    <div className="portal-login-title"><p className="eyebrow">Portal do aluno</p><PortalThemeToggle/></div>
+    {linkMode === "request" && <>
+      <h1>Esqueci minha senha</h1>
+      <p>Informe seu e-mail ou usuário para receber um link de redefinição de senha.</p>
+      <form onSubmit={event => submit(event, async values => {
+        const challenge = await api<{ csrf: string }>("auth/challenge");
+        await api("auth/recovery/request", { method: "POST", headers: { "X-CSRF-Token": challenge.csrf },
+          body: JSON.stringify({ identifier: values.get("identifier") }) });
+        setLinkMode("sent");
+      })}>
+        <label>E-mail ou usuário<input name="identifier" autoComplete="username" required maxLength={254}/></label>
+        <button className="button" disabled={busy}>{busy ? "Enviando…" : "Enviar link de recuperação"}</button>
+      </form>
+    </>}
+    {linkMode === "sent" && <div role="status"><h1>Confira seu e-mail</h1>
+      <p>Se houver uma conta apta à recuperação, enviaremos o link ao e-mail cadastrado. Ele vale por uma hora.</p>
+      <p>Confira também a pasta de spam. Se não receber o link, procure a secretaria.</p>
+    </div>}
+    <p role="alert">{message}</p><a href="/portal/login/">Voltar ao login</a>
+  </section>;
+
   if (mode === "recover") return <section className="portal-panel"><p className="eyebrow">Acesso individual</p><h1>Redefinir senha</h1>
     <p>Escolha uma nova senha para sua conta do portal.</p><form onSubmit={(event) => submit(event, async (values) => {
       if (values.get("password") !== values.get("passwordConfirm")) throw new Error("As senhas não conferem.");
@@ -231,10 +334,11 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
       <label>Nova senha (mínimo de 14 caracteres)<input type="password" name="password" autoComplete="new-password" minLength={14} required maxLength={1024}/></label>
       <label>Repita a senha<input type="password" name="passwordConfirm" autoComplete="new-password" minLength={14} required maxLength={1024}/></label>
       <button className="button" disabled={busy}>{busy ? "Salvando…" : "Salvar nova senha"}</button>
-    </form><p role="alert">{message}</p></section>;
+    </form><p role="alert">{message}</p><a href="/portal/recuperar-acesso/">Solicitar outro link</a></section>;
 
-  if (!auth) return <section className="portal-panel"><h1>Portal do aluno</h1><p role={message ? "alert" : "status"}>{message || "Verificando acesso…"}</p>{message && <a className="button" href="/portal/login/">Ir para entrar</a>}</section>;
-
+  if (!data) return null;
+  const { auth, dependents, selectedStudentId, financial, academic, attendance, schedule, progression,
+    achievements, certificates: schoolCertificates, profile, card: studentCard, inbox } = data;
   const csrfToken = auth.csrf;
   const activeStudentId = studentId || selectedStudentId;
   async function logout() {
@@ -243,29 +347,34 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
     catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível sair."); setBusy(false); }
   }
   function changeStudent(nextId: string) {
-    setSelectedStudentId(nextId);
-    if (!studentId) return;
-    const path = window.location.pathname;
-    const prefix = `/portal/alunos/${encodeURIComponent(studentId)}/`;
-    const suffix = path.startsWith(prefix) ? path.slice(prefix.length) : "";
+    if (!studentId) {
+      const url = new URL(location.href);
+      url.hash = "";
+      void navigate(url, nextId, false);
+      return;
+    }
+    const suffix = location.pathname.split("/").filter(Boolean)[3] ?? "";
     const next = dependents.find(item => item.id === nextId);
-    window.location.assign(next?.academicAccess && suffix ? `/portal/alunos/${encodeURIComponent(nextId)}/${suffix}` : `/portal/alunos/${encodeURIComponent(nextId)}/`);
+    const path = next?.academicAccess && suffix ? suffix + "/" : "";
+    void navigate(new URL(`/portal/alunos/${encodeURIComponent(nextId)}/${path}`, location.origin), nextId);
   }
   const shell = (content: ReactNode) => <PortalShell mode={mode} studentId={activeStudentId} user={auth.user} dependents={dependents}
-    onStudentChange={changeStudent} onLogout={() => void logout()} busy={busy}>{content}</PortalShell>;
+    onStudentChange={changeStudent} onLogout={() => void logout()} busy={busy} unread={inbox?.unreadCount ?? null}>
+    {data.error && <p role="alert">{data.error}</p>}{content}
+  </PortalShell>;
 
   if (mode === "financial") return shell(<section className="portal-panel"><p className="eyebrow">Área reservada</p><h1>Financeiro da família</h1>
     <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
-    {!financial ? <p role={message ? "alert" : "status"}>{message || "Carregando informações financeiras…"}</p> : <FinancialDashboard data={financial}/>}
+    {financial && <FinancialDashboard data={financial}/>}
   </section>);
 
   if (mode === "notifications") return shell(<section className="portal-panel"><p className="eyebrow">Área reservada</p><h1>Notificações</h1>
     <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
-    <NotificationCenter csrf={auth.csrf}/></section>);
+    {inbox && <NotificationCenter csrf={auth.csrf} initial={inbox.items}/>}</section>);
 
   if (mode === "profile") {
-    if (!studentId) return shell(<section className="portal-panel"><p className="eyebrow">Portal do aluno</p><h1>Minha conta</h1>
-      <a href="/portal/">Voltar aos acessos</a><div className="portal-card"><p><strong>{auth.user.name}</strong></p>
+    if (!studentId) return shell(<section className="portal-panel portal-profile"><p className="eyebrow">Portal do aluno</p><h1>Minha conta</h1>
+      <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a></div><div className="portal-card"><p><strong>{auth.user.name}</strong></p>
         {auth.user.email && <p>E-mail: {auth.user.email}</p>}{auth.user.username && <p>Usuário: {auth.user.username}</p>}</div>
       <PortalPushPreferences csrf={auth.csrf}/><h2>Alterar senha</h2><form onSubmit={(event) => submit(event, async (values) => {
         if (values.get("newPassword") !== values.get("passwordConfirm")) throw new Error("As senhas não conferem.");
@@ -278,12 +387,11 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
         <button className="button" disabled={busy}>{busy ? "Salvando…" : "Alterar senha"}</button>
       </form><p role="status">{message}</p></section>);
     const target = dependents.find((item) => item.id === studentId);
-    return shell(<section className="portal-panel"><p className="eyebrow">Portal do aluno</p><h1>{academic?.student.name || target?.preferredName || target?.fullName || "Resumo acadêmico"}</h1>
+    return shell(<section className="portal-panel portal-profile"><p className="eyebrow">Portal do aluno</p><h1>{academic?.student.name || target?.preferredName || target?.fullName || "Resumo acadêmico"}</h1>
       <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
       {profile && <div className="portal-card"><h2>Dados pessoais</h2><p>Nome: {profile.name}</p>{profile.preferredName && <p>Nome de preferência: {profile.preferredName}</p>}<p>Data de nascimento: {formatDate(profile.dateOfBirth)}</p></div>}
-      {target?.contractAccess && <ContractRequests studentId={studentId} csrf={auth.csrf}/>}
-      {target?.academicAccess && academic && <AcademicDashboard academic={academic} studentId={studentId}/ >}
-      {target?.academicAccess && !academic && <p role="status">Carregando informações acadêmicas…</p>}
+      {target?.contractAccess && data.contract && <ContractRequests initial={data.contract} studentId={studentId} csrf={auth.csrf}/>}
+      {target?.academicAccess && academic && <AcademicDashboard academic={academic} />}
       {!target?.academicAccess && <p role="alert">Este acesso não permite consultar informações acadêmicas.</p>}
       <p role="alert">{message}</p></section>);
   }
@@ -291,51 +399,30 @@ export function PortalApp({ mode, studentId }: { mode: Mode; studentId?: string 
   if (mode === "card") {
     return shell(<section className="portal-panel">
       <h1>Minha Carteirinha</h1>
-      <div className="portal-toolbar"><a href="/portal/">Trocar aluno</a></div>
-      {target?.academicAccess && studentId ? <>
-        <AcademicNavigation studentId={studentId} />
-        {studentCard ? <article className="portal-card">
-          {studentCard.schoolName && <header className="footer-brand">
-            <img className="brand-logo" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="64" height="64"/>
-            <strong>{studentCard.schoolName}</strong>
-          </header>}
-          <h2>{studentCard.name}</h2>
-          {studentCard.studentNumber && <p>Identificação escolar: {studentCard.studentNumber}</p>}
-          <p>Cadastro escolar: {cardStatus[studentCard.studentStatus] ?? "Indisponível"}</p>
-          {studentCard.practiceStart && <p>Início da prática: {formatDate(studentCard.practiceStart)}</p>}
-          <h3>Modalidades</h3>
-          {studentCard.modalities.length ? <ul className="portal-record-list">
-            {studentCard.modalities.map(item => <li key={item.id}>
-              <strong>{item.name} · {cardStatus[item.status]}</strong>
-              {item.graduation && <p>Graduação: {item.graduation}</p>}
-              <p>Início na modalidade: {formatDate(item.practiceStart)}</p>
-            </li>)}
-          </ul> : <p>Nenhuma matrícula registrada.</p>}
-        </article> : <p role={message ? "alert" : "status"}>{message || "Carregando carteirinha…"}</p>}
-      </> : <p role="alert">Este acesso não permite consultar a carteirinha.</p>}
+      {target?.academicAccess && studentId
+        ? studentCard && <StudentPass card={studentCard}/>
+        : <p role="alert">Este acesso não permite consultar a carteirinha.</p>}
     </section>);
   }
 
   if (mode === "attendance" || mode === "schedule" || mode === "progression" || mode === "achievements" || mode === "events" || mode === "certificates" || mode === "library") {
     if (!studentId) return <section className="portal-panel"><h1>Área acadêmica</h1><p role="alert">Selecione um aluno para consultar estas informações.</p></section>;
     return shell(<section className="portal-panel">
-      <p className="eyebrow">Portal do aluno</p>
-      <h1>{academic?.student.name || target?.preferredName || target?.fullName || "Área acadêmica"}</h1>
+      <p className="eyebrow">{academic?.student.name || target?.preferredName || target?.fullName || "Área acadêmica"}</p>
+      <h1>{{library:"Treinos e biblioteca", attendance:"Minha frequência", schedule:"Minha agenda", progression:"Minha evolução", achievements:"Desafios e conquistas", events:"Eventos da escola", certificates:"Certificados"}[mode]}</h1>
       <div className="portal-toolbar"><a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>Resumo acadêmico</a><a href="/portal/">Trocar aluno</a></div>
       {!target?.academicAccess && <p role="alert">Este acesso não permite consultar informações acadêmicas.</p>}
-      {target?.academicAccess && academic && <AcademicNavigation studentId={studentId} />}
-      {target?.academicAccess && mode === "library" && <LibraryPage data={library} message={message} studentId={studentId} csrf={auth.csrf} onRefresh={async()=>{const [materials,routines]=await Promise.all([api<Omit<LibraryData,"routines">>(`training-library/${encodeURIComponent(studentId)}`),api<RoutineData>(`training-routines/${encodeURIComponent(studentId)}`)]);setLibrary({...materials,routines});}}/>}
+      {target?.academicAccess && mode === "library" && <LibraryPage data={library} studentId={studentId} csrf={auth.csrf} onRefresh={async()=>{const [materials,routines]=await Promise.all([api<Omit<LibraryData,"routines">>(`training-library/${encodeURIComponent(studentId)}`),api<RoutineData>(`training-routines/${encodeURIComponent(studentId)}`)]);setLibrary({...materials,routines});}}/>}
       {target?.academicAccess && mode === "attendance" && academic && <AttendancePage academic={academic} attendance={attendance} />}
       {target?.academicAccess && mode === "schedule" && academic && <SchedulePage academic={academic} schedule={schedule} />}
-      {target?.academicAccess && mode === "progression" && academic && <ProgressionPage progression={progression} />}
+      {target?.academicAccess && mode === "progression" && <ProgressionPage progression={progression} />}
       {target?.academicAccess && mode === "achievements" && academic && <AchievementsPage data={achievements} academic={academic} />}
       {target?.academicAccess && mode === "events" && <SchoolEventsPage data={schoolEvents} studentId={studentId} csrf={auth.csrf} financialAccess={target.financialAccess} busy={busy} setBusy={setBusy} setMessage={setMessage} refresh={async()=>setSchoolEvents(await api<SchoolEvent[]>(`dependents/${encodeURIComponent(studentId)}/events`))} />}
       {target?.academicAccess && mode === "certificates" && <SchoolCertificatesPortalPage certificates={schoolCertificates} studentId={studentId} />}
-      {target?.academicAccess && !academic && <p role="status">Carregando informações acadêmicas…</p>}
       <p role="alert">{message}</p></section>);
   }
 
-  return shell(<section className="portal-panel"><PortalHome user={auth.user} dependents={dependents} studentId={selectedStudentId}/>
+  return shell(<section className="portal-panel"><PortalHome data={data}/>
     {dependents.some((item) => item.financialAccess) && <p><a className="button" href="/portal/financeiro/">Abrir financeiro autorizado</a></p>}
     <h2>Acessos escolares</h2>
     {dependents.length ? <div className="portal-grid">{dependents.map((item) => <article className="portal-card" key={item.id}>
@@ -355,6 +442,7 @@ type PortalShellProps = {
   studentId: string;
   user: User;
   dependents: Dependent[];
+  unread: number | null;
   onStudentChange: (id: string) => void;
   onLogout: () => void;
   busy: boolean;
@@ -368,7 +456,7 @@ const portalGroups = [
   { id: "schedule", label: "Agenda", icon: "calendar" },
 ] as const;
 
-function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLogout, busy, children }: PortalShellProps) {
+function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLogout, busy, unread, children }: PortalShellProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const closeMenus = (event: PointerEvent | KeyboardEvent) => {
@@ -397,31 +485,47 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
     progression: canSeeAcademic ? `${studentRoot}/progresso/` : "/portal/",
     schedule: canSeeAcademic ? `${studentRoot}/horarios/` : "/portal/",
   };
-  const activeGroup = mode === "home" ? "home" : mode === "library" ? "library" : mode === "progression" || mode === "achievements" ? "progression" : mode === "schedule" || mode === "attendance" || mode === "events" || mode === "certificates" || mode === "card" ? "schedule" : "";
+  const primaryLinks = portalGroups.filter(group => group.id === "home" || canSeeAcademic).map(group =>
+    <a key={group.id} href={groupHrefs[group.id]} aria-current={mode === group.id ? "page" : undefined}>
+      <PortalIcon name={group.icon}/><span>{group.label}</span>
+    </a>
+  );
+  if (!canSeeAcademic && hasFinancialAccess) {
+    primaryLinks.push(<a key="financial" href="/portal/financeiro/" aria-current={mode === "financial" ? "page" : undefined}>
+      <PortalIcon name="card"/><span>Financeiro</span>
+    </a>);
+  }
   const moreLinks = [
     ...(canSeeAcademic ? [
-      { label: "Minha frequência", href: `${studentRoot}/frequencia/` },
-      { label: "Minha Carteirinha", href: `${studentRoot}/carteirinha/` },
-      { label: "Minhas Conquistas", href: `${studentRoot}/conquistas/` },
-      { label: "Eventos", href: `${studentRoot}/eventos/` },
-      { label: "Meus certificados", href: `${studentRoot}/certificados/` },
+      { icon: "check", mode: "attendance", label: "Minha frequência", href: `${studentRoot}/frequencia/` },
+      { icon: "card", mode: "card", label: "Minha Carteirinha", href: `${studentRoot}/carteirinha/` },
+      { icon: "award", mode: "achievements", label: "Minhas Conquistas", href: `${studentRoot}/conquistas/` },
+      { icon: "calendar", mode: "events", label: "Eventos", href: `${studentRoot}/eventos/` },
+      { icon: "award", mode: "certificates", label: "Meus certificados", href: `${studentRoot}/certificados/` },
     ] : []),
-    ...(selected && (selected.personalAccess || selected.academicAccess || selected.contractAccess) ? [{ label: "Perfil do aluno", href: `${studentRoot}/` }] : []),
-    ...(hasFinancialAccess ? [{ label: "Financeiro autorizado", href: "/portal/financeiro/" }] : []),
-    { label: "Notificações", href: "/portal/notifications/" },
-    { label: "Minha conta", href: "/portal/perfil/" },
+    ...(selected && (selected.personalAccess || selected.academicAccess || selected.contractAccess) ? [{ icon: "user", mode: "profile", label: "Perfil do aluno", href: `${studentRoot}/` }] : []),
+    ...(canSeeAcademic && hasFinancialAccess ? [{ icon: "card", mode: "financial", label: "Financeiro autorizado", href: "/portal/financeiro/" }] : []),
+    { icon: "bell", mode: "notifications", label: "Notificações", href: "/portal/notifications/" },
+    { icon: "user", mode: "profile", label: "Minha conta", href: "/portal/perfil/" },
   ];
 
-  function renderMoreMenu(className: string) {
-    return <details className={className} data-portal-menu>
+  const additionalLinks = moreLinks.map(link => {
+    const current = mode === link.mode && (mode !== "profile" || (location.pathname.startsWith("/portal/alunos/") === link.href.startsWith("/portal/alunos/")));
+    return <a key={link.href} href={link.href} aria-current={current ? "page" : undefined}>
+      <PortalIcon name={link.icon}/><span>{link.label}</span>
+    </a>;
+  });
+
+  function renderMoreMenu() {
+    return <details className="portal-more-mobile" data-portal-menu>
       <summary><PortalIcon name="more"/><span>Mais</span></summary>
-      <div className="portal-more-links">{moreLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
+      <div className="portal-more-links">{additionalLinks}</div>
     </details>;
   }
 
   return <div className="portal-app" ref={shellRef}>
     <a className="portal-skip-link" href="#portal-content">Pular para o conteúdo</a>
-    <div className="portal-chrome"><header className="portal-app-header">
+    <header className="portal-app-header">
       <a className="portal-app-brand" href="/portal/">
         <img className="portal-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" width="44" height="44"/>
         <img className="portal-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="44" height="44"/>
@@ -433,7 +537,7 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
             {dependents.map(item => <option key={item.id} value={item.id}>{item.preferredName || item.fullName}</option>)}
           </select>
         </label>}
-        <NotificationBell/>
+        <NotificationBell count={unread}/>
         <PortalThemeToggle/>
         <details className="portal-account-menu" data-portal-menu>
           <summary aria-label="Minha conta"><span className="portal-avatar" aria-hidden="true">{user.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR")}</span><span className="portal-account-name">{user.name}</span><span className="portal-chevron" aria-hidden="true"/></summary>
@@ -443,21 +547,15 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
     </header>
 
     <nav className="portal-desktop-nav" aria-label="Navegação do portal">
-      {portalGroups.map(group => <a key={group.id} href={groupHrefs[group.id]} aria-current={activeGroup === group.id ? "page" : undefined}
-        aria-disabled={group.id !== "home" && !canSeeAcademic} onClick={event => { if (group.id !== "home" && !canSeeAcademic) event.preventDefault(); }}>
-        <PortalIcon name={group.icon}/><span>{group.label}</span>
-      </a>)}
-      {renderMoreMenu("portal-more-desktop")}
-    </nav></div>
+      {primaryLinks}
+      <div className="portal-side-links">{additionalLinks}</div>
+    </nav>
 
-    <div className="portal-main" id="portal-content">{children}</div>
+    <div className="portal-main" id="portal-content" tabIndex={-1}>{children}</div>
 
     <nav className="portal-mobile-nav" aria-label="Navegação principal do portal">
-      {portalGroups.map(group => <a key={group.id} href={groupHrefs[group.id]} aria-current={activeGroup === group.id ? "page" : undefined}
-        aria-disabled={group.id !== "home" && !canSeeAcademic} onClick={event => { if (group.id !== "home" && !canSeeAcademic) event.preventDefault(); }}>
-        <PortalIcon name={group.icon}/><span>{group.label}</span>
-      </a>)}
-      {renderMoreMenu("portal-more-mobile")}
+      {primaryLinks}
+      {renderMoreMenu()}
     </nav>
   </div>;
 }
@@ -472,7 +570,7 @@ function PortalThemeToggle() {
     const root = document.documentElement;
     const next = root.dataset.portalTheme === "light" ? "dark" : "light";
     root.dataset.portalTheme = next;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "light" ? "#f6f6f6" : "#0c0c0e");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "light" ? "#f5f3ef" : "#141414");
     try { window.localStorage.setItem("portal-theme", next); } catch { /* Apply the theme in this page. */ }
     sync();
   }}><span className="portal-logo-dark"><PortalIcon name="sun"/></span><span className="portal-logo-light"><PortalIcon name="moon"/></span></button>;
@@ -480,6 +578,10 @@ function PortalThemeToggle() {
 
 function PortalIcon({ name }: { name: string }) {
   const paths: Record<string, ReactNode> = {
+    check: <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
+    award: <><circle cx="12" cy="9" r="6"/><path d="m8 14-2 8 6-3 6 3-2-8"/></>,
+    user: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></>,
+    card: <><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></>,
     home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>,
     training: <><path d="M4 6v12M2 8v8M20 6v12M22 8v8M4 12h16"/><path d="M8 9v6m8-6v6"/></>,
     progress: <><path d="M4 19V5m0 14h17"/><path d="m7 15 4-4 3 2 6-7"/><path d="M16 6h4v4"/></>,
@@ -492,54 +594,69 @@ function PortalIcon({ name }: { name: string }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name] ?? paths.more}</svg>;
 }
 
-function PortalHome({ user, dependents, studentId }: { user: User; dependents: Dependent[]; studentId: string }) {
-  const [academic, setAcademic] = useState<Academic | null>(null);
-  const [schedule, setSchedule] = useState<ScheduleData | null>(null);
-  const [achievements, setAchievements] = useState<AchievementData | null>(null);
-  const [events, setEvents] = useState<SchoolEvent[] | null>(null);
-  const [notifications, setNotifications] = useState<PortalNotification[]>([]);
-  const [loadMessage, setLoadMessage] = useState("");
+function GraduationBelt({ color }: { color: string | null }) {
+  const backgroundColor = color && /^#[0-9a-f]{6}$/i.test(color) ? color : undefined;
+  return <div aria-hidden="true" className="portal-belt" style={{ backgroundColor }}/>;
+}
+
+function JourneyOverview({ academic, schedule, studentId }: { academic: Academic; schedule: ScheduleData | null; studentId: string }) {
+  const [selection, setSelection] = useState("");
+  const active = academic.enrollments.filter(item => item.status === "active");
+  const current = active.find(item => item.id === selection) ?? active[0];
+  const grade = current?.graduation;
+  const next = schedule?.nextClass;
+  const root = `/portal/alunos/${encodeURIComponent(studentId)}`;
+  const attendance = academic.attendance;
+  return <div className="portal-overview-grid">
+    <section className="portal-journey">
+      <div className="portal-section-heading">
+        <span className="eyebrow">Minha graduação</span>
+        {active.length > 1 && <select aria-label="Modalidade da graduação" value={current.id} onChange={event => setSelection(event.target.value)}>
+          {active.map(item => <option value={item.id} key={item.id}>{item.disciplineName}</option>)}
+        </select>}
+      </div>
+      <h2>{grade?.name ?? (current ? "Graduação ainda não registrada" : "Sem matrícula ativa")}</h2>
+      {current && <p>{current.disciplineName} · Desde {formatDate(current.startDate)}</p>}
+      {grade && <GraduationBelt color={grade.color}/>}
+      <a href={root + "/progresso/" + (current ? "?modalidade=" + encodeURIComponent(current.disciplineId) : "")}>Minha evolução →</a>
+    </section>
+    <a className="portal-overview-card portal-next" href={root + "/horarios/"}>
+      <span className="eyebrow"><PortalIcon name="calendar"/> Próxima aula</span>
+      <strong>{next ? formatDate(next.date) : schedule ? "Sem aula agendada" : "Agenda indisponível"}</strong>
+      {next && <span>{next.disciplineName} · {next.startsAt}</span>}
+      <span>Ver agenda →</span>
+    </a>
+    <a className="portal-overview-card" href={root + "/frequencia/"}>
+      <span className="eyebrow"><PortalIcon name="check"/> Frequência neste mês</span>
+      <strong>{attendance.monthlyPercentage === null ? "Sem registros" : formatPercentage(attendance.monthlyPercentage)}</strong>
+      <span>{attendance.monthlyAttended} de {attendance.monthlyRecorded} chamadas · {attendance.attended} presenças no total</span>
+    </a>
+  </div>;
+}
+
+function PortalHome({ data }: { data: Screen }) {
+  const { auth: {user}, dependents, selectedStudentId: studentId, academic, schedule, achievements, events } = data;
   const selected = dependents.find(item => item.id === studentId);
-
-  useEffect(() => {
-    let cancelled = false;
-    setAcademic(null); setSchedule(null); setAchievements(null); setEvents(null); setNotifications([]); setLoadMessage("");
-    if (!selected?.academicAccess) return () => { cancelled = true; };
-    const student = encodeURIComponent(studentId);
-    void api<Academic>(`dependents/${student}/academic`).then(data => { if (!cancelled) setAcademic(data); })
-      .catch((error: unknown) => { if (!cancelled) setLoadMessage(error instanceof Error ? error.message : "Resumo acadêmico indisponível."); });
-    void api<ScheduleData>(`dependents/${student}/schedule`).then(data => { if (!cancelled) setSchedule(data); })
-      .catch((error: unknown) => { if (!cancelled) setLoadMessage(error instanceof Error ? error.message : "Agenda indisponível."); });
-    void api<AchievementData>(`dependents/${student}/achievements`).then(data => { if (!cancelled) setAchievements(data); })
-      .catch((error: unknown) => { if (!cancelled) setLoadMessage(error instanceof Error ? error.message : "Conquistas indisponíveis."); });
-    void api<SchoolEvent[]>(`dependents/${student}/events`).then(data => { if (!cancelled) setEvents(data); })
-      .catch(() => { /* Use the existing events page for status and retries. */ });
-    void api<{ items: PortalNotification[] }>("notifications").then(data => { if (!cancelled) setNotifications(data.items.slice(0, 3)); })
-      .catch(() => { /* Notification access is also available from the dedicated inbox. */ });
-    return () => { cancelled = true; };
-  }, [selected?.academicAccess, studentId]);
-
+  const notifications = data.inbox?.items.slice(0,3) ?? [];
   const upcoming = events?.filter(item => Date.parse(item.startsAt) >= Date.now())
     .sort((a,b) => a.startsAt.localeCompare(b.startsAt)).slice(0,3);
   return <>
     <div className="portal-welcome">
-      <div><p className="eyebrow">Seu painel</p><h1>Olá, {user.name.split(/\s+/)[0]}</h1></div>
+      <div><p className="eyebrow">Minha jornada</p><h1>{selected?.academicAccess ? "Bom treino" : "Olá"}, {user.name.split(/\s+/)[0]}</h1></div>
       {selected?.academicAccess && <div className="portal-selected-summary"><small>Perfil selecionado</small>
         <a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>{selected.preferredName || selected.fullName} ↗</a>
       </div>}
     </div>
     {selected?.academicAccess ? <>
-      {!academic ? <p role={loadMessage ? "alert" : "status"}>{loadMessage || "Carregando seu resumo…"}</p> : <>
-        <div className="portal-overview-grid">
-          <article className="portal-overview-card"><span className="eyebrow">Aulas frequentadas</span><strong>{academic.attendance.attended}</strong><span>{academic.attendance.monthlyPercentage === null ? "Sem registros neste mês" : `${formatPercentage(academic.attendance.monthlyPercentage)} neste mês`}</span></article>
-          <article className="portal-overview-card"><span className="eyebrow">Modalidades ativas</span><strong>{academic.enrollments.filter(item => item.status === "active").length}</strong><span>Conforme cadastro escolar</span></article>
-          <article className="portal-overview-card"><span className="eyebrow">Próxima aula</span><strong>{schedule?.nextClass ? formatDate(schedule.nextClass.date) : "—"}</strong><span>{schedule?.nextClass ? `${schedule.nextClass.disciplineName} · ${schedule.nextClass.startsAt}` : schedule ? "Sem aula agendada" : "Consultando agenda"}</span></article>
-        </div>
+      {academic && <>
+        <JourneyOverview key={studentId} academic={academic} schedule={schedule} studentId={studentId}/>
         <section className="portal-home-section"><div className="portal-section-heading"><h2>Suas modalidades</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/progresso/`}>Ver evolução</a></div>
           {academic.enrollments.length ? <div className="portal-modality-list">{academic.enrollments.map(item => <article className="portal-modality-card" key={item.id}>
             <div className="portal-modality-top">
-              {/krav|bukan|shen.?zhen|kung.?fu/i.test(item.disciplineName) && <img alt="" width="42" height="42"
-                src={/krav|bukan/i.test(item.disciplineName) ? "/branding/krav-maga-bukan-vertical.webp" : "/branding/shen-zhen-tao-symbol-dark.webp"} />}
+              {/krav|bukan|shen.?zhen|kung.?fu/i.test(item.disciplineName) && (/krav|bukan/i.test(item.disciplineName)
+                ? <img alt="" width="42" height="42" src="/branding/krav-maga-bukan-vertical.webp"/>
+                : <><img className="portal-logo-dark" alt="" width="42" height="42" src="/branding/shen-zhen-tao-symbol-dark.webp"/>
+                    <img className="portal-logo-light" alt="" width="42" height="42" src="/branding/shen-zhen-tao-symbol-light.webp"/></>)}
               <div><span className={`portal-status portal-status-${item.status}`}>{item.status === "active" ? "Matrícula ativa" : item.status === "suspended" ? "Suspensa" : "Encerrada"}</span><h3>{item.disciplineName}</h3></div></div>
             <p><span>Graduação atual</span><strong>{item.graduation?.name ?? "Ainda não registrada"}</strong></p>
             <p><span>Início</span><strong>{formatDate(item.startDate)}</strong></p>
@@ -547,7 +664,7 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
         </section>
         <div className="portal-home-columns">
           <section className="portal-home-section"><div className="portal-section-heading"><h2>Conquistas recentes</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/conquistas/`}>Ver todas</a></div>
-            {achievements ? achievements.awards.length ? <ul className="portal-home-list">{achievements.awards.slice(0, 3).map(item => <li key={item.id}><span aria-hidden="true">{achievementSymbols[item.definition.icon] ?? "✦"}</span><div><strong>{item.definition.name}</strong><small>{formatDate(item.awardedOn)}</small></div></li>)}</ul> : <p className="portal-empty">Ainda não há conquistas registradas.</p> : <p role="status">Carregando conquistas…</p>}
+            {achievements ? achievements.awards.length ? <ul className="portal-home-list">{achievements.awards.slice(0, 3).map(item => <li key={item.id}><span aria-hidden="true">{achievementSymbols[item.definition.icon] ?? "✦"}</span><div><strong>{item.definition.name}</strong><small>{formatDate(item.awardedOn)}</small></div></li>)}</ul> : <p className="portal-empty">Ainda não há conquistas registradas.</p> : null}
           </section>
           <section className="portal-home-section"><div className="portal-section-heading"><h2>Avisos recentes</h2><a href="/portal/notifications/">Ver notificações</a></div>
             {notifications.length ? <ul className="portal-home-list">{notifications.map(item => <li key={item.id}><span aria-hidden="true">•</span><div><strong>{item.title}</strong><small>{item.studentName} · {new Date(item.createdAt).toLocaleDateString("pt-BR")}</small><a href={item.href}>{item.message}</a></div></li>)}</ul> : <p className="portal-empty" role="status">Não há avisos recentes para este perfil.</p>}
@@ -564,29 +681,25 @@ function PortalHome({ user, dependents, studentId }: { user: User; dependents: D
           <a href={`/portal/alunos/${encodeURIComponent(studentId)}/frequencia/`}><PortalIcon name="calendar"/><span>Histórico de frequência</span></a>
         </div></section>
       </>}
-    </> : <div className="portal-card portal-empty" role="status">{selected ? "Este perfil não tem acesso acadêmico habilitado." : "A escola ainda não vinculou um aluno a esta conta."} Se precisar de ajuda, fale com a secretaria.</div>}
+    </> : selected?.financialAccess ? <div className="portal-card"><h2>Financeiro da família</h2><p>Consulte planos, cobranças e pagamentos dos dependentes autorizados.</p></div> : <div className="portal-card portal-empty" role="status">{selected ? "Este perfil não tem acesso acadêmico habilitado." : "A escola ainda não vinculou um aluno a esta conta."} Se precisar de ajuda, fale com a secretaria.</div>}
   </>;
 }
 
 
-function ContractRequests({ studentId, csrf }: { studentId: string; csrf: string }) {
-  type Overview = { contracts: Contract[]; requests: Array<{ id: string; type: string; description: string; status: string }> };
-  const [data, setData] = useState<Overview | null>(null);
+function ContractRequests({ studentId, csrf, initial }: { studentId: string; csrf: string; initial: ContractOverview }) {
+  const [data, setData] = useState(initial);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const path = `dependents/${encodeURIComponent(studentId)}/contract`;
-  const refresh = () => api<Overview>(path).then(setData);
-  useEffect(() => { void refresh().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Contrato indisponível.")); }, [studentId]);
-  const pending = data?.requests.find((request) => request.status === "pending");
+  const refresh = () => api<ContractOverview>(path).then(setData);
+  const pending = data.requests.find((request) => request.status === "pending");
   return <section className="portal-card"><h2>Plano e solicitações</h2>
-    {!data ? <p role="status">Carregando contrato…</p> : <>
       {data.contracts.length ? data.contracts.map((contract, index) => <div key={`${contract.planName}:${contract.startsOn}:${index}`}><h3>{contract.planName}</h3><p>Vigência: {formatDate(contract.startsOn)}{contract.endsOn ? ` até ${formatDate(contract.endsOn)}` : ""}</p>{contract.modalities.map((modality) => <div key={modality.disciplineId}><strong>{modality.name}: {modality.weeklyLessons} aula(s) por semana</strong><ul>{modality.slots.map((slot, slotIndex) => <li key={`${slot.weekday}:${slot.startsAt}:${slotIndex}`}>{slot.className} · {weekdayName(slot.weekday)} {slot.startsAt}–{slot.endsAt}</li>)}</ul></div>)}</div>) : <p>Não há contrato vigente registrado.</p>}
       {pending ? <div><p>Solicitação pendente: {pending.description}</p><button className="button" disabled={busy} onClick={() => { setBusy(true); setMessage(""); void api(`${path}/requests/${encodeURIComponent(pending.id)}/cancel`, { method: "POST", headers: { "X-CSRF-Token": csrf } }).then(refresh).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Não foi possível cancelar.")).finally(() => setBusy(false)); }}>Cancelar solicitação</button></div> : <form onSubmit={(event) => { event.preventDefault(); const values = new FormData(event.currentTarget); setBusy(true); setMessage(""); void api(`${path}/requests`, { method: "POST", headers: { "X-CSRF-Token": csrf }, body: JSON.stringify({ type: values.get("type"), description: values.get("description") }) }).then(refresh).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Não foi possível solicitar.")).finally(() => setBusy(false)); }}>
         <label>O que deseja alterar?<select name="type"><option value="plan">Plano</option><option value="modalities">Modalidades</option><option value="schedule">Dias e horários</option></select></label>
         <label>Descreva a mudança<textarea name="description" required maxLength={2000}/></label><button className="button" disabled={busy}>Enviar para análise</button>
       </form>}
       {data.requests.filter((request) => request.status !== "pending").length > 0 && <ul>{data.requests.filter((request) => request.status !== "pending").map((request) => <li key={request.id}>{request.description} · {({ approved: "Aprovada", rejected: "Rejeitada", canceled: "Cancelada" } as Record<string, string>)[request.status] ?? request.status}</li>)}</ul>}
-    </>}
     {message && <p role="alert">{message}</p>}
   </section>;
 }
@@ -594,21 +707,52 @@ function ContractRequests({ studentId, csrf }: { studentId: string; csrf: string
 function formatDate(value: string) { return value.split("-").reverse().join("/"); }
 
 type PortalNotification = { id:string; studentId:string; studentName:string; category:string; title:string; message:string; href:string; createdAt:string; readAt:string|null };
-function NotificationBell() {
-  const [count,setCount]=useState<number|null>(null);
-  useEffect(()=>{void api<{unreadCount:number}>("notifications").then(data=>setCount(data.unreadCount)).catch(()=>setCount(null));},[]);
+function NotificationBell({count}: {count: number | null}) {
   return <a className="portal-notification-link" href="/portal/notifications/" aria-label={count===null?"Notificações":`Notificações, ${count} não lidas`}>
     <PortalIcon name="bell"/><span>Notificações</span>{count !== null && count > 0 && <span className="portal-notification-count">{count > 99 ? "99+" : count}</span>}
   </a>;
 }
-function NotificationCenter({csrf}:{csrf:string}) {
-  const [items,setItems]=useState<PortalNotification[]>([]),[unreadOnly,setUnreadOnly]=useState(false),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
-  const load=()=>api<{items:PortalNotification[];unreadCount:number}>(`notifications${unreadOnly?"?unread=true":""}`).then(data=>setItems(data.items));
-  useEffect(()=>{void load().catch((error:unknown)=>setMessage(error instanceof Error?error.message:"Notificações indisponíveis."));},[unreadOnly]);
+function NotificationCenter({csrf, initial}:{csrf:string; initial:PortalNotification[]}) {
+  const [items,setItems] = useState(initial);
+  const [unreadOnly,setUnreadOnly] = useState(false);
+  const [message,setMessage] = useState("");
+  const [busy,setBusy] = useState(false);
+  async function load(filter = unreadOnly) {
+    const result = await api<Inbox>(filter ? "notifications?unread=true" : "notifications");
+    setItems(result.items);
+  }
+  async function toggleFilter() {
+    setBusy(true);
+    setMessage("");
+    try {
+      await load(!unreadOnly);
+      setUnreadOnly(!unreadOnly);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível filtrar os avisos.");
+    } finally { setBusy(false); }
+  }
   async function mark(id:string){setBusy(true);setMessage("");try{await api(`notifications/read/${encodeURIComponent(id)}`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await load();}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível marcar como lida.");}finally{setBusy(false);}}
   async function markAll(){setBusy(true);setMessage("");try{await api("notifications/read-all",{method:"POST",headers:{"X-CSRF-Token":csrf}});await load();}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível marcar todas como lidas.");}finally{setBusy(false);}}
-  return <><div className="portal-toolbar"><label><input type="checkbox" checked={unreadOnly} onChange={event=>setUnreadOnly(event.target.checked)}/> Somente não lidas</label><button className="button" disabled={busy||!items.some(item=>!item.readAt)} onClick={()=>void markAll()}>Marcar todas como lidas</button></div>
-    {items.length?<ul className="portal-record-list">{items.map(item=><li className="portal-card" key={item.id}><strong>{item.title}</strong><span>{item.studentName} · {new Date(item.createdAt).toLocaleString("pt-BR")}</span><p>{item.message}</p><div className="portal-toolbar"><a href={item.href}>Abrir informação</a>{!item.readAt&&<button className="button" disabled={busy} onClick={()=>void mark(item.id)}>Marcar como lida</button>}<span>{item.readAt?"Lida":"Não lida"}</span></div></li>)}</ul>:<p role="status">Não há notificações neste filtro.</p>}
+  return <><div className="portal-toolbar portal-inbox-tools">
+    <button type="button" role="switch" aria-checked={unreadOnly} className="portal-unread" disabled={busy} onClick={toggleFilter}>
+      <span aria-hidden="true"/>Somente não lidas
+    </button><button className="button" disabled={busy||!items.some(item=>!item.readAt)} onClick={()=>void markAll()}>Marcar todas como lidas</button></div>
+    {items.length ? <ul className="portal-record-list portal-inbox-list">
+      {items.map(item => <li className="portal-card" key={item.id}>
+        <div>
+          <strong>{item.title}</strong>
+          <p>{item.message}</p>
+          <small>{item.studentName} · {new Date(item.createdAt).toLocaleString("pt-BR")}</small>
+        </div>
+        <div className="portal-inbox-actions">
+          <a href={item.href}>Abrir informação ↗</a>
+          {item.readAt ? <span><PortalIcon name="check"/> Lida</span> :
+            <button type="button" disabled={busy} onClick={() => void mark(item.id)}>
+              Marcar como lida
+            </button>}
+        </div>
+      </li>)}
+    </ul> : <p role="status">Não há notificações neste filtro.</p>}
     {message&&<p role="alert">{message}</p>}</>;
 }
 
@@ -669,20 +813,12 @@ function eventTypeLabel(eventType: string) {
   return eventType === "initial" ? "Graduação inicial" : eventType === "correction" ? "Correção registrada" : "Promoção";
 }
 
-function AcademicNavigation({ studentId }: { studentId: string }) {
-  const root = `/portal/alunos/${encodeURIComponent(studentId)}`;
-  return <nav className="portal-academic-nav" aria-label="Informações acadêmicas">
-    <a href={`${root}/`}>Resumo</a><a href={`${root}/carteirinha/`}>Minha Carteirinha</a><a href={`${root}/frequencia/`}>Minha frequência</a>
-    <a href={`${root}/horarios/`}>Meus horários</a><a href={`${root}/progresso/`}>Minha progressão</a><a href={`${root}/conquistas/`}>Minhas Conquistas</a><a href={`${root}/eventos/`}>Eventos</a><a href={`${root}/certificados/`}>Meus certificados</a><a href={`${root}/biblioteca/`}>Minha biblioteca</a>
-  </nav>;
-}
-
-function LibraryPage({data,message,studentId,csrf,onRefresh}:{data:LibraryData|null;message:string;studentId:string;csrf:string;onRefresh:()=>Promise<void>}) {
+function LibraryPage({data,studentId,csrf,onRefresh}:{data:LibraryData|null;studentId:string;csrf:string;onRefresh:()=>Promise<void>}) {
   const [routineMessage,setRoutineMessage]=useState(""),[busy,setBusy]=useState(false);
   async function start(routine:TrainingRoutine,disciplineId:string){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions`,{method:"POST",headers:{"X-CSRF-Token":csrf},body:JSON.stringify({routineId:routine.id,disciplineId})});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível iniciar a rotina.");}finally{setBusy(false);}}
   async function complete(session:TrainingSession,exerciseId:string){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions/${encodeURIComponent(session.id)}/exercises/${encodeURIComponent(exerciseId)}/complete`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível registrar o exercício.");}finally{setBusy(false);}}
   async function finish(session:TrainingSession){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions/${encodeURIComponent(session.id)}/finish`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível concluir a rotina.");}finally{setBusy(false);}}
-  if (!data) return <p role={message?"alert":"status"}>{message||"Carregando biblioteca…"}</p>;
+  if (!data) return null;
   if (!data.available) return <><h2>Minha biblioteca</h2><article className="portal-access-state" role="status">
     <span className="eyebrow">Treinos e materiais</span>
     <h3>Conteúdo da escola</h3>
@@ -734,10 +870,9 @@ function inlineMarkdown(source:string):React.ReactNode[]{
   if(cursor<source.length)result.push(source.slice(cursor));return result;
 }
 
-function AcademicDashboard({ academic, studentId }: { academic: Academic; studentId: string }) {
+function AcademicDashboard({ academic }: { academic: Academic }) {
   const assignedClasses = [...new Map(academic.classes.map((item) => [item.classId, item])).values()];
   return <>
-    <AcademicNavigation studentId={studentId}/>
     <div className="portal-grid portal-summary">
       <article className="portal-card"><span className="eyebrow">Aulas frequentadas</span><strong>{academic.attendance.attended}</strong><p>Presenças registradas, incluindo atrasos.</p></article>
       <article className="portal-card"><span className="eyebrow">Chamadas contabilizadas</span><strong>{academic.attendance.recorded}</strong><p>Presenças, atrasos e faltas registradas.</p></article>
@@ -775,17 +910,27 @@ function AttendancePage({ academic, attendance }: { academic: Academic; attendan
   const items = attendance?.items.filter((item) => !disciplineId || item.disciplineId === disciplineId) ?? [];
   const selectedSummary = disciplineId ? academic.enrollments.find((item) => item.disciplineId === disciplineId)?.attendance : academic.attendance;
   return <>
-    <h2>Minha frequência</h2>
     <label className="portal-filter">Filtrar por modalidade
       <select value={disciplineId} onChange={(event) => setDisciplineId(event.currentTarget.value)}>
         <option value="">Todas as modalidades</option>
         {[...new Map(academic.enrollments.map((item) => [item.disciplineId, item])).values()].map((item) => <option key={item.disciplineId} value={item.disciplineId}>{item.disciplineName}</option>)}
       </select>
     </label>
-    <div className="portal-card" aria-live="polite"><strong>{selectedSummary?.monthlyPercentage == null ? "Sem registros neste mês" : `${formatPercentage(selectedSummary.monthlyPercentage)} neste mês`}</strong>
-      <p>{selectedSummary?.attended ?? 0} presenças em {selectedSummary?.recorded ?? 0} chamadas contabilizadas.</p></div>
+    <div className="portal-grid portal-summary" aria-live="polite">
+      <article className="portal-card">
+        <span className="eyebrow">Neste mês</span>
+        <strong>{selectedSummary?.monthlyPercentage == null ? "Sem registros" : formatPercentage(selectedSummary.monthlyPercentage)}</strong>
+        {selectedSummary?.monthlyPercentage != null && <progress aria-label="Frequência do mês" value={selectedSummary.monthlyPercentage} max={100}/>}
+      </article>
+      <article className="portal-card">
+        <span className="eyebrow">Total de presenças</span>
+        <strong>{selectedSummary?.attended ?? 0}</strong>
+        <p>Em {selectedSummary?.recorded ?? 0} chamadas contabilizadas.</p>
+      </article>
+    </div>
     <p className="portal-help">O cálculo usa somente chamadas registradas de aulas realizadas. Aulas futuras, canceladas, sem chamada e justificadas não entram como falta.</p>
-    {!attendance ? <p role="status">Carregando frequência…</p> : items.length ? <ul className="portal-record-list">{items.map((item, index) => <li className="portal-card" key={`${item.date}:${item.startsAt}:${item.className}:${index}`}>
+    <h2>Histórico de frequência</h2>
+    {!attendance ? null : items.length ? <ul className="portal-record-list">{items.map((item, index) => <li className="portal-card" key={`${item.date}:${item.startsAt}:${item.className}:${index}`}>
       <span>{item.disciplineName} · {item.className}</span><strong>{attendanceLabel(item.status)}</strong>
       <time dateTime={`${item.date}T${item.startsAt}`}>{formatDate(item.date)} às {item.startsAt}</time>
     </li>)}</ul> : <p className="portal-empty" role="status">Não há chamadas registradas para esta seleção.</p>}
@@ -798,11 +943,12 @@ function SchedulePage({ academic, schedule }: { academic: Academic; schedule: Sc
   for (const item of academic.classes) byClass.set(item.classId, [...(byClass.get(item.classId) ?? []), item]);
   return <>
     <h2>Meus horários</h2>
+    {schedule && <ClassCalendar lessons={schedule.upcoming} next={schedule.nextClass}/>}
     {schedule?.nextClass ? <article className="portal-card portal-next-class"><span className="eyebrow">Próxima aula</span>
       <h3>{schedule.nextClass.disciplineName} · {schedule.nextClass.className}</h3>
       <p>{formatDate(schedule.nextClass.date)} · {schedule.nextClass.startsAt}–{schedule.nextClass.endsAt}</p>
       {schedule.nextClass.location && <p>{schedule.nextClass.location}</p>}
-    </article> : schedule ? <p className="portal-empty" role="status">Não há próxima aula agendada para as turmas vinculadas.</p> : <p role="status">Carregando horários…</p>}
+    </article> : schedule ? <p className="portal-empty" role="status">Não há próxima aula agendada para as turmas vinculadas.</p> : null}
     <h2>Turmas vinculadas</h2>
     {byClass.size ? <div className="portal-grid">{[...byClass.entries()].map(([id, sessions]) => <article className="portal-card" key={id}>
       <h3>{sessions[0].disciplineName} · {sessions[0].className}</h3>
@@ -821,20 +967,21 @@ function SchedulePage({ academic, schedule }: { academic: Academic; schedule: Sc
 function ProgressionPage({ progression }: { progression: ProgressionData | null }) {
   const [disciplineId, setDisciplineId] = useState("");
   const modalities = progression?.modalities ?? [];
-  const selected = disciplineId || modalities[0]?.disciplineId || "";
+  const requested = new URLSearchParams(location.search).get("modalidade");
+  const selected = disciplineId || modalities.find(item => item.disciplineId === requested)?.disciplineId || modalities[0]?.disciplineId || "";
   const current = modalities.find((item) => item.disciplineId === selected);
   const events = progression?.events.filter((item) => item.disciplineId === selected) ?? [];
   return <>
-    <h2>Minha progressão</h2>
-    {!progression ? <p role="status">Carregando graduações…</p> : modalities.length ? <>
+    {!progression ? null : modalities.length ? <>
       <label className="portal-filter">Modalidade
         <select value={selected} onChange={(event) => setDisciplineId(event.currentTarget.value)}>
           {modalities.map((item) => <option key={item.disciplineId} value={item.disciplineId}>{item.disciplineName}</option>)}
         </select>
       </label>
-      <article className="portal-card"><span className="eyebrow">Graduação atual · {current?.disciplineName}</span>
+      <article className="portal-card portal-grade"><div><span className="eyebrow">Graduação atual · {current?.disciplineName}</span>
         <h3>{current?.current?.name ?? "Ainda não registrada"}</h3>
-        {current?.current && <p>Registro em {formatDate(current.current.date)}</p>}
+        {current?.current && <p>Registro em {formatDate(current.current.date)}</p>}</div>
+        {current?.current && <GraduationBelt color={current.current.color}/>}
       </article>
       <AssessmentHistory assessments={progression.assessments.filter((item) => item.disciplineId === selected)} />
       <h2>Histórico de graduações</h2>
@@ -863,7 +1010,7 @@ function AssessmentHistory({ assessments }: { assessments: SharedAssessment[] })
   }
   const comparable = [...series.entries()].filter(([, item]) => item.entries.length > 1);
   return <section>
-    <h2>Minha Evolução</h2>
+    <h2>Avaliações compartilhadas</h2>
     {assessments.length === 0 ? <p className="portal-empty">Ainda não há avaliações compartilhadas nesta modalidade.</p> :
       <ol className="portal-record-list">{assessments.map((item) => <li className="portal-card" key={item.id}>
         <h3>{item.template.name}</h3>
@@ -899,7 +1046,7 @@ function AchievementsPage({ data, academic }: { data: AchievementData | null; ac
         {modalities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </label>
-    {!data ? <p role="status">Carregando conquistas…</p> : <>
+    {!data ? null : <>
       <h3>Conquistas recebidas</h3>
       {data.awards.filter(item => visible(item.definition.disciplineId)).length ?
         <ol className="portal-record-list">{data.awards.filter(item => visible(item.definition.disciplineId)).map(item =>
@@ -922,7 +1069,7 @@ function SchoolEventsPage({data,studentId,csrf,financialAccess,busy,setBusy,setM
   const [discipline,setDiscipline]=useState("");
   const modalities=Array.from(new Map(data?.flatMap(item=>item.disciplineId?[ [item.disciplineId,{id:item.disciplineId,name:item.disciplineName??"Modalidade"}] ]:[])??[]).values());
   async function request(event:SchoolEvent){setBusy(true);setMessage("");try{await api(`dependents/${encodeURIComponent(studentId)}/events/${encodeURIComponent(event.id)}/registrations`,{method:"POST",headers:{"X-CSRF-Token":csrf},body:JSON.stringify({studentId})});setMessage("Solicitação de inscrição enviada para aprovação.");await refresh();}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível solicitar a inscrição.");}finally{setBusy(false);}}
-  if(!data)return <p role="status">Carregando eventos…</p>;
+  if (!data) return null;
   const now=Date.now();const visible=data.filter(item=>!discipline||!item.disciplineId||item.disciplineId===discipline);
   const label=(event:SchoolEvent)=>event.registration?.participationConfirmedAt?"Participação confirmada":event.registration?.attendanceStatus==="absent"?"Ausência registrada":event.registration?.status==="pending"?"Aguardando aprovação":event.registration?.status==="confirmed"?"Inscrição confirmada":event.registration?.status==="rejected"?"Inscrição recusada":event.registration?.status==="canceled"?"Inscrição cancelada":null;
   return <section><h2>Eventos</h2><label className="portal-filter">Modalidade<select value={discipline} onChange={e=>setDiscipline(e.currentTarget.value)}><option value="">Todas</option>{modalities.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{visible.length===0&&<p className="portal-empty" role="status">Não há eventos disponíveis para este perfil.</p>}<div className="portal-grid">{visible.map(event=>{const status=label(event);const opens=Date.parse(event.registrationOpensAt),closes=Date.parse(event.registrationClosesAt);const full=event.capacity!==null&&event.confirmedCount>=event.capacity;const available=event.state==="published"&&!status&&now>=opens&&now<=closes&&!full;return <article className="portal-card" key={event.id}><span className="eyebrow">{event.eventType}</span><h3>{event.name}</h3>{event.description&&<p>{event.description}</p>}<p><time dateTime={event.startsAt}>{new Date(event.startsAt).toLocaleString("pt-BR")}</time> – {new Date(event.endsAt).toLocaleString("pt-BR")}</p>{event.location&&<p>Local: {event.location}</p>}<p>{event.capacity===null?"Sem limite de vagas":`${event.confirmedCount}/${event.capacity} vagas confirmadas`}{full?" · Lotado":""}</p><p>{event.paid?financialAccess?`Participação paga · R$ ${(event.priceCents/100).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:"Participação paga":"Participação gratuita"}</p>{status?<p role="status">{status}</p>:available?<button type="button" className="button" disabled={busy} onClick={()=>void request(event)}>Solicitar inscrição</button>:<p className="portal-empty" role="status">{event.state==="canceled"?"Evento cancelado":event.state==="completed"?"Evento concluído":full?"Sem vagas":now<opens?"Inscrições ainda não abriram":"Inscrições encerradas"}</p>}</article>;})}</div></section>;
@@ -948,7 +1095,7 @@ function SchoolCertificatesPortalPage({ certificates, studentId }: { certificate
   }
   return <section><h2>Meus certificados</h2><p>Os certificados e seus arquivos são exclusivos da conta com autorização acadêmica. O acesso não depende da situação das mensalidades.</p>
     {message && <p role="alert">{message}</p>}
-    {!certificates ? <p role="status">Carregando certificados…</p> : certificates.length ? <ul className="portal-record-list">{certificates.map(item => <li className="portal-card" key={item.id}>
+    {!certificates ? null : certificates.length ? <ul className="portal-record-list">{certificates.map(item => <li className="portal-card" key={item.id}>
       <strong>{item.certificateTitle}</strong><span>{item.eventName} · {formatDate(item.eventDate)}</span>
       <span>{item.certificateType === "participation" ? "Participação" : "Conclusão"} · {item.workloadHours} horas</span>
       <span role="status">{item.status === "active" ? "Válido" : "Revogado"}</span>

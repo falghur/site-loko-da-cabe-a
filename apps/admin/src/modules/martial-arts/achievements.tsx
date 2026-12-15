@@ -1,8 +1,10 @@
+import { useStudentSearch } from "./student-search";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, Heart, Medal, Shield, Star, Target } from "lucide-react";
+import { Award, Heart, Medal, Shield, Star, Target, X } from "lucide-react";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
 import { adminRequest, type Identity, type Organization } from "../../lib/auth-api";
+import { Modal } from "../../components/modal";
 import { SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, SchoolTabs } from "./school-ui";
 
 type Rule = "manual" | "attendance" | "practice_days" | "graduation" | "multiple_modalities";
@@ -11,6 +13,10 @@ type AwardRecord = { id: string; definition: Definition; awardedOn: string; mess
 type Option = { id: string; name: string };
 
 const icons = { Award, Medal, Star, Shield, Heart, Target };
+const iconLabels = { Award: "Distintivo", Medal: "Medalha", Star: "Estrela", Shield: "Escudo", Heart: "Coração", Target: "Alvo" };
+// PortalApp renders text symbols instead of Lucide icons.
+const portalSymbols: Record<string, string> = { Award: "✦", Medal: "✧", Star: "★", Shield: "⬡", Heart: "♥", Target: "◎" };
+
 const blank = (): Definition => ({ id: "", name: "", description: "", icon: "Award", disciplineId: null, audience: "all", rule: "manual", threshold: 1, hidden: false, state: "draft", revision: 0 });
 const ruleLabels: Record<Rule, string> = { manual: "Reconhecimento manual", attendance: "Presenças oficiais", practice_days: "Dias de prática registrados", graduation: "Graduações registradas", multiple_modalities: "Modalidades ativas" };
 const audienceLabels = { all: "Todos", adult: "Adultos", child: "Crianças" };
@@ -29,7 +35,9 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
   const client = useQueryClient();
   const [activeTab, setActiveTab] = useState("catalog");
   const [editorOpen, setEditorOpen] = useState(false);
+  const [correction, setCorrection] = useState<AwardRecord | null>(null);
   const [draft, setDraft] = useState(blank);
+  const studentSearch = useStudentSearch();
   const [studentId, setStudentId] = useState("");
   const [achievementId, setAchievementId] = useState("");
   const [awardedOn, setAwardedOn] = useState("");
@@ -48,6 +56,12 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
     return (stateFilter === "all" || item.state === stateFilter) && (ruleFilter === "all" || item.rule === ruleFilter)
       && (!query || `${item.name} ${item.description}`.toLocaleLowerCase("pt-BR").includes(query));
   });
+
+  function closeOverlay() {
+    setEditorOpen(false);
+    setCorrection(null);
+    setNotice("");
+  }
 
   async function mutate(url: string, method: string, body: unknown, success: string): Promise<boolean> {
     setBusy(true); setNotice("");
@@ -75,10 +89,10 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
   async function correct(item: AwardRecord, event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    await mutate(root + "/awards/" + item.id, "PUT", {
+    if (await mutate(root + "/awards/" + item.id, "PUT", {
       revision: item.revision, revoked: values.get("revoked") === "on", awardedOn: String(values.get("awardedOn")),
       message: String(values.get("message")), privateJustification: String(values.get("privateJustification")),
-    }, "Correção registrada.");
+    }, "Correção registrada.")) setCorrection(null);
   }
 
   if (definitions.isPending || options.isPending) return <Loading>Carregando conquistas e progresso…</Loading>;
@@ -89,12 +103,12 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     <PageHeading title="Conquistas verificadas" description="Regras usam registros oficiais. Reconhecimentos manuais exigem justificativa e permanecem auditados; não há recompensas autorrelatadas." />
     <SchoolTabs label="Gestão de conquistas" items={tabs} active={activeTab} onChange={setActiveTab} idPrefix="achievements" />
-    {notice && <p role="status" aria-live="polite">{notice}</p>}
+    {notice && !editorOpen && !correction && <p role="status" aria-live="polite">{notice}</p>}
 
     <SchoolTabPanel id="achievements-panel-catalog" tabId="achievements-tab-catalog" active={activeTab === "catalog"}>
       <section className="school-panel">
         <div className="school-section-heading"><div><h2>Catálogo</h2><p>Critérios e estado de cada conquista.</p></div>
-          <Button className="primary" onClick={() => { setDraft(blank()); setEditorOpen(true); }}>Nova conquista</Button></div>
+          <Button className="primary" onClick={() => { setDraft(blank()); setNotice(""); setEditorOpen(true); }}>Nova conquista</Button></div>
         <div className="school-filter-bar" aria-label="Filtros de conquistas">
           <label>Buscar conquista<Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome ou descrição" /></label>
           <label>Estado<Select value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="all">Todos</option><option value="draft">Rascunho</option><option value="active">Ativas</option><option value="archived">Arquivadas</option></Select></label>
@@ -107,17 +121,30 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
             <td>{ruleLabels[item.rule]}{item.rule !== "manual" && <small>Meta: {item.threshold}</small>}</td>
             <td>{item.hidden ? "Ocultar até conquistar" : "Visível no portal"}</td>
             <td><SchoolStatus tone={stateTone(item.state)}>{stateLabels[item.state]}</SchoolStatus></td>
-            <td><Button onClick={() => { setDraft(item); setEditorOpen(true); }}>Editar</Button></td>
+            <td><Button onClick={() => { setDraft(item); setNotice(""); setEditorOpen(true); }}>Editar</Button></td>
           </tr>; })}
         </SchoolTable> : <p className="school-empty-state">{search || stateFilter !== "all" || ruleFilter !== "all" ? "Nenhuma conquista corresponde a estes filtros." : "Nenhuma conquista cadastrada."}</p>}
       </section>
 
-      {editorOpen && <section className="school-panel">
-        <div className="school-section-heading"><div><h2>{draft.id ? "Editar conquista" : "Nova conquista"}</h2><p>Use apenas fontes e regras já disponíveis no sistema.</p></div><Button onClick={() => setEditorOpen(false)}>Fechar editor</Button></div>
-        <form onSubmit={event => void saveDefinition(event)}>
+      {editorOpen && <Modal drawer title={draft.id ? "Editar conquista" : "Nova conquista"} busy={busy} close={closeOverlay}>
+        <form className="achievement-editor" onSubmit={event => void saveDefinition(event)}>
           <div className="school-form-grid">
-            <label>Nome<Input required maxLength={120} value={draft.name} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></label>
-            <label>Ícone<Select value={draft.icon} onChange={event => setDraft(current => ({ ...current, icon: event.target.value }))}>{Object.keys(icons).map(name => <option key={name}>{name}</option>)}</Select></label>
+            <label className="school-form-wide">Nome<Input required maxLength={120} value={draft.name} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></label>
+            <fieldset className="school-form-wide achievement-icons">
+              <legend>Ícone</legend>
+              <div>
+                {Object.entries(icons).map(([key, Icon]) => (
+                  <label key={key}>
+                    <input type="radio" name="achievementIcon" value={key} checked={draft.icon === key}
+                      onChange={() => setDraft(current => ({ ...current, icon: key }))} />
+                    <Icon size={23} aria-hidden="true" />
+                    {iconLabels[key as keyof typeof icons]}
+                  </label>
+                ))}
+              </div>
+              <small>Prévia no portal do aluno</small>
+              <strong><span aria-hidden="true">{portalSymbols[draft.icon] ?? "✦"}</span> {draft.name.trim() || "Nome da conquista"}</strong>
+            </fieldset>
             <label className="school-form-wide">Descrição<Textarea maxLength={2000} rows={3} value={draft.description} onChange={event => setDraft(current => ({ ...current, description: event.target.value }))} /></label>
             <label>Modalidade<Select value={draft.disciplineId ?? ""} disabled={draft.rule === "multiple_modalities"} onChange={event => setDraft(current => ({ ...current, disciplineId: event.target.value || null }))}><option value="">Todas</option>{options.data.disciplines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
             <label>Público<Select value={draft.audience} onChange={event => setDraft(current => ({ ...current, audience: event.target.value as Definition["audience"] }))}><option value="all">Todos</option><option value="adult">Adultos</option><option value="child">Crianças</option></Select></label>
@@ -126,16 +153,17 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
             <label>Estado<Select value={draft.state} onChange={event => setDraft(current => ({ ...current, state: event.target.value as Definition["state"] }))}><option value="draft">Rascunho</option><option value="active">Ativa</option><option value="archived">Arquivada</option></Select></label>
             <label className="school-check-label"><input type="checkbox" checked={draft.hidden} onChange={event => setDraft(current => ({ ...current, hidden: event.target.checked }))} /> Ocultar até conquistar</label>
           </div>
-          <div className="school-action-row"><Button type="submit" className="primary" disabled={busy}>Salvar conquista</Button><Button type="button" onClick={() => setDraft(blank())}>Limpar</Button></div>
+          {notice && <p role="alert">{notice}</p>}
+          <div className="school-action-row"><Button type="submit" className="primary" disabled={busy}>Salvar conquista</Button><Button type="button" disabled={busy} onClick={() => { setNotice(""); setDraft(blank()); }}>Limpar</Button></div>
         </form>
-      </section>}
+      </Modal>}
     </SchoolTabPanel>
 
     <SchoolTabPanel id="achievements-panel-recognition" tabId="achievements-tab-recognition" active={activeTab === "recognition"}>
       <section className="school-panel">
         <h2>Registrar reconhecimento manual</h2>
         <p>Concessões manuais exigem justificativa interna. Regras automáticas continuam baseadas em progresso oficial.</p>
-        <label>Aluno<Select value={studentId} onChange={event => setStudentId(event.target.value)}><option value="">Selecione</option>{options.data.students.map(item => <option key={item.id} value={item.id}>{item.fullName}</option>)}</Select></label>
+        {studentSearch.field()}<label>Aluno<Select value={studentId} onChange={event => setStudentId(event.target.value)}><option value="">Selecione</option>{options.data.students.filter(item => item.id === studentId || studentSearch.matches(item.fullName)).map(item => <option key={item.id} value={item.id}>{item.fullName}</option>)}</Select></label>
         {studentId && <form className="school-form-grid" onSubmit={event => void grant(event)}>
           <label>Conquista manual ativa<Select required value={achievementId} onChange={event => setAchievementId(event.target.value)}><option value="">Selecione</option>{definitions.data.filter(item => item.state === "active" && item.rule === "manual").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
           <label>Data<Input required type="date" value={awardedOn} onChange={event => setAwardedOn(event.target.value)} /></label>
@@ -153,15 +181,21 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
           <td>{new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(`${item.awardedOn}T12:00:00`))}</td>
           <td>{item.source === "automatic" ? ruleLabels[item.definition.rule] : "Manual auditada"}</td>
           <td><SchoolStatus tone={item.revoked ? "neutral" : "positive"}>{item.revoked ? "Revogada" : "Válida"}</SchoolStatus></td>
-          <td>{item.source === "manual" ? <details><summary>Corrigir registro</summary><form className="school-form-grid" onSubmit={event => void correct(item, event)}>
-            <label>Data<Input name="awardedOn" type="date" required defaultValue={item.awardedOn} /></label>
-            <label>Mensagem compartilhada<Textarea name="message" maxLength={2000} rows={2} defaultValue={item.message} /></label>
-            <label>Justificativa interna<Textarea name="privateJustification" required minLength={5} maxLength={2000} rows={2} defaultValue={item.privateJustification} /></label>
-            <label className="school-check-label"><input name="revoked" type="checkbox" defaultChecked={item.revoked} /> Revogado</label>
-            <Button type="submit" disabled={busy}>Salvar correção</Button>
-          </form></details> : <span>Gerida pela regra oficial</span>}</td>
+          <td>{item.source === "manual" ? <Button onClick={() => { setNotice(""); setCorrection(item); }}>Corrigir registro</Button> : <span>Gerida pela regra oficial</span>}</td>
         </tr>)}</SchoolTable> : awards.data?.length === 0 ? <p className="school-empty-state">Nenhuma conquista registrada para este aluno.</p> : null}
       </section>}
+      {correction && <Modal title="Corrigir registro" busy={busy} close={closeOverlay}>
+        <Button className="icon-button form-close" aria-label="Fechar" disabled={busy} onClick={closeOverlay}><X size={18} /></Button>
+        <p>{correction.definition.name}</p>
+        <form className="school-form-grid achievement-correction" onSubmit={event => void correct(correction, event)}>
+          <label>Data<Input name="awardedOn" type="date" required defaultValue={correction.awardedOn} /></label>
+          <label>Mensagem compartilhada<Textarea name="message" maxLength={2000} rows={2} defaultValue={correction.message} /></label>
+          <label>Justificativa interna<Textarea name="privateJustification" required minLength={5} maxLength={2000} rows={2} defaultValue={correction.privateJustification} /></label>
+          <label className="school-check-label"><input name="revoked" type="checkbox" defaultChecked={correction.revoked} /> Revogado</label>
+          {notice && <p role="alert">{notice}</p>}
+          <Button className="primary" type="submit" disabled={busy}>Salvar correção</Button>
+        </form>
+      </Modal>}
     </SchoolTabPanel>
   </main>;
 }

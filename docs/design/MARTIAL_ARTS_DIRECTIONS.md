@@ -1,5 +1,17 @@
 # Artes marciais — propostas visuais
 
+## Site público — Stitch
+
+A referência entregue em `design-references/stitch_psor (1).zip` contém três propostas para o início e seis telas internas. Adotamos a proposta 1, Tradição contemporânea, por continuidade com a direção aprovada. A numeração do arquivo é própria do Stitch. A revisão visual pela proprietária permanece pendente.
+
+O site público usa Plus Jakarta Sans local, branco, marfim, grafite, vermelho e detalhes dourados. O Krav Maga usa grafite e azul. As margens variam de 16 a 48 px. O tema claro é inicial e o site respeita a preferência gravada. As imagens configuradas pela escola têm prioridade sobre as ilustrações de apoio. O guia de implementação está em `apps/martial-arts-web/src/styles/tradition.css`.
+
+A página de contato mantém o pedido de aula visível e aceita uma modalidade ou turma publicada como preferência. A loja usa filtros laterais recolhíveis, grade ou lista e seletores de 10, 20 ou 40 itens. A API continua com lotes de 20. A camada de apresentação consulta as páginas necessárias para exibir os números e mantém as setas se a contagem falhar. O portal e o painel mantêm seus próprios fluxos.
+
+## Histórico
+
+> Registro histórico. As rotas de prévia foram retiradas após a aprovação do layout.
+
 Registro histórico das propostas visuais. A Direção 3 — Tradição contemporânea foi aprovada no GOAL 09 e permanece vigente; este documento conserva as alternativas descartadas para referência histórica. Conteúdo, marca, modalidades e figuras provisórias das propostas não representam informação comercial confirmada. As logos oficiais Shen Zhen Tao e Krav Maga Bukan foram integradas posteriormente no GOAL 18A sem redesenho da direção aprovada; o mapeamento e os arquivos estão em [`GOAL_18A_BRAND_IDENTITY.md`](../qa/GOAL_18A_BRAND_IDENTITY.md).
 
 ## Referências e ferramentas
@@ -15,10 +27,6 @@ Registro histórico das propostas visuais. A Direção 3 — Tradição contempo
 3. **Tradição contemporânea** — marfim `#f4f1ea`, terracota `#a74d37`, carvão `#252523`, Georgia e Arial. Composição editorial, círculo e cartões assimétricos combinam sobriedade e calor. Versátil, mas depende de boas fotografias para ganhar personalidade específica.
 
 A direção 3 é a recomendação inicial por combinar acolhimento, clareza e linguagem contemporânea sem presumir modalidade. A decisão pertence à proprietária.
-
-## Como comparar
-
-Com a stack local em execução, abra `http://localhost:4322/design-preview/`; as propostas ficam em `/design-preview/direction-1/`, `/design-preview/direction-2/` e `/design-preview/direction-3/`. As rotas são acessíveis no servidor de desenvolvimento e são removidas da saída do build. Todas possuem `noindex`. Capturas em `docs/screenshots/goal08/direction-{1,2,3}-{375,768,1440}.png`; a barra flutuante visível nas capturas é a ferramenta de desenvolvimento do Astro.
 
 ## Decisões para aprovação
 

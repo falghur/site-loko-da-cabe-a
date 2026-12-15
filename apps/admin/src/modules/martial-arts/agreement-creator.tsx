@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -18,8 +19,8 @@ const weekday=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-f
 
 export function AgreementCreator({org,user,onCreated}:{org:Organization;user:Identity;onCreated:()=>Promise<unknown>}){
  const root=`/admin/martial-arts/${org.id}`,cache=useQueryClient();
- const [open,setOpen]=useState(false),[studentPage,setStudentPage]=useState(1),[studentId,setStudentId]=useState(''),[planId,setPlanId]=useState(''),[startsOn,setStartsOn]=useState(new Date().toISOString().slice(0,10)),[message,setMessage]=useState(''),[slotsByModality,setSlotsByModality]=useState<Record<string,string[]>>({}),[enrollmentByModality,setEnrollmentByModality]=useState<Record<string,string>>({}),[replaceId,setReplaceId]=useState('');
- const studentsQuery=useQuery({queryKey:['school',user.id,org.id,'students',studentPage],queryFn:async({signal})=>students.parse(await(await adminRequest(`${root}/students?page=${studentPage}`,{signal})).json()),enabled:open});
+ const [open,setOpen]=useState(false),studentSearch=useStudentSearch(),[studentPage,setStudentPage]=useState(1),[studentId,setStudentId]=useState(''),[planId,setPlanId]=useState(''),[startsOn,setStartsOn]=useState(new Date().toISOString().slice(0,10)),[message,setMessage]=useState(''),[slotsByModality,setSlotsByModality]=useState<Record<string,string[]>>({}),[enrollmentByModality,setEnrollmentByModality]=useState<Record<string,string>>({}),[replaceId,setReplaceId]=useState('');
+ const studentsQuery=useQuery<z.infer<typeof students>>({queryKey:['school',user.id,org.id,'students',studentPage,studentSearch.text],placeholderData:(data,previous)=>previous?.queryKey[1]===user.id && previous.queryKey[2]===org.id ? data : undefined,queryFn:async({signal})=>students.parse(await(await adminRequest(`${root}/students?page=${studentPage}&search=${encodeURIComponent(studentSearch.text)}`,{signal})).json()),enabled:open});
  const optionsQuery=useQuery({queryKey:['school',user.id,org.id,'agreement-options',studentId],queryFn:async({signal})=>agreementOptionsSchema.parse(await(await adminRequest(`${root}/enrollments/agreements/options?studentId=${encodeURIComponent(studentId)}`,{signal})).json()),enabled:open&&!!studentId});
  const data=optionsQuery.data,plan=data?.plans.find(item=>item.id===planId);
  const choices=useMemo(()=>data?.agreements.filter(item=>item.endsOn===null||item.endsOn>=startsOn)??[],[data,startsOn]);
@@ -49,7 +50,7 @@ export function AgreementCreator({org,user,onCreated}:{org:Organization;user:Ide
  }
  return <FormDialog title="Novo contrato" control={{open,onChange:setOpen}}>
   {studentsQuery.isPending?<Loading>Carregando alunos…</Loading>:studentsQuery.isError?<Feedback title="Alunos indisponíveis" error/>:<form className="stock-form" onSubmit={submit}>
-   <label>Aluno<select required value={studentId} onChange={event=>{setStudentId(event.target.value);setPlanId('');setSlotsByModality({});setEnrollmentByModality({});setReplaceId('');}}><option value="">Selecione</option>{studentsQuery.data.items.filter(item=>item.status==='active').map(item=><option key={item.id} value={item.id}>{item.preferredName||item.fullName}</option>)}</select></label>
+   {studentSearch.field(() => { setStudentPage(1); setStudentId(""); setPlanId(""); setSlotsByModality({}); setEnrollmentByModality({}); setReplaceId("") })}<label>Aluno<select disabled={studentsQuery.isPlaceholderData} required value={studentId} onChange={event=>{setStudentId(event.target.value);setPlanId('');setSlotsByModality({});setEnrollmentByModality({});setReplaceId('');}}><option value="">Selecione</option>{studentsQuery.data.items.filter(item=>item.status==='active').map(item=><option key={item.id} value={item.id}>{item.preferredName||item.fullName}</option>)}</select></label>
    <div className="stock-actions"><button type="button" disabled={studentPage===1} onClick={()=>setStudentPage(page=>page-1)}>Alunos anteriores</button><span>Página {studentPage}</span><button type="button" disabled={!studentsQuery.data.hasNext} onClick={()=>setStudentPage(page=>page+1)}>Mais alunos</button></div>
    {studentId&&(optionsQuery.isPending?<Loading>Carregando planos, matrículas e horários…</Loading>:optionsQuery.isError?<Feedback title="Opções de contrato indisponíveis" error/>:data&&<>
     <label>Plano comercial<select required value={planId} onChange={event=>{setPlanId(event.target.value);setSlotsByModality({});setEnrollmentByModality({});}}><option value="">Selecione um plano disponível</option>{data.plans.map(item=><option key={item.id} value={item.id}>{item.name} · {item.modalities.map(modality=>`${modality.name}: ${modality.weeklyLessons}/semana`).join(' + ')} · {formatBrl(item.priceCents)}/mês</option>)}</select></label>

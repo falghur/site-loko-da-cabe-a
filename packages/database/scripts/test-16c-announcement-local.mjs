@@ -25,6 +25,7 @@ try{
  await page.goto('http://admin.localhost:5173/login',{waitUntil:'networkidle'});await page.getByLabel('E-mail').fill(required('SMOKE_EMAIL'));await page.getByLabel('Senha',{exact:true}).fill(required('SMOKE_PASSWORD'));await page.getByRole('button',{name:'Entrar',exact:true}).click();await page.waitForURL(u=>u.pathname!='/login');
  await page.getByRole('button',{name:'Trocar organização'}).click();await page.getByRole('menuitem',{name:'Martial Arts Smoke',exact:true}).click();
  await page.goto('http://admin.localhost:5173/martial-arts/announcements');
+ await page.getByRole('button',{name:'Novo anúncio'}).click();
  await page.getByLabel('Título',{exact:true}).fill(title);await page.getByLabel('Mensagem',{exact:true}).fill('Synthetic local acceptance');
  await page.getByLabel('Publicar a partir de').fill('2026-12-01T10:00');await page.getByLabel('Alunos específicos').selectOption([student]);
  const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/announcements'));

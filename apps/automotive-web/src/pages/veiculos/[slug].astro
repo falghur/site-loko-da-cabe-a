@@ -7,8 +7,8 @@ import SiteFooter from "../../components/SiteFooter.astro";
 import PublicVehicleGallery from "../../components/PublicVehicleGallery.astro";
 import { liveInventory, liveVisitSchedule } from "../../features/catalog/live";
 import { browserPhoto } from "../../features/catalog/photo-path";
-import { priceInCents } from "../../features/catalog/vehicle";
-import { formatBrlFromCents, statusLabels, vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
+import VehiclePrice from "../../components/VehiclePrice.astro";
+import { vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
 import { automotiveLogoUrl, liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
 import InterestForm from "../../components/InterestForm.astro";
 import "../../styles/catalog-utilities.css";
@@ -61,13 +61,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
           {vehicle.demonstration && <p class="market-label">Veículo demonstrativo</p>}
           <h1>{vehicle.brand} {vehicle.model}</h1>
           {vehicle.version && <p class="detail-version">{vehicle.version}</p>}
-          <p class:list={["vehicle-status", `vehicle-status--${vehicle.status}`]}>
-            <span aria-hidden="true"></span>{statusLabels[vehicle.status]}
-          </p>
-          <div class="vehicle-price-row">
-            <span>{vehicle.status === "sold" ? "Preço registrado" : "Preço"}</span>
-            <strong>{formatBrlFromCents(priceInCents(vehicle.price))}</strong>
-          </div>
+          <VehiclePrice vehicle={vehicle} detail />
 
           <dl class="detail-facts">{specs.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           <div class="detail-actions">
@@ -130,8 +124,6 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
   .detail-summary h1 { font-size: clamp(1.8rem,4vw,2.55rem); }
   .detail-copy { grid-area: copy; }
   .detail-copy h2 { margin-block: 1rem .6rem; font-size: 1.35rem; }
-  .detail-summary .vehicle-price-row { margin-block: .85rem; }
-  .detail-summary .vehicle-price-row strong { font-size: clamp(1.65rem,4vw,2.35rem); }
   .detail-version, dt { color: var(--market-muted); }
   .detail-actions { display: grid; gap: .6rem; }
   .detail-actions a { white-space: normal; text-align: center; }

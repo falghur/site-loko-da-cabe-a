@@ -1,8 +1,9 @@
+import { Modal } from "../../components/modal";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
 import { adminRequest, type Identity, type Organization } from "../../lib/auth-api";
-import { SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, SchoolTabs } from "./school-ui";
+import { SchoolBack, SchoolStatus, SchoolTable } from "./school-ui";
 
 type Target = { disciplineId: string; graduationId: string; classId: string | null; disciplineName?: string; graduationName?: string; className?: string | null };
 type Exercise = { id?: string; displayOrder?: number; name: string; instructions: string; sets: number | null; repetitions: number | null; durationSeconds: number | null; restSeconds: number | null; referencedMaterialId: string | null; materialTitle?: string | null; supervision: "independent" | "guardian" | "instructor" | "theoretical" };
@@ -30,7 +31,7 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
   const api = root(org.id);
   const client = useQueryClient();
   const key = ["school", user.id, org.id, "training-routines"];
-  const [activeTab, setActiveTab] = useState("list");
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Routine | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -61,14 +62,14 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
     setEditing(null); setTitle(""); setDescription(""); setAudience("all"); setEstimatedMinutes(""); setWeeklyFrequency("");
     setTargets([]); setExercises([emptyExercise()]); setDiscipline(""); setGraduation(""); setClassId("");
   }
-  function createNew() { reset(); setNotice(""); setActiveTab("editor"); }
+  function createNew() { reset(); setNotice(""); setEditorOpen(true); }
   function edit(item: Routine) {
     setEditing(item); setTitle(item.title); setDescription(item.description); setAudience(item.audience);
     setEstimatedMinutes(item.estimatedMinutes === null ? "" : String(item.estimatedMinutes));
     setWeeklyFrequency(item.weeklyFrequency === null ? "" : String(item.weeklyFrequency));
     setTargets(item.targets.map(({ disciplineId, graduationId, classId: targetClassId }) => ({ disciplineId, graduationId, classId: targetClassId })));
     setExercises(item.exercises.map(({ name, instructions, sets, repetitions, durationSeconds, restSeconds, referencedMaterialId, supervision }) => ({ name, instructions, sets, repetitions, durationSeconds, restSeconds, referencedMaterialId, supervision })));
-    setDiscipline(item.targets[0]?.disciplineId ?? ""); setGraduation(""); setClassId(""); setNotice(""); setActiveTab("editor");
+    setDiscipline(item.targets[0]?.disciplineId ?? ""); setGraduation(""); setClassId(""); setNotice(""); setEditorOpen(true);
   }
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setNotice("");
@@ -76,7 +77,7 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
       await request(`${api}${editing ? `/${editing.id}` : ""}`, { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
         body: JSON.stringify({ title, description, audience, estimatedMinutes: optionalNumber(estimatedMinutes), weeklyFrequency: optionalNumber(weeklyFrequency),
           displayOrder: editing?.displayOrder ?? list.data?.items.length ?? 0, targets, exercises, revision: editing?.revision ?? 0 }) });
-      setNotice("Rascunho salvo."); reset(); setActiveTab("list"); await client.invalidateQueries({ queryKey: key });
+      setNotice("Rascunho salvo."); reset(); setEditorOpen(false); await client.invalidateQueries({ queryKey: key });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível salvar a rotina."); }
     finally { setBusy(false); }
   }
@@ -122,17 +123,15 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
   if (list.isPending || options.isPending) return <Loading>Carregando rotinas…</Loading>;
   if (list.isError || options.isError) return <Feedback title="Rotinas indisponíveis" error>Não foi possível carregar rotinas e opções de público.</Feedback>;
 
-  const tabs = [{ id: "list", label: "Rotinas cadastradas", count: list.data.items.length }, { id: "editor", label: editing ? "Editar rascunho" : "Editor" }];
   const saveDisabled = !title.trim() || !targets.length || exercises.some(item => !item.name.trim() || !item.instructions.trim()) || editing?.state === "published";
 
   return <main className="school-page routine-reference">
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     <PageHeading title="Rotinas de treino" description="Organize exercícios ordenados e o público autorizado. A conclusão de treinos no portal continua autorrelatada e não substitui registros oficiais."
       actions={<Button className="primary" onClick={createNew}>Nova rotina</Button>} />
-    <SchoolTabs label="Rotinas de treino" items={tabs} active={activeTab} onChange={setActiveTab} idPrefix="training-routines" />
     {notice && <p role="status" aria-live="polite">{notice}</p>}
 
-    <SchoolTabPanel id="training-routines-panel-list" tabId="training-routines-tab-list" active={activeTab === "list"}>
+    <div className="school-tab-panel">
       {preview && <section className="school-panel">
         <div className="school-section-heading"><div><h2>Prévia de acesso</h2><p>{preview.studentCount} aluno(s) atendem hoje aos critérios de <strong>{preview.title}</strong>.</p></div><Button onClick={() => setPreview(null)}>Fechar</Button></div>
         <details><summary>Ver alunos elegíveis ({preview.students.length})</summary>{preview.students.length ? <ul>{preview.students.map(student => <li key={student.id}>{student.name}</li>)}</ul> : <p>Nenhum aluno elegível no momento.</p>}</details>
@@ -162,13 +161,11 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
           </tr>)}
         </SchoolTable> : <p className="school-empty-state">{search || stateFilter ? "Nenhuma rotina corresponde a estes filtros." : "Nenhuma rotina cadastrada."}</p>}
       </section>
-    </SchoolTabPanel>
+    </div>
 
-    <SchoolTabPanel id="training-routines-panel-editor" tabId="training-routines-tab-editor" active={activeTab === "editor"}>
-      <form className="school-panel" onSubmit={event => void save(event)}>
-        <div className="school-section-heading"><div><h2>{editing ? "Editar rascunho" : "Nova rotina"}</h2><p>Publicação e arquivamento continuam sujeitos às regras existentes.</p></div>
-          {editing && <SchoolStatus tone={tone(editing.state)}>{routineStates[editing.state]}</SchoolStatus>}
-        </div>
+    {editorOpen && <Modal drawer title={editing ? "Editar rascunho" : "Nova rotina"} busy={busy} close={() => { reset(); setEditorOpen(false); }}>
+      {notice && <p role="alert">{notice}</p>}
+      <form onSubmit={event => void save(event)}>
         <fieldset className="school-form-section"><legend>Informações gerais</legend>
           <div className="school-form-grid">
             <label>Título<Input value={title} maxLength={160} onChange={event => setTitle(event.target.value)} required /></label>
@@ -215,8 +212,8 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
           </fieldset>)}
         </section>
         <div className="school-action-row"><Button className="primary" type="submit" disabled={busy || saveDisabled}>Salvar rascunho</Button>
-          <Button type="button" onClick={() => { reset(); setActiveTab("list"); }}>Cancelar</Button></div>
+          <Button type="button" onClick={() => { reset(); setEditorOpen(false); }}>Cancelar</Button></div>
       </form>
-    </SchoolTabPanel>
+    </Modal>}
   </main>;
 }

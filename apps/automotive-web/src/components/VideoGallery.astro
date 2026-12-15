@@ -31,16 +31,19 @@ const providerName = (type: Video["sourceType"]) => type === "youtube" ? "YouTub
   </div>
 </section>}
 <script>
-  document.addEventListener("click", (event) => { const target = event.target; if (!(target instanceof Element)) return;
-    const button = target.closest<HTMLButtonElement>("[data-video-player]"); if (!button) return;
-    let url: URL; try { url = new URL(button.dataset.videoPlayer ?? ""); } catch { return; }
-    if (url.protocol !== "https:" || url.hostname !== "www.youtube-nocookie.com") return;
-    const frame = document.createElement("iframe"); frame.src = url.href; frame.title = button.dataset.videoTitle ?? "Vídeo do YouTube";
-    frame.allow = "encrypted-media; picture-in-picture; web-share"; frame.allowFullscreen = true; frame.referrerPolicy = "strict-origin-when-cross-origin"; frame.loading = "eager"; button.replaceWith(frame);
+  import { onPage } from "../scripts/page";
+  onPage((signal) => {
+    document.addEventListener("click", (event) => { const target = event.target; if (!(target instanceof Element)) return;
+      const button = target.closest<HTMLButtonElement>("[data-video-player]"); if (!button) return;
+      let url: URL; try { url = new URL(button.dataset.videoPlayer ?? ""); } catch { return; }
+      if (url.protocol !== "https:" || url.hostname !== "www.youtube-nocookie.com") return;
+      const frame = document.createElement("iframe"); frame.src = url.href; frame.title = button.dataset.videoTitle ?? "Vídeo do YouTube";
+      frame.allow = "encrypted-media; picture-in-picture; web-share"; frame.allowFullscreen = true; frame.referrerPolicy = "strict-origin-when-cross-origin"; frame.loading = "eager"; button.replaceWith(frame);
+    }, { signal });
+    document.querySelectorAll<HTMLVideoElement>(".video-frame video").forEach(video => video.addEventListener("error", () => {
+      const message = video.closest(".video-frame")?.querySelector<HTMLElement>(".video-error"); if (message) message.hidden = false;
+    }));
   });
-  document.querySelectorAll<HTMLVideoElement>(".video-frame video").forEach(video => video.addEventListener("error", () => {
-    const message = video.closest(".video-frame")?.querySelector<HTMLElement>(".video-error"); if (message) message.hidden = false;
-  }));
 </script>
 <style>
   .video-gallery { padding-block: var(--space-section); border-top: 1px solid var(--color-line); }

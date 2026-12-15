@@ -1,8 +1,4 @@
-export type EmailMessage = { to: string; subject: string; text: string };
-
-export interface EmailTransport {
-  send(message: EmailMessage): Promise<{ providerMessageId: string }>;
-}
+import type { EmailMessage } from "./transport.js";
 
 export function paymentReminder({ to, schoolName, dueDate }: { to: string; schoolName: string; dueDate: string }): EmailMessage {
   const [year, month, day] = dueDate.split("-");

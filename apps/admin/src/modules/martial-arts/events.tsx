@@ -1,3 +1,6 @@
+import { Modal } from "../../components/modal";
+import { useLocation } from "react-router-dom";
+import { useEffect } from "react";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Feedback, Input, Loading, PageHeading, Select, Textarea } from "../../components/ui";
@@ -34,6 +37,10 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
   const root = `/admin/martial-arts/${org.id}/events`;
   const client = useQueryClient();
   const [activeTab, setActiveTab] = useState("events");
+  const location = useLocation();
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("aba") === "registrations") setActiveTab("registrations");
+  }, [location]);
   const [draft, setDraft] = useState(blank);
   const [editorOpen, setEditorOpen] = useState(false);
   const [selected, setSelected] = useState("");
@@ -93,10 +100,9 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
     {notice && <p role="status" aria-live="polite">{notice}</p>}
 
     <SchoolTabPanel id="school-events-panel-events" tabId="school-events-tab-events" active={activeTab === "events"}>
-      {editorOpen ? <section className="school-panel">
-        <div className="school-section-heading"><div><h2>{draft.id ? "Editar evento" : "Novo evento"}</h2><p>Campos obrigatórios e validações permanecem aplicados pela API.</p></div>
-          {draft.id && <SchoolStatus tone={statusTone(draft.state)}>{eventStates[draft.state]}</SchoolStatus>}
-        </div>
+      {editorOpen && <Modal drawer title={draft.id ? "Editar evento" : "Novo evento"} busy={busy} close={() => setEditorOpen(false)}>
+        {notice && <p role="alert">{notice}</p>}
+        {draft.id && <SchoolStatus tone={statusTone(draft.state)}>{eventStates[draft.state]}</SchoolStatus>}
         <form onSubmit={event => void save(event)}>
           <fieldset className="school-form-section"><legend>Identificação</legend>
             <div className="school-form-grid">
@@ -133,7 +139,7 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
           </fieldset>
           <div className="school-action-row"><Button className="primary" disabled={busy}>Salvar evento</Button><Button type="button" onClick={() => { setDraft(blank()); setEditorOpen(false); }}>Cancelar</Button></div>
         </form>
-      </section> : <section className="school-panel"><p className="school-empty-state">Escolha um evento para editar ou use “Novo evento”.</p></section>}
+      </Modal>}
 
       <section className="school-panel">
         <div className="school-section-heading"><div><h2>Eventos cadastrados</h2><p>Participantes confirmados e vagas configuradas.</p></div></div>

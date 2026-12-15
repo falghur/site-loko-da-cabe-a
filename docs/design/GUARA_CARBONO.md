@@ -1,5 +1,7 @@
 # Carbono · Guara Motors
 
+> Registro histórico. As rotas de prévia foram retiradas após a aprovação do layout.
+
 Proposta local em `/laboratorio/carbono/`. A home publicada continua na rota original.
 
 ## Análise da referência

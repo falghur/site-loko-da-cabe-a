@@ -1,6 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { PortalApp } from "../../components/PortalApp";
+
+if (!Astro.cookies.has("martial_portal_session") && !Astro.cookies.has("__Host-martial_portal_session")) {
+  return new Response(null, {
+    status: 302,
+    headers: { Location: "/portal/login/", "Cache-Control": "private, no-store" },
+  });
+}
 ---
 <Base title="Portal do aluno" description="Área individual de acesso escolar." privatePage>
   <section class="section portal-section"><PortalApp client:load mode="home" /></section>

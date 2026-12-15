@@ -1,0 +1,19 @@
+---
+import InventoryShortcuts from "./InventoryShortcuts.astro";
+---
+<div class="market-wrap market-search">
+  <form action="/veiculos/#veiculos" method="get" aria-labelledby="search-title">
+    <h2 id="search-title">Encontre seu próximo veículo</h2>
+    <div class="market-search-fields">
+      <label>Tipo<select name="category"><option value="">Todos os veículos</option><option value="car">Carros</option><option value="motorcycle">Motos</option><option value="other">Outros veículos</option></select></label>
+      <label>Marca ou modelo<input type="search" name="search" maxlength="100" placeholder="Buscar no estoque" /></label>
+      <label>Preço máximo (R$)<input name="max" inputmode="decimal" placeholder="Qualquer valor" /></label>
+      <button class="market-button" type="submit">Buscar veículos →</button>
+    </div>
+  </form>
+</div>
+
+<section class="market-wrap market-section" aria-labelledby="categories-title">
+  <div class="market-heading"><h2 id="categories-title">Explore por carroceria</h2><a href="/veiculos/">Todos os veículos →</a></div>
+  <InventoryShortcuts />
+</section>

@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -31,16 +32,17 @@ export function StoreCounter({ org, user }: { org: Organization; user: Identity 
       `/admin/martial-arts/${org.id}/students/${studentId}`, { signal },
     )).json()).guardians,
   });
+  const studentSearch = useStudentSearch();
   const [studentPage, setStudentPage] = useState(1);
   const canSelectStudent = ['students.read', 'charges.manage'].every(permission =>
     org.permissions.includes('martial_arts.' + permission));
   const students = useQuery({
-    queryKey: ['store-counter-students', user.id, org.id, studentPage],
+    queryKey: ['store-counter-students', user.id, org.id, studentPage, studentSearch.text],
     enabled: canSelectStudent,
     queryFn: async ({ signal }) => z.object({
       items: z.array(z.object({ id: z.uuid(), fullName: z.string() })), hasNext: z.boolean(),
     }).parse(await (await adminRequest(
-      `/admin/martial-arts/${org.id}/students?page=${studentPage}`, { signal },
+      `/admin/martial-arts/${org.id}/students?page=${studentPage}&search=${encodeURIComponent(studentSearch.text)}`, { signal },
     )).json()),
   });
   const canDiscount = org.permissions.includes('martial_arts.store.discounts.apply');
@@ -157,7 +159,7 @@ export function StoreCounter({ org, user }: { org: Organization; user: Identity 
         {invalidDiscount && <p role="alert">O desconto não pode exceder o subtotal do item.</p>}
         {!invalidDiscount && <p aria-live="polite">Total estimado: <strong>{money(total)}</strong></p>}
         {canSelectStudent && <>
-          <label>Aluno da cobrança
+          {studentSearch.field(() => { setStudentPage(1);  })}<label>Aluno da cobrança
             <select value={studentId} onChange={event => { setStudentId(event.target.value); setGuardianId(''); }}>
               <option value="">Venda sem vínculo</option>
               {studentId && !students.data?.items.some(student => student.id === studentId) &&

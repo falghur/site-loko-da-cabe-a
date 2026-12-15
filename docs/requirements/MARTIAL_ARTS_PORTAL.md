@@ -26,7 +26,7 @@ O portal usa a autenticação central de `platform_core`; os dados escolares con
 
 ## Conceder acesso
 
-No Admin, selecione a organização Martial Arts e abra **Portal do aluno**. A pessoa pode usar e-mail cadastrado ou usuário emitido pela escola; e-mail não é obrigatório. Confirme identidade e contato antes de gerar convite. O sistema não envia e-mail nem mensagem automaticamente.
+No Admin, selecione a organização Martial Arts e abra **Portal do aluno**. A pessoa pode usar e-mail cadastrado ou usuário emitido pela escola; e-mail não é obrigatório. Confirme identidade e contato antes de gerar convite. O convite inicial continua com entrega manual.
 
 - **Aluno:** escolha um ou vários alunos. Cada convite do lote é individual. Conta própria para menor exige autorização expressa da escola e não recebe escopo financeiro.
 - **Responsável ou pagador:** escolha uma pessoa do cadastro de responsáveis. Para liberar dados escolares ou financeiros de um dependente, confirme o vínculo e as permissões no cadastro escolar. Relações familiares, por si só, não concedem acesso.
@@ -38,6 +38,18 @@ Copie cada link na tela de criação. O token só aparece no fragmento da URL, f
 ## Acesso e recuperação
 
 O aluno ou responsável entra em `/portal/login/` usando e-mail ou usuário. A ativação inicial define a senha. `/portal/` lista somente dependentes autorizados; `/portal/alunos/{id}/` mostra os escopos concedidos. `/portal/perfil/` permite alterar senha e encerrar as outras sessões.
+
+O aluno não precisa confirmar o e-mail. O endereço da conta deve coincidir com o de um convite de ativação conferido pela secretaria e consumido pela própria pessoa na mesma escola, ou ter sido confirmado anteriormente. Ao solicitar o link, a API aproveita a data da conferência da secretaria se necessário. Contas suspensas, com vínculo administrativo ou sem endereço elegível não recebem o link. A alteração do e-mail remove a confirmação anterior.
+
+Em **Esqueci minha senha**, informe e-mail ou usuário. A resposta é genérica. Os links de e-mail são individuais, expiram em uma hora e são substituídos ao emitir outro. O banco guarda apenas o resumo criptográfico. Cada fluxo permite até três pedidos por identificador e quinze por endereço de rede em quinze minutos, com um minuto entre emissões por conta. A troca de senha invalida o link e a recuperação por e-mail encerra as sessões. A entrega é assíncrona no processo da API, sem fila persistente. Se houver falha, solicite novo envio. Em produção configure a origem HTTPS da escola e o SendPulse conforme o README. No Docker local use o Mailpit.
+
+Para repetir o cenário de recuperação com bancos de teste provisionados e migrados, use a imagem de navegador reconstruída a partir da versão atual. A instância de Mailpit deste teste não expõe portas no host.
+
+```bash
+bash infra/scripts/compose-local.sh build portal-browser
+bash infra/scripts/compose-local.sh up -d --wait mailpit-test postgres-test
+bash infra/scripts/compose-local.sh run --rm -e PORTAL_EMAIL_TEST_ONLY=1 portal-browser --filter @platform/database martial-portal:browser:test
+```
 
 Para recuperação assistida, localize a conta no painel, confirme a identidade e gere um link válido por uma hora. Entregue-o diretamente por um canal autorizado. O link é de uso único; ao concluir, as outras sessões do portal são revogadas. A tela de login não revela se um e-mail está cadastrado.
 

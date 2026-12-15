@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { mkdir, mkdtemp, writeFile, unlink, rm } from "node:fs/promises";
@@ -198,7 +198,7 @@ function start(command, args, cwd, extra = {}) {
 }
 
 async function ready(url) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     const response = await fetch(url, { signal: AbortSignal.timeout(1500) }).catch(() => null);
     if (response?.ok) return;
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -243,7 +243,7 @@ async function activate(page, invitationUrl, password) {
   await page.getByLabel("Repita a senha").fill(password);
   await page.getByRole("button", { name: "Ativar acesso" }).click();
   await page.waitForURL(publicOrigin + "/portal/");
-  await page.getByRole("heading", { name: /Olá,/ }).waitFor();
+  await page.getByRole("heading", { name: /^(Olá|Bom treino),/ }).waitFor();
 }
 
 function invitation(accesses, recipientName, recipientEmail) {
@@ -349,6 +349,8 @@ async function cleanup() {
   await unlink(resolve(testMediaRoot,"martial-arts-videos",libraryVideoKey)).catch(()=>undefined);
 }
 
+const emailOnly = process.env.PORTAL_EMAIL_TEST_ONLY === "1";
+const emailComplete = Symbol("email-complete");
 const pushOnly = process.env.PORTAL_PUSH_TEST_ONLY === "1";
 const goal16c0FocusedComplete = Symbol("goal16c0-focused-complete");
 const fakePushConfig = {
@@ -358,6 +360,7 @@ const fakePushConfig = {
 try {
   await setup();
   start(process.execPath, ["--import", "tsx", "src/main.ts"], "apps/api",
+    emailOnly ? { EMAIL_TRANSPORT:"mailpit", MARTIAL_ARTS_EMAIL_FROM:"school@example.test" } :
     pushOnly ? fakePushConfig : {PORTAL_PUSH_ENABLED:"false"});
   start(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "0.0.0.0", "--port", "5173"], "apps/admin");
   start("pnpm", ["--filter", "@platform/martial-arts-web", "dev"], "", { MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: org });
@@ -372,6 +375,80 @@ try {
   await adminPage.getByLabel("Senha").fill(adminPassword);
   await adminPage.getByRole("button", { name: "Entrar", exact: true }).click();
   await adminPage.getByRole("navigation", { name: "Navegação principal" }).waitFor();
+  if (emailOnly) {
+    const batch = await adminCall(adminPage, root + "/invitations", "POST", { invitations: [
+      invitation([studentGrant(adultId)], "Aluno sintético", adultEmail),
+    ] });
+    assert.equal(batch.status, 201);
+    await adminContext.close();
+    const member = await browser.newPage({ viewport: { width: 375, height: 850 } });
+    await activate(member, batch.json.items[0].invitationUrl, portalPassword);
+    const visitor = await browser.newPage({ viewport: { width: 320, height: 800 } });
+    const inbox = async () => {
+      const body = await (await fetch("http://mailpit:8025/api/v1/messages")).json();
+      return body.messages.filter(item => item.To.some(to => to.Address === adultEmail));
+    };
+    const link = async count => {
+      for (let i = 0; i < 50; i++) {
+        const messages = await inbox();
+        if (messages.length === count) {
+          const email = await (await fetch("http://mailpit:8025/api/v1/message/" + messages[0].ID)).json();
+          const url = email.Text.match(/http:\/\/localhost:4322\/portal\/recuperar-acesso\/#\S+/)?.[0];
+          assert.ok(url && email.HTML.includes('href="' + url + '"'));
+          return url;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error("Mailpit did not receive expected email");
+    };
+    const request = async identifier => {
+      await visitor.goto(publicOrigin + "/portal/login/");
+      await visitor.getByText("Esqueci minha senha").click();
+      await visitor.getByLabel("E-mail ou usuário").fill(identifier);
+      assert.ok(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await visitor.getByRole("button", {name:"Enviar link de recuperação"}).click();
+      await visitor.getByRole("heading", {name:"Confira seu e-mail"}).waitFor();
+    };
+    await request(otherStudentId + "@example.test");
+    assert.equal((await inbox()).length, 0);
+    await request(adultEmail);
+    const reset = await link(1);
+    const digest = createHash("sha256").update(new URL(reset).hash.slice(1)).digest("hex");
+    await withDb(core, async db => {
+      await db.query("BEGIN");
+      try {
+        const rejected = async scope => {
+          const result = await db.query("SELECT platform.reset_portal_password_by_email($1,$2,$3) AS subject",
+            [scope, digest, passwordHash]);
+          assert.ok(result.rows[0].subject === null);
+        };
+        await rejected(otherOrg);
+        await db.query("UPDATE platform.portal_accounts SET status='suspended',suspended_at=now(),suspended_by=$1 WHERE email_link_digest=$2", [adminId,digest]);
+        await rejected(org);
+        await db.query("UPDATE platform.portal_accounts SET status='active',suspended_at=NULL,suspended_by=NULL,email_link_expires_at=now()-interval '1 second' WHERE email_link_digest=$1", [digest]);
+        await rejected(org);
+      } finally { await db.query("ROLLBACK"); }
+    });
+    await visitor.goto(reset);
+    const replacement = randomBytes(24).toString("base64url") + "Aa1!";
+    await visitor.getByLabel(/Nova senha \(/).fill(replacement);
+    assert.ok(!visitor.url().includes("#"));
+    await visitor.getByLabel("Repita a senha").fill(replacement);
+    await visitor.getByRole("button", {name:"Salvar nova senha"}).click();
+    await visitor.waitForURL(publicOrigin + "/portal/login/?recuperado=1");
+    assert.equal(await member.evaluate(async () => (await fetch("/api/portal/auth/me")).status),401);
+    const replay = await fetch(publicOrigin + "/api/portal/auth/recovery/complete", {
+      method:"POST", headers:{"Content-Type":"application/json",Origin:publicOrigin},
+      body:JSON.stringify({token:new URL(reset).hash.slice(1),password:replacement}),
+    });
+    assert.equal(replay.status,401);
+    await visitor.getByLabel("E-mail ou usuário").fill(adultEmail);
+    await visitor.getByLabel("Senha", {exact:true}).fill(replacement);
+    await visitor.getByRole("button", {name:"Entrar"}).click();
+    await visitor.getByRole("heading", {name:/^Bom treino,/}).waitFor();
+    console.info("Portal email recovery Chromium + Mailpit + PostgreSQL passed.");
+    throw emailComplete;
+  }
   if (process.env.CERTIFICATE_UNICODE_TEST === "1") {
     const eventRoot = `/admin/martial-arts/${org}/events`;
     const names = ["João Gonçalves", "Luís Antônio", "Márcia Conceição de Albuquerque e Silva Ferreira dos Santos"];
@@ -1303,8 +1380,22 @@ try {
     await withDb(school,db=>db.query(`UPDATE platform.students SET external_student_identifier='CARD-123',
       enrollment_date='2025-01-10' WHERE organization_id=$1 AND id=$2`,[org,adultId]));
     const first = await card(adultPage,adultId);
-    assert.equal(first.status,200,JSON.stringify(first.json));
-    assert.deepEqual(Object.keys(first.json).sort(),["modalities","name","practiceStart","schoolName","studentNumber","studentStatus"]);
+    assert.equal(first.status,200);
+    const verifyPass = async (code, valid) => {
+      const visitor = await browser.newPage();
+      try {
+        await visitor.goto(publicOrigin + "/carteirinha/");
+        await visitor.getByLabel("Código de validação").fill(code);
+        await visitor.getByRole("button", {name:"Validar carteirinha"}).click();
+        await visitor.locator(valid ? '[data-result="valid"]' : '[data-result="unknown"]').waitFor();
+        assert.equal(await visitor.locator(".pass-holder").count(), valid ? 1 : 0);
+        if (valid) assert.ok((await visitor.locator(".pass-holder").innerText()).endsWith(" *****"));
+      } finally { await visitor.close(); }
+    };
+    await verifyPass(first.json.cardCode, true);
+    assert.deepEqual(Object.keys(first.json).sort(),["cardCode","modalities","name","practiceStart","schoolName","studentNumber","studentStatus","verificationQr"]);
+    assert.ok(/^(?=.*[A-Z])(?=.*[2-9])[A-HJ-NP-Z2-9]{8}$/.test(first.json.cardCode));
+    assert.ok(first.json.verificationQr.startsWith("data:image/png;base64,"));
     assert.equal(first.json.studentNumber,"CARD-123");
     assert.equal(first.json.practiceStart,"2025-01-10");
     assert.deepEqual(first.json.modalities.map(item=>item.graduation).sort(),["Faixa Amarela","Nível 2"]);
@@ -1314,11 +1405,12 @@ try {
     const document = await adultPage.goto(cardPath(adultId));
     assert.match(document.headers()["cache-control"],/no-store/);
     await adultPage.getByRole("heading",{name:"Minha Carteirinha"}).waitFor();
-    await adultPage.getByText("Identificação escolar: CARD-123").waitFor();
+    await adultPage.getByText("Identificação escolar · CARD-123").waitFor();
     assert.equal(await adultPage.evaluate(()=>window.document.documentElement.scrollWidth),375);
     const minor = await card(minorPage,minorId);
     assert.equal(minor.status,200);
     assert.equal(minor.json.studentNumber,null);
+    assert.ok(minor.json.cardCode !== first.json.cardCode);
     assert.equal((await card(adultPage,otherStudentId)).status,403);
     for (const id of [minorId,siblingId]) assert.equal((await card(guardianPage,id)).status,200);
     const suspended = await card(guardianPage,siblingId);
@@ -1332,6 +1424,7 @@ try {
         WHERE organization_id=$1 AND student_id=$2 AND discipline_id=$3`,[org,adultId,secondDisciplineId]);
     });
     const updated = await card(adultPage,adultId);
+    assert.ok(updated.json.cardCode === first.json.cardCode);
     assert.equal(updated.json.modalities.find(item=>item.id===disciplineId).graduation,"Faixa Branca");
     assert.equal(updated.json.modalities.find(item=>item.id===secondDisciplineId).status,"ended");
 
@@ -1345,6 +1438,7 @@ try {
     assert.equal(changedDependent.status,200);
     assert.equal(changedDependent.json.studentNumber,null,"CPF-shaped imported identifiers are omitted");
     assert.equal(changedDependent.json.studentStatus,"inactive");
+    await verifyPass(changedDependent.json.cardCode, false);
     assert.equal(changedDependent.json.modalities.find(item=>item.id===secondDisciplineId).status,"inactive");
 
     const payer = await adminCall(adminPage,`${root}/invitations`,"POST",{invitations:[invitation([{
@@ -1804,7 +1898,7 @@ try {
   }
   }
 } catch (error) {
-  if (error !== goal16c0FocusedComplete) throw error;
+  if (error !== goal16c0FocusedComplete && error !== emailComplete) throw error;
 } finally {
   await browser?.close();
   for (const child of children) await stop(child).catch(() => child.kill("SIGKILL"));

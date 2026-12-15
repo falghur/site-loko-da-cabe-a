@@ -1,6 +1,5 @@
 ---
 import Base from '../../layouts/Base.astro';
-import PageIntro from '../../components/PageIntro.astro';
 import ContentState from '../../components/ContentState.astro';
 import { loadContent } from '../../lib/live';
 const result = await loadContent();
@@ -11,19 +10,16 @@ const school = data?.school;
 const photo = data?.sectionImages.aboutSchool;
 const sections = school ? [['História', school.history], ['Filosofia', school.philosophy], ['Valores', school.valuesText]].filter(([, text]) => text) : [];
 ---
-<Base title="A escola" description={school?.introduction || 'Conheça a escola e sua proposta de prática.'} schoolName={school?.name} configured={!!school}>
-  <PageIntro label="A escola" title={school?.name ?? 'Conheça a escola'} description="Artes marciais e desenvolvimento de cada aluno." />
+<Base title="A escola" description={school?.introduction || 'Conheça a escola e sua proposta de prática.'} school={school}>
+  {!school && <h1 class="section">Conheça a escola</h1>}
   {result.state !== 'ready' && <section class="section"><ContentState state={result.state} /></section>}
   {school && <>
-    <section class="section sports-about" aria-labelledby="about-heading">
+    <section class="section sports-about school-story" aria-labelledby="about-heading">
       <div class="sports-about-art">
-        {photo ? <img src={`/media/${photo.id}/main`} alt={photo.alt} width={photo.width} height={photo.height} /> : <>
-          <img class="sports-logo-dark" src="/branding/shen-zhen-tao-dark.webp" alt="" width="220" />
-          <img class="sports-logo-light" src="/branding/shen-zhen-tao-light.webp" alt="" width="220" />
-        </>}
+        {photo ? <img src={`/media/${photo.id}/main`} alt={photo.alt} width={photo.width} height={photo.height} /> : <img src="/images/tradicao.webp" alt="Ilustração de uma prática de Kung Fu" width="1536" height="1024"/>}
       </div>
       <div>
-        <p class="eyebrow">A escola</p><h2 id="about-heading">Tradição que se vive na prática</h2>
+        <p class="eyebrow">A escola</p><h1 id="about-heading">Tradição marcial vivida com serenidade e propósito</h1>
         {school.introduction && <p>{school.introduction}</p>}
         <div class="public-actions">
           {school.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>}
@@ -34,6 +30,14 @@ const sections = school ? [['História', school.history], ['Filosofia', school.p
     </section>
     {sections.length > 0 && <section class="section school-card-grid" aria-label="História, filosofia e valores">
       {sections.map(([label,text]) => <article class="school-panel"><h2>{label}</h2><p class="school-preline">{text}</p></article>)}
+    </section>}
+    {!!data?.instructors.length && <section class="section border">
+      <p class="eyebrow">Equipe</p><h2>Professores</h2>
+      <div class="cards">{data.instructors.map(person => <article class="school-panel">
+        {person.photoMediaId && <img src={`/media/${person.photoMediaId}/medium`} alt={person.photoAlt ?? ""} loading="lazy" />}
+        <h3>{person.name}</h3>{person.qualifications && <p>{person.qualifications}</p>}
+        <a href="/professores/">Ver perfis →</a>
+      </article>)}</div>
     </section>}
   </>}
 </Base>

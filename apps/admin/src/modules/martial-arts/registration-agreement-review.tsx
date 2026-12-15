@@ -1,3 +1,4 @@
+import { useStudentSearch } from "./student-search";
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -19,6 +20,7 @@ export function RegistrationAgreementReview({ org, user, requested, candidates, 
   org: Organization; user: Identity; requested: Snapshot | null; candidates: Candidate[]; lockedStudentId?: string;
   onApprove: (studentId: string | null, agreement: unknown, confirmChangedTerms: boolean) => Promise<void>;
 }) {
+  const studentSearch = useStudentSearch();
   const [studentId, setStudentId] = useState(lockedStudentId ?? "");
   const [planId, setPlanId] = useState(requested?.planId ?? "");
   const [selected, setSelected] = useState<Record<string, string[]>>(() => Object.fromEntries((requested?.modalities ?? []).map((item) => [item.disciplineId, requested?.slots.filter((slot) => slot.disciplineId === item.disciplineId).map((slot) => slot.weeklySessionId) ?? []])));
@@ -57,7 +59,8 @@ export function RegistrationAgreementReview({ org, user, requested, candidates, 
   return <form className="stock-form" onSubmit={(event) => void submit(event)}>
     {requested && <><h3>Plano solicitado</h3><p>{requested.planName} · {formatBrl(requested.priceCents)}/mês</p>
       <ul>{requested.slots.map((slot) => <li key={slot.weeklySessionId}>{slot.className} · {days[slot.weekday]} {slot.startsAt}–{slot.endsAt}</li>)}</ul></>}
-    {candidates.length > 0 && <label>Cadastro correspondente<select required value={studentId} onChange={(event) => { setStudentId(event.target.value); setEnrollments({}); setReplaceId(""); }}><option value="">Selecione após revisar a identidade</option>{candidates.map((item) => <option key={item.id} value={item.id}>{item.fullName} · {item.dateOfBirth.slice(0, 10)}</option>)}</select></label>}
+    {candidates.length > 1 && studentSearch.field()}
+    {candidates.length > 0 && <label>Cadastro correspondente<select required value={studentId} onChange={(event) => { setStudentId(event.target.value); setEnrollments({}); setReplaceId(""); }}><option value="">Selecione após revisar a identidade</option>{candidates.filter(item => item.id === studentId || studentSearch.matches(item.fullName)).map((item) => <option key={item.id} value={item.id}>{item.fullName} · {item.dateOfBirth.slice(0, 10)}</option>)}</select></label>}
     {options.isPending && <p>Carregando opções atuais…</p>}{options.isError && <p role="alert">Não foi possível carregar as opções de contrato.</p>}
     {data && <><label>Plano revisado<select required value={planId} onChange={(event) => { setPlanId(event.target.value); setSelected({}); setEnrollments({}); }}><option value="">Selecione</option>{data.plans.map((item) => <option key={item.id} value={item.id}>{item.name} · {formatBrl(item.priceCents)}</option>)}</select></label>
       {plan && <><p>Preço atual: {formatBrl(plan.priceCents)} por mês.</p>

@@ -1,11 +1,14 @@
 ---
+import { catalogPages } from "../../features/storefront/catalog-pages";
+import PageSelector from "../../features/storefront/PageSelector.astro";
+import { isStitch } from "../../features/storefront/stitch";
 import InventoryShortcuts from "../../components/InventoryShortcuts.astro";
 import { siteIdentity } from "../../features/catalog/identity";
 import SiteFooter from "../../components/SiteFooter.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import VehicleCard from "../../components/VehicleCard.astro";
 import { liveInventory } from "../../features/catalog/live";
-import { bodyTypeOptions, catalogFilters, sortOptions, statusOptions } from "../../features/catalog/filters";
+import { bodyTypeOptions, catalogFilters, pageSizes, sortOptions, statusOptions } from "../../features/catalog/filters";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { automotiveLogoUrl, liveContactSettings } from "../../features/catalog/contacts";
 
@@ -24,10 +27,21 @@ if (filters.invalid) Astro.response.status = 400;
 if (inventory?.state === "unavailable") Astro.response.status = 503;
 const result = inventory?.state === "ready" ? inventory.data : undefined;
 const vehicles = result?.items ?? [];
+const stitch = isStitch(Astro.originPathname);
+const total = stitch && result && vehicles.length
+  ? await catalogPages(filters.api, result.page, result.hasMore) : undefined;
 const vehicleCount = `${vehicles.length} ${vehicles.length === 1 ? "veículo nesta página" : "veículos nesta página"}`;
 const categories = { car: "Carros", motorcycle: "Motos", other: "Outros veículos" };
-const pageLink = (number: number) => {
+const view = stitch && Astro.url.searchParams.get("view") === "list" ? "list" : "grid";
+const pageSize = filters.api.pageSize;
+const preferences = new URLSearchParams();
+if (view === "list") preferences.set("view", view);
+if (pageSize !== pageSizes[0]) preferences.set("pageSize", pageSize);
+const clearLink = preferences.size ? `/veiculos/?${preferences}#veiculos` : "/veiculos/#veiculos";
+const pageLink = (number: number, layout = view) => {
   const params = new URLSearchParams(Object.entries(values).filter(([, value]) => value !== ""));
+  if (layout === "list") params.set("view", layout);
+  if (pageSize !== pageSizes[0]) params.set("pageSize", pageSize);
   params.set("page", String(number));
   return `/veiculos/?${params}#veiculos`;
 };
@@ -51,11 +65,12 @@ const pageLink = (number: number) => {
       <h1>Encontre seu veículo</h1><p>Consulte fotos, especificações e preços do estoque publicado.</p></div>
       <a class="market-button market-outline" href="/radar/">Conhecer o Radar ↗</a>
     </div>
-    <InventoryShortcuts selected={values.bodyType} />
+    <InventoryShortcuts selected={values.bodyType} preferences={preferences.toString()} />
     <div class="market-layout" id="veiculos">
-      <details class="market-filters" open={filters.invalid || undefined}>
+      <details class="market-filters" open={stitch || filters.invalid || undefined} data-invalid={filters.invalid || undefined}>
         <summary>Filtros</summary>
         <form id="inventory-filters" class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
+          {view === "list" && <input type="hidden" name="view" value="list" />}
           <label>Busca<input class="form-control" type="search" name="search" placeholder="Marca, modelo ou versão" value={values.search} maxlength="100" /></label>
           <label>Categoria<select class="form-control" name="category">
             <option value="">Todas</option>
@@ -78,7 +93,7 @@ const pageLink = (number: number) => {
           </select></label>
           <div class="catalog-filter-actions">
             <button class="market-button" type="submit">Aplicar filtros</button>
-            <a href="/veiculos/#veiculos">Limpar filtros</a>
+            <a href={clearLink}>Limpar filtros</a>
           </div>
         </form>
 
@@ -89,10 +104,21 @@ const pageLink = (number: number) => {
           <label>Ordenar por<select class="form-control" name="sort" form="inventory-filters">
             {Object.entries(sortOptions).map(([value, label]) => <option value={value} selected={values.sort === value}>{label}</option>)}
           </select></label>
-          <button class="market-button market-outline" form="inventory-filters" type="submit">Ordenar</button>
+          {stitch && <label>Por página<select class="form-control" name="pageSize" form="inventory-filters">
+            {pageSizes.map(size => <option selected={size === pageSize}>{size}</option>)}
+          </select></label>}
+          <button class="market-button market-outline" form="inventory-filters" type="submit">{stitch ? "Atualizar" : "Ordenar"}</button>
+          {stitch && <nav class="catalog-view" aria-label="Visualização do estoque">
+            <a href={pageLink(filters.page,"grid")} aria-current={view === "grid" ? "true" : undefined}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1 1h6v6H1zm8 0h6v6H9zM1 9h6v6H1zm8 0h6v6H9z"/></svg>Grade
+            </a>
+            <a href={pageLink(filters.page,"list")} aria-current={view === "list" ? "true" : undefined}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Lista
+            </a>
+          </nav>}
         </div>
         {vehicles.length ? (
-          <div class="market-grid market-results-grid">
+          <div class="market-grid market-results-grid" data-view={view}>
             {vehicles.map((vehicle) => <VehicleCard vehicle={vehicle} market />)}
           </div>
         ) : (
@@ -103,14 +129,14 @@ const pageLink = (number: number) => {
               : filters.active || filters.page > 1 ? "Nenhum veículo encontrado." : "Nenhum veículo publicado no momento."}</h3>
             {!filters.invalid && inventory?.state === "ready" && <div class="catalog-filter-actions">
               <a class="market-button" href="/radar/">Cadastrar busca no Radar</a>
-              {(filters.active || filters.page > 1) && <a href="/veiculos/#veiculos">Limpar filtros</a>}
+              {(filters.active || filters.page > 1) && <a href={clearLink}>Limpar filtros</a>}
             </div>}
           </div>
         )}
         {result && (result.page > 1 || result.hasMore) && (
           <nav class="catalog-pagination" aria-label="Páginas do catálogo">
             {result.page > 1 && <a href={pageLink(result.page - 1)}>Página anterior</a>}
-            <span aria-current="page">Página {result.page}</span>
+            {stitch && total ? <PageSelector page={result.page} total={total} href={pageLink} /> : <span aria-current="page">Página {result.page}</span>}
             {result.hasMore && result.page < 10000 && <a href={pageLink(result.page + 1)}>Próxima página</a>}
           </nav>
         )}
@@ -121,9 +147,25 @@ const pageLink = (number: number) => {
 </BaseLayout>
 
 <script>
-  const panel = document.querySelector<HTMLDetailsElement>(".market-filters");
-  const desktop = matchMedia("(min-width: 761px)");
-  const syncPanel = () => { if (panel && desktop.matches) panel.open = true; };
-  syncPanel();
-  desktop.addEventListener("change", syncPanel);
+  import { onPage } from "../../scripts/page";
+  onPage((signal) => {
+    const panel = document.querySelector<HTMLDetailsElement>(".market-filters");
+    if (!panel) return;
+    if (document.body.matches(".stitch")) {
+      const wide = matchMedia("(min-width: 960px)");
+      const sync = () => { panel.open = wide.matches || panel.hasAttribute("data-invalid"); };
+      sync();
+      wide.addEventListener("change", sync, { signal });
+      const controls = document.querySelector(".market-results");
+      controls?.querySelector("button")?.remove();
+      controls?.addEventListener("change", event => {
+        if (event.target instanceof HTMLSelectElement) event.target.form?.requestSubmit();
+      });
+      return;
+    }
+    const desktop = matchMedia("(min-width: 761px)");
+    const syncPanel = () => { if (panel && desktop.matches) panel.open = true; };
+    syncPanel();
+    desktop.addEventListener("change", syncPanel, { signal });
+  });
 </script>

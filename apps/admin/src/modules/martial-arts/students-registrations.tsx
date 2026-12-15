@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { Modal } from "../../components/modal";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { Feedback, Loading, PageHeading } from "../../components/ui";
@@ -56,8 +58,13 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
   const [campaignMessage, setCampaignMessage] = useState("");
   const [activeLink, setActiveLink] = useState<TransientLink | null>(null);
   const [qrData, setQrData] = useState("");
-  const [selectedCampaign, setSelectedCampaign] = useState("");
-  const [statusFilter, setStatusFilter] = useState("pending");
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [filters, navigate] = useSearchParams();
+  const location = useLocation();
+  const selectedCampaign = filters.get("campanha") ?? "";
+  const requestsOnly = Boolean(selectedCampaign) || filters.has("pendentes");
+  const [statusFilter, setStatusFilter] = useState(selectedCampaign ? "all" : "pending");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedRequest, setSelectedRequest] = useState("");
@@ -93,7 +100,7 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
 
   useEffect(() => {
     if (!detail.data) { setDraft(null); return; }
-    setDraft(toDraft(detail.data)); setNotice("");
+    setDraft(toDraft(detail.data));
   }, [detail.data]);
 
   const refresh = async () => {
@@ -109,14 +116,16 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
     body: JSON.stringify(body ?? {}),
   });
   const createCampaign = async (event: React.FormEvent) => {
-    event.preventDefault(); setCampaignMessage("");
+    event.preventDefault(); setCampaignMessage(""); setSaving(true);
     try {
       const response = await write("/registrations/campaigns", "POST", { name: campaignName, expiresOn, maximumSubmissions: Number(maximumSubmissions) });
       const result = z.object({ campaign: z.object({ id: z.string() }), registrationUrl: z.string().url() }).parse(await response.json());
+      setCreating(false);
       setActiveLink({ campaignId: result.campaign.id, url: result.registrationUrl });
       setCampaignName(""); setExpiresOn(""); setMaximumSubmissions(""); setCampaignMessage("Campanha criada. O link é mostrado uma vez; guarde-o ou gere outro link posteriormente.");
       await refresh();
     } catch (error) { setCampaignMessage(messageOf(error, "Não foi possível criar a campanha.")); }
+    finally { setSaving(false); }
   };
   const copyLink = async () => {
     if (!activeLink) return;
@@ -187,22 +196,38 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
       await refresh();
     } catch (error) { setNotice(messageOf(error, "Não foi possível aplicar a retenção.")); }
   };
-  const activeCampaigns = useMemo(() => campaigns.data?.items.filter((item) => item.state === "open") ?? [], [campaigns.data]);
+  useEffect(() => {
+    setPage(1);
+    setStatusFilter(selectedCampaign ? "all" : "pending");
+    setSearch("");
+    setSelectedRequest("");
+    setNotice("");
+    window.scrollTo(0, 0);
+  }, [selectedCampaign, location.key]);
+
+  useEffect(() => { setSelectedForBatch([]); }, [page, search, selectedCampaign, statusFilter]);
+  const currentCampaign = campaigns.data?.items.find(item => item.id === selectedCampaign);
 
   return <div className="stock-page">
     <SchoolBack to="/martial-arts/students">Voltar aos alunos</SchoolBack>
     <PageHeading title="Inscrições por campanha" description="Campanhas e solicitações de cadastro recebidas pela escola." />
     <p>Links públicos recebem solicitações. Aprovar cria ou vincula um aluno, sem matrícula, graduação, responsável ou cobrança automáticas.</p>
 
-    {canManage && <section className="stock-section">
-      <h2>Nova campanha</h2>
+    {requestsOnly && <div><button className="button" onClick={() => navigate({})}>Voltar às campanhas</button></div>}
+    {!requestsOnly && <section className="stock-section">
+      <div className="school-section-heading">
+        <h2>Campanhas</h2>
+        {canManage && <button className="button primary" onClick={() => { setCampaignMessage(""); setCreating(true); }}>Nova campanha</button>}
+      </div>
+      {canManage && creating && <Modal drawer title="Nova campanha" busy={saving} close={() => { setCreating(false); setCampaignMessage(""); }}>
       <form className="stock-form" onSubmit={createCampaign}>
         <label>Nome da campanha *<input required maxLength={150} value={campaignName} onChange={(event) => setCampaignName(event.target.value)} placeholder="Ex.: Inscrições de dezembro"/></label>
         <label>Data de encerramento *<input required type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)}/></label>
         <label>Máximo de solicitações *<input required type="number" min={1} max={10000} step={1} value={maximumSubmissions} onChange={(event) => setMaximumSubmissions(event.target.value)} placeholder="1 a 10.000"/></label>
-        <button className="button" disabled={!campaignName.trim() || !expiresOn || !maximumSubmissions}>Criar campanha</button>
-      </form>
-      {campaignMessage && <p role="status">{campaignMessage}</p>}
+        <button className="button" disabled={saving || !campaignName.trim() || !expiresOn || !maximumSubmissions}>Criar campanha</button>
+        {campaignMessage && <p role="alert">{campaignMessage}</p>}
+      </form></Modal>}
+      {!creating && campaignMessage && <p role="status">{campaignMessage}</p>}
       {activeLink && <div className="registration-link-card">
         <h3>Link da campanha</h3>
         <p><a href={activeLink.url} data-qr-destination={activeLink.url} target="_blank" rel="noopener noreferrer">{activeLink.url}</a></p>
@@ -212,7 +237,7 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
       {campaigns.isPending ? <Loading>Carregando campanhas…</Loading> : campaigns.isError ? <Feedback title="Campanhas indisponíveis" error/> : campaigns.data.items.length ? <SchoolTable label="Campanhas de inscrição" columns={["Campanha", "Expiração", "Solicitações", "Situação", "Ações"]}>
         {campaigns.data.items.map((item) => <tr key={item.id}>
           <td>{item.name}</td><td>{day(item.expiresOn)}</td><td>{item.submissionCount} / {item.maximumSubmissions}</td><td>{campaignStatusNames[item.state]}</td>
-          <td><div className="stock-actions"><button className="button" onClick={() => { setSelectedCampaign(item.id); setPage(1); }}>Ver solicitações</button>{canManage && item.state === "open" && <>
+          <td><div className="stock-actions"><button className="button" onClick={() => navigate({ campanha: item.id })}>Ver solicitações</button>{canManage && item.state === "open" && <>
             <button className="button" onClick={() => void rotateLink(item.id)}>Gerar novo link e copiar</button>
             <button className="button" onClick={() => void changeCampaign(item.id, "close")}>Encerrar</button>
             <button className="button" onClick={() => void changeCampaign(item.id, "revoke")}>Revogar</button>
@@ -223,15 +248,11 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
 
     <section className="stock-section">
       <h2>Solicitações recebidas</h2>
-      {canManage && <div className="registration-retention stock-form">
-        <h3>Retenção de solicitações</h3>
-        <p>Sem prazo automático definido. Escolha a data conforme a política aprovada pela escola. O processo anonimiza solicitações rejeitadas e pendentes de campanhas expiradas anteriores ao corte; as aprovadas e os eventos de auditoria são preservados.</p>
-        <label>Anônimas criadas antes de<input type="date" required value={retentionBefore} onChange={(event) => setRetentionBefore(event.target.value)}/></label>
-        <button className="button" disabled={!retentionBefore} onClick={() => void anonymizeOldRequests()}>Aplicar retenção manual</button>
-      </div>}
+      {currentCampaign && <p><strong>{currentCampaign.name}</strong> · {currentCampaign.submissionCount} recebida(s)</p>}
+      {!selectedRequest && notice && <p role="status">{notice}</p>}
       <div className="stock-form school-management-filters">
         <label>Buscar pessoa<input type="search" maxLength={100} value={search} placeholder="Nome, telefone ou e-mail" onChange={(event) => { setSearch(event.target.value); setPage(1); }}/></label>
-        <label>Campanha<select value={selectedCampaign} onChange={(event) => { setSelectedCampaign(event.target.value); setPage(1); }}><option value="">Todas</option>{campaigns.data?.items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Campanha<select value={selectedCampaign} onChange={(event) => { navigate(event.target.value ? { campanha: event.target.value } : {}); }}><option value="">Todas</option>{campaigns.data?.items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>Situação<select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="all">Todas</option></select></label>
       </div>
       {requests.isPending ? <Loading>Carregando solicitações…</Loading> : requests.isError ? <Feedback title="Solicitações indisponíveis" error/> : requests.data.items.length ? <>
@@ -250,8 +271,14 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
       </> : <p>Nenhuma solicitação encontrada.</p>}
     </section>
 
-    {selectedRequest && <section className="stock-section registration-review" aria-labelledby="registration-review-title">
-      <div className="stock-actions"><h2 id="registration-review-title">Revisão da solicitação</h2><button className="button" onClick={() => { setSelectedRequest(""); setDraft(null); }}>Fechar</button></div>
+      {canManage && <details className="registration-retention stock-form">
+        <summary>Retenção de solicitações</summary>
+        <p>Sem prazo automático definido. Escolha a data conforme a política aprovada pela escola. O processo anonimiza solicitações rejeitadas e pendentes de campanhas expiradas anteriores ao corte; as aprovadas e os eventos de auditoria são preservados.</p>
+        <label>Anônimas criadas antes de<input type="date" required value={retentionBefore} onChange={(event) => setRetentionBefore(event.target.value)}/></label>
+        <button className="button" disabled={!retentionBefore} onClick={() => void anonymizeOldRequests()}>Aplicar retenção manual</button>
+      </details>}
+    {selectedRequest && <Modal drawer title="Revisão da solicitação" close={() => { setSelectedRequest(""); setDraft(null); setNotice(""); }}>
+      <div className="registration-review">
       {detail.isPending ? <Loading>Carregando solicitação…</Loading> : detail.isError || !detail.data ? <Feedback title="Solicitação indisponível" error/> : <>
         {draft && <>
           <p><strong>Campanha:</strong> {detail.data.campaignName} · <strong>Recebida:</strong> {day(detail.data.createdAt)}</p>
@@ -296,7 +323,8 @@ export function StudentRegistrationsPage({ org, user }: { org: Organization; use
           {notice && <p role="status">{notice}</p>}
         </>}
       </>}
-    </section>}
+      </div>
+    </Modal>}
   </div>;
 }
 

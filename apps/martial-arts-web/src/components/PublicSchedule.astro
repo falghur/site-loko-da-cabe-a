@@ -1,20 +1,34 @@
 ---
-import { publicClasses } from '../lib/public-schedule';
+import { days, publicClasses } from '../lib/public-schedule';
 import type { Content } from '../lib/live';
 
-const { schedule } = Astro.props as { schedule: Content['schedule'] };
+const { schedule, trials = false } = Astro.props as { schedule: Content['schedule']; trials?: boolean };
 const classes = publicClasses(schedule);
-const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const filters = Astro.url.pathname.replace(/\/$/, '') === '/horarios' && classes.length > 0;
+const periods = ['Manhã', 'Tarde', 'Noite'];
+const period = (time:string) => periods[time < '12:00' ? 0 : time < '18:00' ? 1 : 2];
 ---
+<div data-schedule>
+{filters && <div class="schedule-filters">
+  <div role="group" aria-label="Turma">
+    <button type="button" data-group="" aria-pressed="true">Todas as turmas</button>
+    {classes.map(group => <button type="button" aria-pressed="false" data-group={group.classId}>{group.name}</button>)}
+  </div>
+  <div role="group" aria-label="Período">
+    <button type="button" data-period="" aria-pressed="true">Todos os períodos</button>
+    {periods.map(name => <button type="button" aria-pressed="false" data-period={name}>{name}</button>)}
+  </div>
+</div>}
 {classes.length ? <div class="school-week">
   {[1,2,3,4,5,6,0].map(day => {
     const sessions = classes.flatMap(group => group.slots.filter(slot => slot.weekday === day).map(slot => ({ group, slot })))
       .sort((a,b) => a.slot.startsAt.localeCompare(b.slot.startsAt));
     return sessions.length > 0 && <article class="school-panel schedule-card">
       <h3>{days[day]}</h3>
-      <ul class="schedule-times">{sessions.map(({group,slot}) => <li>
+      <ul class="schedule-times">{sessions.map(({group,slot}) => <li data-class={group.classId} data-time={period(slot.startsAt)}>
         <strong>{group.name}</strong>
         <span><time datetime={slot.startsAt}>{slot.startsAt}</time> – <time datetime={slot.endsAt}>{slot.endsAt}</time></span>
+        {trials && <a href={`/contato/?turma=${group.classId}&dia=${slot.weekday}&inicio=${slot.startsAt}#aula-experimental`}>Aula experimental →</a>}
         {slot.location && <small>{slot.location}</small>}
       </li>)}</ul>
     </article>;
@@ -24,3 +38,30 @@ const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quint
   <p>Fale com a escola para consultar os dias e horários de treino.</p>
   <a class="button secondary" href="/contato/">Fale com a escola →</a>
 </div>}
+{filters && <p data-no-times role="status" hidden>Nenhuma aula encontrada para essa seleção.</p>}
+</div>
+<script>
+  import { onPublicPage } from '../lib/public-page';
+  onPublicPage(() => {
+    for (const root of document.querySelectorAll('[data-schedule]')) {
+      for (const button of root.querySelectorAll<HTMLButtonElement>('.schedule-filters button')) {
+        button.addEventListener('click', () => {
+          for (const choice of button.parentElement!.querySelectorAll('button')) {
+            choice.setAttribute('aria-pressed', String(choice === button));
+          }
+          const group = root.querySelector('[data-group][aria-pressed=true]')?.getAttribute('data-group');
+          const period = root.querySelector('[data-period][aria-pressed=true]')?.getAttribute('data-period');
+          let matches = 0;
+          for (const day of root.querySelectorAll<HTMLElement>('.schedule-card')) {
+            for (const row of day.querySelectorAll<HTMLElement>('[data-class]')) {
+              row.hidden = Boolean((group && row.dataset.class !== group) || (period && row.dataset.time !== period));
+              if (!row.hidden) matches++;
+            }
+            day.hidden = !day.querySelector('li:not([hidden])');
+          }
+          root.querySelector<HTMLElement>('[data-no-times]')!.hidden = matches > 0;
+        });
+      }
+    }
+  });
+</script>

@@ -1,4 +1,6 @@
 ---
+import PageSelector from "../../features/storefront/PageSelector.astro";
+import { isStitch } from "../../features/storefront/stitch";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
@@ -36,7 +38,7 @@ const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `
     <VideoGallery videos={videos} mode="gallery" compact brandPoster={automotiveLogoUrl(logo, settings?.commercialName, "dark")} brandName={settings?.commercialName ?? siteIdentity.name} heading={category ? categories.find(item => item.id === category)?.label ?? "Vídeos" : "Todos os vídeos"}
       eyebrow={`${allVideos.length} vídeo${allVideos.length === 1 ? "" : "s"} publicado${allVideos.length === 1 ? "" : "s"}`} />
     {allVideos.length > pageSize && <nav class="video-pages" aria-label="Páginas de vídeos">
-      {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<span>Página {page} de {pageCount}</span>{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
+      {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}{isStitch(Astro.originPathname) ? <PageSelector page={page} total={pageCount} href={number => href(category, number)} /> : <span>Página {page} de {pageCount}</span>}{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
     </nav>}
   </main>
   <SiteFooter settings={settings} logoUrl={logoUrl} />

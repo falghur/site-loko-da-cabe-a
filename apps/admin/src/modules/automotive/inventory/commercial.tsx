@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Modal } from "../../../components/modal";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { z } from "zod";
@@ -36,7 +37,9 @@ export function ArrivalsPage({ user }: { user: Identity }) {
   const root = `/admin/automotive/${encodeURIComponent(organization.id)}/arrivals`;
   const cache = useQueryClient(), key = ["upcoming-arrivals", organization.id];
   const canManage = allowed("arrivals.manage");
-  const [form, setForm] = useState({ id: "", revision: 0, title: "", category: "", brandId: "", modelId: "", modelYear: "", mileage: "", description: "", expectedOn: "", price: "", featured: false, published: false, videoIds: [] as string[] });
+  const emptyArrival = { id: "", revision: 0, title: "", category: "", brandId: "", modelId: "", modelYear: "", mileage: "", description: "", expectedOn: "", price: "", featured: false, published: false, videoIds: [] as string[] };
+  const [form, setForm] = useState(emptyArrival);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const query = useQuery({ queryKey: key, queryFn: async ({ signal }) => arrivalSchema.array().parse((await (await adminRequest(root, { signal })).json()).items) });
   const brands = useQuery({ queryKey: ["arrival-brands",organization.id],queryFn:({signal})=>api.catalog("brands",{active:"true",page:1,pageSize:100},signal),enabled:canManage });
@@ -50,23 +53,22 @@ export function ArrivalsPage({ user }: { user: Identity }) {
     modelYear: form.modelYear ? Number(form.modelYear) : null, mileage: form.mileage ? Number(form.mileage) : null, description: form.description || null,
     expectedOn: form.expectedOn || null, priceCents: form.price ? moneyCents(form.price) : null,
     featured: form.featured, published: form.published, videoIds: form.videoIds,
-  })), onSuccess: async saved => { setNotice("Anúncio salvo. Você já pode adicionar fotos e vídeos."); setForm(current=>({ ...current, id:saved.id, revision:saved.revision })); await cache.invalidateQueries({ queryKey: key }); } });
+  })), onSuccess: async saved => { setEditorOpen(false); setNotice("Anúncio salvo. Você já pode adicionar fotos e vídeos."); setForm(current=>({ ...current, id:saved.id, revision:saved.revision })); await cache.invalidateQueries({ queryKey: key }); } });
   const videos = useQuery({ queryKey: ["video-library", "automotive", organization.id], queryFn: async ({ signal }) => z.array(z.object({ id: z.string(), title: z.string(), state: z.string() })).parse((await (await adminRequest(`/admin/automotive/${encodeURIComponent(organization.id)}/videos`, { signal })).json()).items), enabled: canManage });
   const archive = useMutation({ mutationFn: (item: Arrival) => send(`/${item.id}/archive`, "POST", { revision: item.revision }), onSuccess: async () => { setNotice("Anúncio arquivado."); await cache.invalidateQueries({ queryKey: key }); } });
   const convert = useMutation({ mutationFn: (item: Arrival) => send(`/${item.id}/convert`, "POST", {}), onSuccess: async (_result, item) => { setNotice("Veículo criado como rascunho. Complete os campos obrigatórios para publicar."); await cache.invalidateQueries({ queryKey: key }); await invalidate(); } });
-  const editor = useRef<HTMLDetailsElement>(null);
   const edit = (item: Arrival) => {
-    if (editor.current) {
-      editor.current.open = true;
-      editor.current.querySelector("summary")?.focus();
-    }
+    setNotice(""); save.reset(); setEditorOpen(true);
     setForm({ id: item.id, revision: item.revision, title: item.title, category: item.category ?? "", brandId: item.brandId ?? "", modelId: item.modelId ?? "",
     modelYear: item.modelYear ? String(item.modelYear) : "", mileage: item.mileage ? String(item.mileage) : "", description: item.description ?? "", expectedOn: item.expectedOn ?? "",
     price: item.priceCents !== null ? (item.priceCents / 100).toFixed(2).replace(".", ",") : "", featured: item.featured, published: item.published, videoIds: item.videos.map(video => video.id) });
   };
   return <main className="stock-page"><header className="stock-header"><div><h1>O que vem por aí</h1><p>Gerencie anúncios, publicação e conversão para o estoque.</p></div></header>
-    {canManage && <details ref={editor} className="stock-section automotive-disclosure">
-      <summary>{form.id ? "Editar anúncio" : "Novo anúncio"}</summary>
+    {canManage && <div><Button className="primary" onClick={() => {
+      setForm(emptyArrival); setNotice(""); save.reset(); setEditorOpen(true);
+    }}>Novo anúncio</Button></div>}
+    {canManage && editorOpen && <Modal drawer title={form.id ? "Editar anúncio" : "Novo anúncio"} busy={save.isPending} close={() => setEditorOpen(false)}>
+      {save.isError && <p role="alert">{save.error.message}</p>}
       <form className="stock-form automotive-arrival-form" onSubmit={event => { event.preventDefault(); save.mutate(); }}><fieldset><legend>Identificação</legend>
       <label className="field">Título do anúncio<input className="input" required maxLength={160} value={form.title} onChange={e => setForm(s => ({ ...s, title: e.target.value }))}/></label>
       <label className="field">Categoria (opcional)<select className="input" value={form.category} onChange={e => setForm(s => ({ ...s, category: e.target.value }))}><option value="">Não informada</option>{(categories.data??[]).map(item=><option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
@@ -85,10 +87,10 @@ export function ArrivalsPage({ user }: { user: Identity }) {
         {(videos.data ?? []).filter(video => video.state === "ready").map(video => <option key={video.id} value={video.id}>{video.title}</option>)}</select></label>
       <label><input type="checkbox" checked={form.featured} onChange={e => setForm(s => ({ ...s, featured: e.target.checked }))}/> Destacar na página inicial</label>
       <label><input type="checkbox" checked={form.published} onChange={e => setForm(s => ({ ...s, published: e.target.checked }))}/> Publicar anúncio</label>
-      {form.id && <Button type="button" className="secondary" onClick={() => setForm({ id: "", revision: 0, title: "", category: "", brandId: "", modelId: "", modelYear: "", mileage: "", description: "", expectedOn: "", price: "", featured: false, published: false, videoIds: [] })}>Cancelar edição</Button>}
+      {form.id && <Button onClick={() => setEditorOpen(false)}>Cancelar edição</Button>}
       <Button type="submit" className="primary" disabled={save.isPending || !form.title.trim()}>{save.isPending ? "Salvando…" : "Salvar anúncio"}</Button>
-    </fieldset></form></details>}
-    {notice && <p role="status">{notice}</p>}{save.isError && <p role="alert">{save.error.message}</p>}{convert.isError && <p role="alert">{convert.error.message}</p>}
+    </fieldset></form></Modal>}
+    {notice && <p role="status">{notice}</p>}{convert.isError && <p role="alert">{convert.error.message}</p>}
     {query.isPending ? <Loading>Carregando anúncios…</Loading> : query.isError ? <p role="alert">Não foi possível carregar os anúncios.</p> : query.data.length === 0 ? <p>Nenhuma chegada cadastrada.</p> :
       <section className="commercial-cards">{query.data.map(item => <article className="stock-card" key={item.id}><span className="stock-badge">{item.archived ? "Arquivado" : item.published ? "Publicado" : "Rascunho"}</span>
         <h2>{item.title}</h2><p>{[item.brand,item.model,item.modelYear].filter(Boolean).join(" · ") || "Detalhes ainda não confirmados"}</p>

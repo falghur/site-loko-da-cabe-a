@@ -14,7 +14,7 @@ const slug = Astro.url.searchParams.get("veiculo");
 const vehicleResult = slug ? await liveInventory.detail(slug) : null;
 const vehicle = vehicleResult?.state === "ready" ? vehicleResult.data : null;
 const arrivalId = Astro.url.searchParams.get("chegada");
-const arrival = arrivalId ? arrivals.find(item => item.id === arrivalId) : null;
+const arrival = !vehicle && arrivalId ? arrivals.find(item => item.id === arrivalId) : null;
 const selectedContext = vehicle ? [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ") : arrival?.title;
 const settings = contact.state === "ready" ? contact.data : null;
 const logo = automotiveLogoUrl(contact.state === "ready" ? contact.images.find(item => item.slot === "logo") : undefined, settings?.commercialName);

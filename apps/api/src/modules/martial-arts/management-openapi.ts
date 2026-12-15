@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { createStudentInput } from './students/contracts.js';
+import { cardVerification, recoveryRequest, portalRecovery } from './portal/contracts.js';
 import { chargeCorrectionInput, planInput, planLifecycleInput } from './finance/contracts.js';
 import { batchPromotionInput } from './progression/contracts.js';
 import { submissionInput, templateInput } from './assessments/contracts.js';
@@ -43,6 +45,29 @@ const assessmentRoute = root + '/inquiries/{inquiry}/assessments';
 const assessmentIds = ['inquiry', 'id'];
 
 export const schoolManagementOpenApi = {
+  [root + '/dashboard/notifications']: {
+    get: {
+      ...operation('Pendências autorizadas da escola', []),
+      description: 'Retorna apenas as categorias permitidas para o administrador da organização ativa.',
+      responses: {
+        200: { description: 'Pendências por categoria', content: json({ type: 'array', items: {
+          type: 'object', required: ['source', 'total', 'latest'], properties: {
+            source: { enum: ['registrations', 'inquiries', 'contracts', 'orders', 'events'] },
+            total: { type: 'integer', minimum: 1 }, latest: { type: 'string', format: 'date-time' },
+          },
+        } }) },
+        401: { description: 'Sessão inválida' }, 403: { description: 'Organização rejeitada' },
+      },
+    },
+  },
+  [root + '/students']: {
+    post: {
+      ...operation('Cadastrar aluno e vincular responsável opcional', ['students.manage'], {
+        mutation: true, created: true, body: input(createStudentInput),
+      }),
+      description: 'O cadastro é atômico. Responsável ou contato de emergência exige guardians.read e guardians.manage. Observações exigem students.sensitive.read e students.sensitive.manage.',
+    },
+  },
   [root + '/charges']: {
     get: operation('Listar cobranças', ['charges.read'], { query: [
       query('page', { type: 'integer', minimum: 1, maximum: 10000 }), query('studentId', uuid), query('search'),
@@ -106,6 +131,32 @@ export const schoolManagementOpenApi = {
   },
   [root + '/assessments/erase-expired']: {
     post: operation('Eliminar respostas e precauções expiradas', ['assessments.erase'], { mutation: true, created: true }),
+  },
+  '/portal/auth/recovery/request': {
+    post: { ...publicRequest('Solicitar recuperação com o desafio de login', input(recoveryRequest), 202), parameters: [csrf] },
+  },
+  '/portal/auth/recovery/complete': {
+    post: publicRequest('Redefinir a senha com link de uso único', input(portalRecovery), 201),
+  },
+  '/public/martial-arts/cards/verify': {
+    post: {
+      summary: 'Validar código da carteirinha sem exibir o nome completo',
+      security: [{ authBridge: [] }],
+      requestBody: { required: true, content: json(input(cardVerification)) },
+      responses: {
+        200: {
+          description: 'Somente um cadastro ativo retorna o primeiro nome com os demais nomes ocultos.',
+          content: json({ oneOf: [
+            { type: 'object', additionalProperties: false, required: ['valid'], properties: { valid: { type: 'boolean', enum: [false] } } },
+            { type: 'object', additionalProperties: false, required: ['valid', 'maskedName'],
+              properties: { valid: { type: 'boolean', enum: [true] }, maskedName: { type: 'string' } } },
+          ] }),
+        },
+        400: { description: 'Código inválido' },
+        403: { description: 'Origem rejeitada' },
+        429: { description: 'Limite de consultas excedido' },
+      },
+    },
   },
   '/public/martial-arts/assessment/form': {
     post: publicRequest('Abrir formulário vinculado ao token', {

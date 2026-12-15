@@ -10,7 +10,7 @@
     "media:report": "node --import tsx src/modules/automotive/media/reconcile.ts",
     "video:worker": "node --import tsx src/core/video/video-worker.ts",
     "pdf:worker": "node --import tsx src/modules/martial-arts/training-library/pdf-scan-worker.ts",
-    "test:unit": "node --import tsx --test scripts/test-contacts-contracts.mjs scripts/test-image-processing.mjs scripts/test-local-storage.mjs scripts/test-school-contracts.mjs scripts/test-social-links.mjs scripts/test-video-contracts.mjs",
+    "test:unit": "node --import tsx --test scripts/test-email.mjs scripts/test-contacts-contracts.mjs scripts/test-image-processing.mjs scripts/test-local-storage.mjs scripts/test-school-contracts.mjs scripts/test-social-links.mjs scripts/test-video-contracts.mjs",
     "test:automotive-branding": "node --import tsx scripts/test-automotive-branding-media.mjs",
     "test:fixed-modalities": "node --import tsx scripts/test-fixed-modalities.mjs",
     "start": "node dist/main.js",

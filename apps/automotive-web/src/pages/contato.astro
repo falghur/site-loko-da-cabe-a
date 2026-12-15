@@ -1,4 +1,5 @@
 ---
+import StoreInfo from "../components/StoreInfo.astro";
 import ContactButtons from "../components/ContactButtons.astro";
 import { siteIdentity } from "../features/catalog/identity";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -18,18 +19,21 @@ const logoUrl = automotiveLogoUrl(result.state === "ready" ? result.images.find(
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <SiteHeader settings={settings} logoUrl={logoUrl} />
   <main id="conteudo" class="market-wrap market-page contact-page">
-    <p class="market-label">Atendimento</p>
     <h1>Como podemos ajudar?</h1>
-    <section class="market-panel contact-channels" aria-label="Canais de atendimento">
-      <ContactButtons settings={settings} />
-      {!settings?.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
-    </section>
-    {settings?.interestEnabled && <InterestForm settings={settings} />}
+    <div class="contact-layout">
+      <section class="market-panel contact-channels" aria-label="Canais de atendimento">
+        <h2>Atendimento</h2>
+        <ContactButtons settings={settings} />
+        <StoreInfo settings={settings} />
+        {!settings?.interestEnabled && <p>O formulário de interesse está temporariamente indisponível.</p>}
+      </section>
+      {settings?.interestEnabled && <InterestForm settings={settings} />}
+    </div>
   </main>
   <SiteFooter settings={settings} logoUrl={logoUrl} />
 </BaseLayout>
 
 <style>
   .contact-page { min-height: 45vh; }
-  .contact-page h1 { margin-bottom: 1rem; }
+  .contact-page h1 { margin-bottom: clamp(20px, 2vw, 32px); }
 </style>
