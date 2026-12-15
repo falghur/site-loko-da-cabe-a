@@ -1,0 +1,127 @@
+---
+import CalendarDays from '@lucide/astro/icons/calendar-days';
+import ChevronLeft from '@lucide/astro/icons/chevron-left';
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+interface Props { timezone:string }
+---
+<div class="date-filter" data-calendar={Astro.props.timezone} hidden>
+  <div class="filter-actions">
+    <button type="button" data-toggle aria-expanded="false"><CalendarDays size={17} aria-hidden="true"/>Filtrar por data</button>
+    <button type="button" data-reset hidden>Limpar filtro</button>
+  </div>
+  <div class="month" hidden>
+    <div class="month-tools">
+      <strong aria-live="polite"></strong>
+      <button type="button" data-today>Hoje</button>
+      <button type="button" data-shift="-1" aria-label="Mês anterior"><ChevronLeft size={18} aria-hidden="true"/></button>
+      <button type="button" data-shift="1" aria-label="Próximo mês"><ChevronRight size={18} aria-hidden="true"/></button>
+    </div>
+    <div class="days">
+      {['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=><span>{day}</span>)}
+    </div>
+    <small>● Dia com evento</small>
+  </div>
+  <div class="filter-result" role="status"></div>
+</div>
+<script>
+  import {onPublicPage} from '../../lib/public-page';
+  import {calendarRange} from '../../lib/calendar-days';
+  onPublicPage(signal=>{
+    for(const root of document.querySelectorAll<HTMLElement>('[data-calendar]')){
+      const panel=root.closest<HTMLElement>('[role=tabpanel]')!;
+      const zone=root.dataset.calendar!;
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date());
+      const entries=Array.from(panel.querySelectorAll<HTMLElement>('article[data-start]'),card=>({
+        card, ...calendarRange(card.dataset.start!,card.dataset.end!,zone),
+      }));
+      const toggle=root.querySelector<HTMLButtonElement>('[data-toggle]')!;
+      const clear=root.querySelector<HTMLButtonElement>('[data-reset]')!;
+      const month=root.querySelector<HTMLElement>('.month')!;
+      const days=root.querySelector<HTMLElement>('.days')!;
+      const status=root.querySelector<HTMLElement>('[role=status]')!;
+      const toMonth=(key:string)=>new Date(key.slice(0,7)+'-01T00:00:00Z');
+      const label=(key:string)=>new Date(key+'T00:00:00Z').toLocaleDateString('pt-BR',{dateStyle:'full',timeZone:'UTC'});
+      const includes=(entry:typeof entries[number],key:string)=>entry.from<=key && entry.to>=key;
+      const nearest=entries[0];
+      let cursor=toMonth(nearest && !includes(nearest,today) ? nearest.from : today);
+      let selected='';
+      function render(){
+        month.querySelector('strong')!.textContent=cursor.toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+        days.querySelectorAll('button').forEach(button=>button.remove());
+        const current=new Date(cursor);
+        while(current.getUTCMonth()===cursor.getUTCMonth()){
+          const key=current.toISOString().slice(0,10);
+          const count=entries.filter(item=>includes(item,key)).length;
+          const button=document.createElement('button');
+          button.type='button';
+          button.dataset.day=key;
+          button.textContent=String(current.getUTCDate());
+          if(current.getUTCDate()===1)button.style.gridColumnStart=String(current.getUTCDay()+1);
+          if(key===today)button.setAttribute('aria-current','date');
+          if(count)button.dataset.marked='';
+          button.setAttribute('aria-pressed',String(key===selected));
+          button.setAttribute('aria-label',label(key)+', '+count+(count===1?' evento':' eventos'));
+          days.append(button);
+          current.setUTCDate(current.getUTCDate()+1);
+        }
+      }
+      function filter(key:string){
+        selected=key;
+        let count=0;
+        for(const item of entries){
+          item.card.hidden=!!key && !includes(item,key);
+          if(!item.card.hidden)count++;
+        }
+        clear.hidden=!key;
+        status.textContent=key && entries.length ? label(key)+' · '+(count===0?'Nenhum evento neste dia.':count===1?'1 evento':count+' eventos') : '';
+        render();
+      }
+      toggle.addEventListener('click',()=>{
+        month.hidden=!month.hidden;
+        toggle.setAttribute('aria-expanded',String(!month.hidden));
+        if(!month.hidden)render();
+      },{signal});
+      clear.addEventListener('click',()=>{ filter(''); toggle.focus(); },{signal});
+      month.addEventListener('click',event=>{
+        const button=(event.target as Element).closest('button');
+        if(!button)return;
+        if(button.dataset.shift){
+          cursor.setUTCMonth(cursor.getUTCMonth()+Number(button.dataset.shift));
+          render();
+          return;
+        }
+        const key=button.dataset.day ?? today;
+        cursor=toMonth(key);
+        filter(selected===key && button.dataset.day ? '' : key);
+        days.querySelector<HTMLButtonElement>(`[data-day="${key}"]`)?.focus({preventScroll:true});
+      },{signal});
+      root.hidden=false;
+    }
+  });
+</script>
+<style>
+  .date-filter { margin-bottom:1.25rem; }
+  .filter-actions,.month-tools { display:flex; align-items:center; gap:.4rem; }
+  .date-filter :global(button:not([hidden])) {
+    display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:2.35rem;
+    font:600 .88rem var(--sports-heading); background:transparent; color:var(--ink); cursor:pointer;
+    border:0; border-radius:10px; padding:.45rem .65rem;
+  }
+  .filter-actions { flex-wrap:wrap; }
+  .filter-actions button[data-toggle] { background:var(--soft); border:1px solid var(--line); }
+  .filter-actions button[data-reset] { color:var(--accent); }
+  .month { width:min(100%,24rem); margin-top:.7rem; padding:.8rem; border:1px solid var(--line); border-radius:16px; }
+  .month-tools strong { margin-right:auto; font-size:.95rem; }
+  .month-tools strong::first-letter,.filter-result::first-letter { text-transform:uppercase; }
+  .month-tools button { padding:.35rem; }
+  .days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.16rem; text-align:center; margin:.6rem 0; }
+  .days span, small { color:var(--public-muted); font-size:.78rem; }
+  .days :global(button) { position:relative; }
+  .days :global([data-marked]::after) { content:''; position:absolute; bottom:3px; width:5px; height:5px; border-radius:50%; background:var(--accent); }
+  .days :global([aria-current]) { box-shadow:inset 0 0 0 1px var(--accent); }
+  .date-filter :global(button:hover) { background:var(--soft); }
+  .days :global(button[aria-pressed=true]) { color:white; background:var(--public-accent); }
+  .days :global(button[aria-pressed=true]::after) { background:white; }
+  .filter-result:not(:empty) { margin-top:.65rem; color:var(--public-muted); font-weight:600; }
+  @media(max-width:380px) { .month-tools { gap:.1rem; } .month-tools strong { font-size:.84rem; } }
+</style>

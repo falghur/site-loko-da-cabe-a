@@ -1,0 +1,16 @@
+---
+import CalendarDays from '@lucide/astro/icons/calendar-days';
+import MapPin from '@lucide/astro/icons/map-pin';
+import {eventDate,type SchoolEvent} from '../../lib/events';
+interface Props { item: SchoolEvent }
+const {item}=Astro.props;
+---
+<div class="event-facts">
+  <div><CalendarDays size={17} aria-hidden="true"/><time datetime={item.startsAt}>{eventDate(item)}</time></div>
+  {item.location && <div><MapPin size={17} aria-hidden="true"/>{item.location}</div>}
+</div>
+<style>
+  .event-facts { display:grid; gap:.45rem; font-size:.93rem; }
+  .event-facts > div { display:flex; align-items:baseline; gap:.5rem; }
+  .event-facts :global(svg) { flex:none; color:var(--accent); transform:translateY(3px); }
+</style>

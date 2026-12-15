@@ -1,23 +1,66 @@
 ---
+import ArrowRight from '@lucide/astro/icons/arrow-right';
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
-import VideoGallery from '../../components/VideoGallery.astro';
+import FollowSchool from '../../components/events/FollowSchool.astro';
 import ContentState from '../../components/ContentState.astro';
-import { loadContent, loadVideos } from '../../lib/live';
-const [result, videos] = await Promise.all([loadContent(), loadVideos({placement:'gallery', category:'events'})]);
-const school = result.state === 'ready' ? result.data.school : null;
+import { loadContent } from '../../lib/live';
+import { byModality, loadEvents, modalities } from '../../lib/events';
+const [result,events] = await Promise.all([loadContent(), loadEvents()]);
+const data = result.state === 'ready' ? result.data : null;
 Astro.response.headers.set('Cache-Control','no-store');
-if (result.state === 'unavailable') Astro.response.status = 503;
+if (result.state === 'unavailable' || !events) Astro.response.status = 503;
 ---
-<Base title="Eventos e novidades" description="Registros públicos de eventos da escola." school={school}>
-  <PageIntro label="Eventos" title="Eventos e novidades" description="Encontros e atividades publicados pela escola." />
-  <div class="section event-layout">
-    {result.state !== 'ready' ? <ContentState state={result.state} /> :
-      <VideoGallery videos={videos} mode="gallery" compact heading="Eventos da escola" eyebrow="Vídeos" emptyMessage="Ainda não há registros de eventos publicados." />}
-    <aside class="school-panel"><h2>Acompanhe a escola</h2>
-      <a href="/galeria/">Ver galeria →</a>
-      <a href="/videos/">Todos os vídeos →</a>
-      <a href="/contato/">Falar com a escola →</a>
-    </aside>
+<Base title="Eventos" description="Próximos eventos e registros da escola por modalidade." school={data?.school}>
+  <PageIntro label="Eventos" title="Eventos da escola" description="Escolha uma modalidade para ver a programação e relembrar os encontros anteriores." />
+  <div class="section events-hub">
+    <div class="event-choices">
+      {modalities.map(modality => {
+        const count = events && byModality(events,modality).upcoming.length;
+        return <a class:list={['event-choice',modality.path]} href={`/eventos/${modality.path}/`}>
+          <img class="backdrop" src={`/images/events/${modality.path}.webp`} alt="" fetchpriority="high"/>
+          <img class="seal" src={modality.logo} width="88" height="88" alt=""/>
+          <div>
+            {count ? <span class="counter">{count} {count===1?'evento na agenda':'eventos na agenda'}</span> : null}
+            <h2>{modality.name}</h2>
+            <span class="explore">Explorar eventos <ArrowRight size={18} aria-hidden="true"/></span>
+          </div>
+        </a>;
+      })}
+    </div>
+    {(!events || !data) && <ContentState state={events ? result.state : 'unavailable'}/>}
+    <FollowSchool/>
   </div>
 </Base>
+<style>
+  .public-site .section.events-hub { padding-block:clamp(1.4rem,3vw,3rem); }
+  .event-choices { display:grid; grid-template-columns:1fr 1fr; gap:clamp(1rem,2vw,2rem); }
+  .event-choice {
+    position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column;
+    align-items:start; justify-content:space-between; gap:3.5rem; min-height:clamp(340px,30vw,490px);
+    border-radius:18px; padding:clamp(1.5rem,2.5vw,3rem); color:white; text-decoration:none;
+    background:#1d1c1c;
+  }
+  .backdrop,.event-choice::before { position:absolute; inset:0; width:100%; height:100%; z-index:-2; }
+  .backdrop { object-fit:cover; filter:grayscale(.9) contrast(1.06); }
+  .event-choice::before { content:''; z-index:-1; background:linear-gradient(90deg,#100f0fe8,transparent 85%),linear-gradient(0deg,#0e0c0bfa 0%,#161311cf 29%,transparent 75%); }
+  .backdrop { object-position:50% 18%; }
+  .seal { width:clamp(64px,6vw,100px); height:clamp(64px,6vw,100px); object-fit:contain; }
+  .kung-fu .seal { mix-blend-mode:screen; }
+  .event-choice h2 { font-size:clamp(1.7rem,2.6vw,3.3rem); color:white; margin:.55rem 0 1.4rem; }
+  .counter { color:#f0ce86; font-size:.85rem; font-weight:650; }
+  .explore { display:inline-flex; align-items:center; gap:1rem; padding:.7rem 1rem; background:var(--public-accent); color:white; font-weight:700; border-radius:10px; }
+  .event-choice:hover .explore { background:#971721; }
+  @media(prefers-reduced-motion:no-preference) {
+    .backdrop { transition:transform .45s ease; }
+    .event-choice:hover .backdrop { transform:scale(1.035); }
+  }
+  @media(max-width:960px) {
+    .seal { width:clamp(44px,12vw,68px); height:auto; }
+    .kung-fu .backdrop { object-position:50% 0; }
+    .event-choices { grid-template-columns:1fr; }
+    .event-choice { min-height:clamp(240px,66vw,340px); gap:2.25rem; padding:1.25rem; }
+    .event-choice h2 { font-size:clamp(1.4rem,5.6vw,2rem); margin-bottom:.85rem; }
+    .explore { font-size:.875rem; }
+  }
+</style>

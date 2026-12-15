@@ -1,0 +1,63 @@
+---
+import Base from '../../../layouts/Base.astro';
+import EventHeader from '../../../components/events/EventHeader.astro';
+import EventFacts from '../../../components/events/EventFacts.astro';
+import ContentState from '../../../components/ContentState.astro';
+import PhotoGallery from '../../../components/PhotoGallery.astro';
+import VideoGallery from '../../../components/VideoGallery.astro';
+import { loadContent,loadVideos } from '../../../lib/live';
+import { modalities,loadEvents,statusLabel,eventPhotos } from '../../../lib/events';
+const modality=modalities.find(m=>m.path===Astro.params.modality);
+if(!modality) { Astro.response.status=404; return Astro.rewrite('/404'); }
+const [result,events]=await Promise.all([loadContent(),loadEvents()]);
+const data=result.state==='ready'?result.data:null;
+const item=events?.find(e=>e.id===Astro.params.id && (!e.discipline || e.discipline===modality.slug));
+Astro.response.headers.set('Cache-Control','no-store');
+if(!events || result.state==='unavailable') Astro.response.status=503;
+else if(!item || !data?.school) { Astro.response.status=404; return Astro.rewrite('/404'); }
+const photos=item && data ? eventPhotos(item,data.gallery) : [];
+const cover=photos[0];
+const videos=item?.videoIds.length ? (await loadVideos({placement:'gallery'})).filter(video=>item.videoIds.includes(video.id)) : [];
+const audience={adult:'Adultos',child:'Infantil',all:'Todas as idades'};
+---
+<Base title={item?.name ?? 'Evento indisponível'} description={item?.description.slice(0,160) || 'Eventos da escola'} school={data?.school}>
+  <div class="section event-detail">
+    <EventHeader modality={modality} detail />
+    {item && data ? <>
+      <article class:list={{illustrated:!!cover}}>
+        {cover && <img src={`/media/${cover.id}/main`} alt={cover.alt} width={cover.width} height={cover.height} fetchpriority="high"/>}
+        <div>
+          <div class="event-label">{item.eventType} · {statusLabel[item.status]}</div>
+          <h1>{item.name}</h1>
+          <EventFacts item={item}/>
+          <p>{item.discipline ? modality.name : 'Kung Fu Shen Zhen Tao e Krav Maga Bukan'} · {audience[item.audience]}</p>
+          {item.description && <p>{item.description}</p>}
+          {item.participationNotes && <section><h2>Orientações de participação</h2><p>{item.participationNotes}</p></section>}
+          {item.status!=='past' && <div class="participation">
+            <strong>{item.paid ? 'R$ '+Math.trunc(item.priceCents/100).toLocaleString('pt-BR')+','+String(item.priceCents%100).padStart(2,'0') : 'Evento gratuito'}</strong>
+            {item.canRegister ? <>
+              <p>Acesse Eventos no Portal do Aluno para verificar sua elegibilidade e solicitar a inscrição.</p>
+              <a class="button" href="/portal/">Acessar Portal do Aluno</a>
+            </> : <p>Inscrições indisponíveis no momento.</p>}
+          </div>}
+        </div>
+      </article>
+      {photos.length>1 && <section><h2>Galeria do evento</h2><PhotoGallery photos={photos} label={`Fotos de ${item.name}`}/></section>}
+      {videos.length>0 && <VideoGallery mode="gallery" videos={videos} compact heading="Vídeos do evento"/>}
+      <a class="button secondary" href={`/eventos/${modality.path}/${item.status==='past'?'?aba=realizados':''}`}>Voltar aos eventos</a>
+    </> : <ContentState state="unavailable"/>}
+  </div>
+</Base>
+<style>
+  .public-site .event-detail { padding-block:clamp(1.5rem,3vw,3rem); }
+  article { margin:2rem 0; max-width:80ch; overflow-wrap:anywhere; }
+  article.illustrated { display:grid; max-width:none; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap:clamp(1.5rem,4vw,4rem); }
+  article > img { width:100%; height:auto; border-radius:16px; }
+  article h1 { margin:.6rem 0 1.2rem; }
+  article h2 { font-size:1.25rem; }
+  article p { white-space:pre-line; line-height:1.7; color:var(--public-muted); }
+  .event-label { color:var(--accent); font-weight:700; }
+  .participation { border-top:1px solid var(--line); padding-top:1.25rem; }
+  .event-detail > .button { margin-top:1rem; }
+  @media(max-width:820px) { article.illustrated { grid-template-columns:1fr; } }
+</style>

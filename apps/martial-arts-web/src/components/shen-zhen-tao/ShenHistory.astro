@@ -1,0 +1,48 @@
+---
+const milestones = [
+  {
+    date: '2010', title: 'Escola em Maringá',
+    text: 'Fundada pelo mestre Robson Bélli, a Escola Shen Zhen já promovia o Kung Fu e a cultura oriental em Maringá, no Paraná, em 2010.',
+  },
+  {
+    date: '2012', title: 'Organização do ensino',
+    text: 'Um documento divulgado por terceiros registra uma atualização do currículo de Wing Chun da escola, atribuído ao mestre Robson.',
+  },
+  {
+    date: '2020', title: 'Atuação de Davi Patto',
+    text: 'A divulgação de uma aula em Maringá apresentava Davi como representante da Shen Zhen no Brasil e faixa preta 5º dan de Kung Fu Shen Zhen Tao.',
+  },
+  {
+    date: 'Atualmente', title: 'Ensino em Guarapuava',
+    text: 'Arthur Patto ensina na Escola Shen Zhen. Nas turmas de Kung Fu adulto e infantil, os professores orientam a evolução técnica com disciplina, respeito e dedicação.',
+  },
+];
+---
+<section class="shen-history" aria-labelledby="shen-history-heading">
+  <h2 id="shen-history-heading">História da Shen Zhen Tao</h2>
+  <ol role="list">
+    {milestones.map(({date, title, text}) =>
+      <li><span>{date}</span><h3>{title}</h3><p>{text}</p></li>
+    )}
+  </ol>
+</section>
+<style>
+  .shen-history { container-type: inline-size; margin-block: 2rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
+  .shen-history h2 { margin: 0; }
+  ol { display: grid; list-style: none; padding: 0; margin: 1.45rem 0 0; }
+  li { position: relative; padding: 0 0 1.25rem 1.5rem; }
+  li:last-child { padding-bottom: 0; }
+  li::before, li::after { content: ""; position: absolute; top: .75rem; left: 5px; }
+  li:not(:last-child)::before { width: 1px; height: 100%; background: color-mix(in srgb,var(--gold) 65%,var(--line)); }
+  li::after { transform: translate(-50%,-50%); width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px var(--paper); }
+  li:is(:first-child,:last-child)::after { background: var(--public-accent); }
+  li span { font-size: clamp(1rem,1.45cqi,1.4rem); color: var(--accent); font-weight: 800; }
+  .shen-history h3 { margin: .3rem 0 .45rem; font-size: clamp(1.05rem,1.3cqi,1.25rem); line-height: 1.3; }
+  .shen-history p { margin: 0; color: var(--public-muted); font-size: clamp(.92rem,1.07cqi,1rem); line-height: 1.55; }
+  @container (min-width: 56rem) {
+    ol { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    li { display: grid; grid-row: span 3; grid-template-rows: subgrid; padding: 1.6rem 2cqi 0 0; }
+    li:last-child { padding-right: 0; }
+    li:not(:last-child)::before { width: 100%; height: 1px; }
+  }
+</style>

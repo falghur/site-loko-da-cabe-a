@@ -1,0 +1,83 @@
+---
+const events = [
+  {
+    date: '1930–1948', title: 'As origens',
+    text: 'As experiências de Imi Lichtenfeld na Europa e em Israel contribuíram para o desenvolvimento de seus conhecimentos de defesa pessoal.',
+  },
+  {
+    date: 'Décadas de 1960 e 1970', title: 'O nascimento da arte marcial',
+    text: 'Imi estrutura o Krav Maga como uma arte marcial israelense dedicada à defesa pessoal.',
+  },
+  {
+    date: '1977', title: 'Fundação da Escola Bukan',
+    text: 'Yaron Lichtenstein funda a Escola Bukan com o apoio de Imi Lichtenfeld para preservar seus ensinamentos originais.',
+  },
+  {
+    date: '1994', title: 'A continuidade do legado',
+    text: 'Segundo a história institucional da Bukan, Yaron recebe de Imi a graduação de faixa-preta 9º Dan e o diploma de sucessor profissional.',
+  },
+  {
+    date: '2002', title: 'A chegada ao Brasil',
+    text: 'Yaron estabelece uma segunda sede da Escola Bukan no Brasil, impulsionando sua expansão internacional.',
+  },
+  {
+    date: 'Atualidade', title: 'Uma tradição viva',
+    text: 'Yaron, Rotem e os instrutores da Bukan continuam transmitindo os ensinamentos e a tradição da escola.',
+  },
+];
+---
+<section class="bukan-history" aria-labelledby="bukan-history-title">
+  <h2 id="bukan-history-title">A história do Krav Maga</h2>
+  <ol role="list">
+    {events.map(({ date, title, text }) => (
+      <li>
+        <span>{date}</span>
+        <h3>{title}</h3>
+        <p>{text}</p>
+      </li>
+    ))}
+  </ol>
+  <a href="https://kravmaga-bukan.com/br/imi-lichtenfeld">
+    História completa na Escola Bukan <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+      <path d="M3 13 13 3M4 3h9v9"/>
+    </svg>
+  </a>
+</section>
+<style>
+  .bukan-history {
+    container-type: inline-size; margin-block: 2.25rem; padding-bottom: 1.65rem;
+    border-bottom: 1px solid var(--line); color: var(--ink);
+  }
+  .bukan-history h2 { margin: 0; }
+  ol { display: grid; margin: 1.5rem 0 1rem; padding: 0; list-style: none; }
+  li { position: relative; padding: 0 0 1.25rem 1.5rem; }
+  li:last-child { padding-bottom: 0; }
+  li::before, li::after { content: ""; position: absolute; top: .7rem; left: 5px; }
+  li:not(:last-child)::before { height: 100%; width: 1px; background: color-mix(in srgb,var(--gold) 65%,var(--line)); }
+  li::after {
+    width: 9px; height: 9px; transform: translate(-50%,-50%); background: var(--gold);
+    box-shadow: 0 0 0 4px var(--paper); border-radius: 50%;
+  }
+  li:is(:first-child,:last-child)::after { background: var(--public-accent); }
+  li > span { color: var(--accent); font-size: 1rem; line-height: 1.4; font-weight: 800; }
+  .bukan-history h3 { margin: .35rem 0; font-size: clamp(1rem,1.25cqi,1.22rem); line-height: 1.3; }
+  .bukan-history p { color: var(--public-muted); margin: 0; font-size: clamp(.9rem,1cqi,1rem); line-height: 1.55; }
+  .bukan-history a { display: inline-block; padding-block: .4rem; color: var(--accent); font-weight: 700; font-size: .9rem; text-decoration: underline; text-underline-offset: .25em; }
+  .bukan-history svg { vertical-align: middle; margin-left: .25rem; }
+  .bukan-history a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  @container (min-width: 65rem) {
+    ol { grid-template-columns: repeat(6,minmax(0,1fr)); }
+    li { display: grid; grid-row: span 3; grid-template-rows: subgrid; padding: 1.75rem 1.3cqi 0 0; }
+    li:last-child { padding-right: 0; }
+    li:not(:last-child)::before { height: 1px; width: 100%; }
+    li > span { align-self: start; font-size: clamp(1rem,1.35cqi,1.35rem); }
+    li:nth-child(2) > span { font-size: clamp(.9rem,1.14cqi,1.25rem); }
+    .bukan-history h3 { margin: .6rem 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      li { animation: history-entry linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    }
+  }
+  @keyframes history-entry { from { opacity: .65; transform: translateY(7px); } }
+</style>

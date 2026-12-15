@@ -276,3 +276,9 @@ Na matrícula, selecione um, dois ou três horários conforme o limite semanal d
 As turmas com prefixo **DEMO** são cenários sintéticos privados. Preserve seus vínculos e históricos. Confirme o mapeamento de cadastros antigos antes de usar qualquer turma existente como oferta oficial.
 
 A capacidade é opcional. Deixe o campo em branco para permitir matrículas sem limite automático de vagas. Limites informados continuam sendo aplicados. Configure os horários antes de publicar a turma na agenda.
+
+## Divulgação de eventos
+
+A migração aditiva `martial-arts/068_event_publication.sql` mantém a divulgação pública desativada por padrão. O administrador com permissão de gestão pode ativá-la e vincular orientações, até 24 fotos (a primeira como capa) e 12 vídeos públicos da organização. Revise os textos antes de publicar. Desative a divulgação para retirar o conteúdo do site preservando o histórico e as inscrições.
+
+`GET /public/martial-arts/:org/events` fornece os eventos publicados ou concluídos autorizados para o site da escola publicada. Eventos gerais aparecem em ambas as modalidades. Uma turma específica restringe a modalidade. O calendário considera o fuso da escola e o instante final exclusivo. A agenda do portal consulta a mesma base com as regras de acesso do aluno, independentemente da divulgação externa. Inscrições continuam pelo portal.

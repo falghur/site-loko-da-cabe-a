@@ -11,6 +11,10 @@ export const eventInput = z.strictObject({
   paid: z.boolean(), priceCents: z.number().int().min(0).max(100000000),
   disciplineId: uuid.nullable(), graduationLevelId: uuid.nullable(),
   audience: z.enum(["all", "adult", "child"]), classId: uuid.nullable(),
+  websiteVisible: z.boolean().default(false),
+  participationNotes: z.string().trim().max(3000).default(""),
+  photoIds: z.array(uuid).max(24).default([]),
+  videoIds: z.array(uuid).max(12).default([]),
   state: z.enum(["draft", "published", "canceled", "completed"]),
 }).refine(v => Date.parse(v.endsAt)>Date.parse(v.startsAt), {path:["endsAt"],message:"O fim deve ocorrer depois do início."})
   .refine(v => Date.parse(v.registrationClosesAt)>=Date.parse(v.registrationOpensAt), {path:["registrationClosesAt"],message:"O encerramento das inscrições deve ocorrer após a abertura."})

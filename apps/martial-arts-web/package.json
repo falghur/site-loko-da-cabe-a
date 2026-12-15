@@ -10,6 +10,7 @@
   "dependencies": {
     "@astrojs/node": "11.1.14",
     "@astrojs/react": "5.0.7",
+    "@lucide/astro": "1.81.0",
     "astro": "7.4.13",
     "react": "19.1.10",
     "react-dom": "19.1.10",

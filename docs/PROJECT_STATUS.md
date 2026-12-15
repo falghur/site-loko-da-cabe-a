@@ -1,5 +1,28 @@
 # Estado do projeto
 
+## Central de eventos da Shen Zhen
+
+- Site Astro com acessos por modalidade, abas, calendário mensal com filtro por dia, histórico, detalhes e atalhos para galeria, vídeos e contato. Banners com as fotos fornecidas em Fotos-Eventos-Shen-Zhen-e-Bukan.zip, independentes das capas das modalidades. Origem em ASSET_SOURCES.md.
+- Painel e API reutilizam os eventos da escola. A migração aditiva 068 foi aplicada em desenvolvimento e no banco isolado de testes. A divulgação no site é opcional e começa desativada. A agenda do aluno respeita o acesso do portal.
+- Validação em Docker com check e build dos três aplicativos, 24 testes unitários da API e 15 do painel, scripts test-tradition e test-public-browser e integração em banco de teste com Chromium. Verificados eventos gerais, futuros, em andamento, encerrados, restritos, cancelados, retirada de publicação, abas, filtro de múltiplos dias e término à meia-noite.
+- Capturas em [screenshots/events](screenshots/events/). Temas claro e escuro em 320, 390, 768 e 1440 px. As imagens com prefixo teste- usam dados sintéticos isolados. O ambiente local estava sem eventos públicos. Sem publicação externa ou validação em aparelhos físicos.
+
+## Kung Fu Shen Zhen Tao — banner e história
+
+A rota `/modalidades/shen-zhen-tao/` reutiliza o cabeçalho, a introdução e a agenda pública. Os componentes `ShenBanner.astro` e `ShenHistory.astro` usam a marca existente e quatro marcos. A composição de retratos de `Shen-Zhen-Tao-Banner-Implementacao.zip` foi recortada e convertida para WebP sem gerar novos rostos. Roupas simuladas e possível tratamento facial exigem confirmação da representação e autorização antes de publicar. A imagem aparece só em desenvolvimento. O build mantém o símbolo oficial e a identificação em HTML.
+
+O [registro de 2010](https://maringamaringa.wordpress.com/2010/02/01/maringa-ganha-uma-escola-de-arte-e-cultura-oriental/) documenta a escola em Maringá, sem determinar sua fundação. O [currículo de Wing Chun](https://pt.scribd.com/document/422535712/Curriculo-Do-Wing-Chun-Completo) foi divulgado por terceiros e indica vigência em 2012. O [evento de 2020](https://www.sympla.com.br/evento/aula-de-defesa-pessoal-para-mulheres/806244) identifica a representação e o 5º dan de Davi naquela ocasião. O [diretório da Bukan](https://kravmaga-bukan.com/en/where-to-train) associa Arthur à escola em Guarapuava. A identificação do fundador e a atuação de Arthur no ensino seguem o material fornecido. A escola ainda deve revisar o texto antes da publicação.
+
+Validação com check e build do frontend, scripts de tradição e navegador público, conferência do build sem a imagem de prévia, duas turmas sintéticas e seleção da modalidade no contato. A página local não retornou horários publicados. Chromium com temas claro e escuro de 320 a 1920 px, movimento reduzido, foco, carregamento de imagens e verificação de overflow. Capturas de avaliação local em `docs/screenshots/shen-zhen-tao/`. Sem envios reais ou alteração de cadastros.
+
+## Krav Maga Bukan — banner v2 e história
+
+A página `/modalidades/krav-maga-bukan/` do martial-arts-web combina o escudo oficial, o motivo decorativo não oficial já aprovado e as legendas dos três mestres. Os retratos aparecem somente em desenvolvimento. O build mantém escudo, nomes, títulos e linha do tempo. A publicação dos retratos e a inclusão de fotos históricas na cronologia dependem de autorização.
+
+O ZIP `design-reference/shen-zhen/Bukan-Banner-Implementacao-v2.zip` fornece o [escudo](https://kravmaga-bukan.com/assets/logo-full-title.png) e as referências da Bukan Romênia de [Imi](https://www.bukan.ro/wp-content/uploads/2018/12/imi-site-nou-responsive.jpg), [Yaron](https://www.bukan.ro/wp-content/uploads/2018/12/yaron-site-nou-responsive.jpg) e [Rotem](https://www.bukan.ro/wp-content/uploads/2018/12/rotem-site-nou-responsive.jpg). Os WebP ficam em `src/components/bukan/`. A cronologia segue o conteúdo solicitado e as páginas oficiais de [Imi](https://kravmaga-bukan.com/br/imi-lichtenfeld), [Yaron](https://kravmaga-bukan.com/br/yaron-lichtenstein) e [Krav Maga](https://kravmaga-bukan.com/br/o-que-e).
+
+Astro check, build e requisição HTTP local ao servidor de produção confirmaram a página sem retratos. Chromium nos temas claro e escuro em 320, 390, 768, 1024, 1150, 1440 e 1920 px, com verificações de foco, textos alternativos, movimento reduzido, ausência de rolagem lateral e isolamento da página Shen Zhen Tao. Capturas em `docs/screenshots/bukan-v2/`. Sem auditoria com leitor de tela.
+
 ## Administração — gráficos e filtros
 
 Os filtros ficam no cabeçalho dos cartões das visões gerais. No financeiro, o intervalo abre as datas e os atalhos de período. Tipo de cobrança e agrupamento ficam na mesma barra. Os gráficos de recebimento acumulado e ticket médio aparecem quando há pagamentos, tanto no relatório quanto no painel expansível. O acumulado parte do início do filtro. O ticket médio divide os centavos recebidos pelo número de pagamentos, com arredondamento ao centavo. O total usa todos os pagamentos e as barras omitem intervalos sem pagamentos. Os cálculos usam os dados diários já disponíveis, sem mudança de API.

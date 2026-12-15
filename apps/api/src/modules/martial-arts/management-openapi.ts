@@ -5,6 +5,8 @@ import { chargeCorrectionInput, planInput, planLifecycleInput } from './finance/
 import { batchPromotionInput } from './progression/contracts.js';
 import { submissionInput, templateInput } from './assessments/contracts.js';
 
+import { eventInput } from './events/contracts.js';
+
 const root = '/admin/martial-arts/{organizationId}';
 const uuid = { type: 'string', format: 'uuid' };
 const path = (name: string) => ({ name, in: 'path', required: true, schema: uuid });
@@ -45,6 +47,18 @@ const assessmentRoute = root + '/inquiries/{inquiry}/assessments';
 const assessmentIds = ['inquiry', 'id'];
 
 export const schoolManagementOpenApi = {
+  '/public/martial-arts/{organizationId}/events': {
+    get: { summary: 'Eventos autorizados no site da escola', security: [], parameters: [path('organizationId')],
+      description: 'items inclui eventos publicados e concluídos. discipline nula indica ambas as modalidades. status é upcoming, ongoing ou past.',
+      responses: { 200: response, 400: { description: 'Organização inválida' } } },
+  },
+  [root + '/events']: {
+    get: operation('Eventos da escola', ['events.read']),
+    post: operation('Cadastrar evento', ['events.manage'], { mutation: true, created: true, body: input(eventInput) }),
+  },
+  [root + '/events/{id}']: {
+    put: operation('Editar evento', ['events.manage'], { ids: ['id'], mutation: true, body: input(eventInput) }),
+  },
   [root + '/dashboard']: {
     get: { ...operation('Indicadores de operação da escola', ['dashboard.read'], { query: [query('from'),query('to'),query('enrollmentStatus')] }),
       description: 'Inclui matrículas ativas por modalidade (disciplines) e marcações diárias do período escolhido ou dos últimos sete dias (days), com presenças e atrasos em attended.' },

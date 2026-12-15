@@ -1,0 +1,36 @@
+---
+import Images from '@lucide/astro/icons/images';
+import CirclePlay from '@lucide/astro/icons/circle-play';
+import MessageCircle from '@lucide/astro/icons/message-circle';
+import ArrowUpRight from '@lucide/astro/icons/arrow-up-right';
+const destinations = [
+  {label:'Galeria', href:'/galeria/', Icon:Images},
+  {label:'Vídeos', href:'/videos/', Icon:CirclePlay},
+  {label:'Fale com a escola', href:'/contato/', Icon:MessageCircle},
+];
+---
+<section class="follow-school" aria-labelledby="follow-heading">
+  <h2 id="follow-heading">Acompanhe a escola</h2>
+  <div>
+    {destinations.map(({label,href,Icon}) => <a href={href}>
+      <Icon size={22} aria-hidden="true" />{label}<ArrowUpRight size={17} aria-hidden="true"/>
+    </a>)}
+  </div>
+</section>
+<style>
+  .follow-school { margin-top: clamp(2rem,3.5vw,3.5rem); }
+  .follow-school h2 { font-size: clamp(1.2rem,1.6vw,1.5rem); margin: 0 0 1rem; }
+  .follow-school div { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+  .follow-school a {
+    display:flex; align-items:center; gap:.8rem; min-height: 68px; padding: .8rem 1.25rem;
+    border:1px solid var(--line); border-radius:14px; font-weight:650; color:var(--ink); text-decoration:none;
+  }
+  a :global(svg:first-child) { color:var(--accent); }
+  a :global(svg:last-child) { margin-left:auto; color:var(--public-muted); }
+  .follow-school a:hover { background:var(--soft); border-color:var(--gold); }
+  @media(prefers-reduced-motion:no-preference) { a { transition: background .2s,border-color .2s; } }
+  @media(max-width:680px) {
+    .follow-school div { grid-template-columns:1fr; gap:.5rem; }
+    .follow-school a { min-height:52px; padding:.7rem 1rem; }
+  }
+</style>

@@ -8,18 +8,40 @@ import { adminRequest, type Identity, type Organization } from "../../lib/auth-a
 import { formatBrl, SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, SchoolTabs } from "./school-ui";
 
 type EventState = "draft" | "published" | "canceled" | "completed";
-type Event = { id: string; name: string; description: string; eventType: string; startsAt: string; endsAt: string; location: string; capacity: number | null; registrationOpensAt: string; registrationClosesAt: string; paid: boolean; priceCents: number; disciplineId: string | null; graduationLevelId: string | null; audience: "all" | "adult" | "child"; classId: string | null; state: EventState; revision: number; confirmedCount: number };
+type Event = { websiteVisible: boolean; participationNotes: string; photoIds: string[]; videoIds: string[]; id: string; name: string; description: string; eventType: string; startsAt: string; endsAt: string; location: string; capacity: number | null; registrationOpensAt: string; registrationClosesAt: string; paid: boolean; priceCents: number; disciplineId: string | null; graduationLevelId: string | null; audience: "all" | "adult" | "child"; classId: string | null; state: EventState; revision: number; confirmedCount: number };
 type Registration = { id: string; eventId: string; studentId: string; studentName: string; requestKind: "student" | "guardian" | "admin"; status: "pending" | "confirmed" | "rejected" | "canceled"; chargeId: string | null; attendanceStatus: "present" | "absent" | null; participationConfirmedAt: string | null; revision: number };
-type EventOptions = { disciplines: Array<{ id: string; name: string }>; levels: Array<{ id: string; name: string; disciplineId: string }>; classes: Array<{ id: string; name: string; disciplineId: string }>; students: Array<{ id: string; name: string }> };
+type MediaOption = { id: string; name: string };
+type EventOptions = { photos: MediaOption[]; videos: MediaOption[]; disciplines: Array<{ id: string; name: string }>; levels: Array<{ id: string; name: string; disciplineId: string }>; classes: Array<{ id: string; name: string; disciplineId: string }>; students: Array<{ id: string; name: string }> };
 
-const blank = (): Event => ({ id: "", name: "", description: "", eventType: "workshop", startsAt: "", endsAt: "", location: "", capacity: null, registrationOpensAt: "", registrationClosesAt: "", paid: false, priceCents: 0, disciplineId: null, graduationLevelId: null, audience: "all", classId: null, state: "draft", revision: 0, confirmedCount: 0 });
+const blank = (): Event => ({ websiteVisible: false, participationNotes: "", photoIds: [], videoIds: [], id: "", name: "", description: "", eventType: "workshop", startsAt: "", endsAt: "", location: "", capacity: null, registrationOpensAt: "", registrationClosesAt: "", paid: false, priceCents: 0, disciplineId: null, graduationLevelId: null, audience: "all", classId: null, state: "draft", revision: 0, confirmedCount: 0 });
 const eventStates: Record<EventState, string> = { draft: "Rascunho", published: "Publicado", canceled: "Cancelado", completed: "Concluído" };
 const registrationStates = { pending: "Pendente", confirmed: "Confirmada", rejected: "Rejeitada", canceled: "Cancelada" };
 const audienceLabels = { all: "Todos", adult: "Adultos", child: "Crianças" };
 const statusTone = (state: EventState) => state === "published" || state === "completed" ? "positive" : state === "draft" ? "warning" : "neutral";
 const registrationTone = (state: Registration["status"]) => state === "confirmed" ? "positive" : state === "pending" ? "warning" : "neutral";
 const dateTime = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-const localInput = (value: string) => value ? value.slice(0, 16) : "";
+function localInput(value: string) {
+  if (!value || value.length === 16) return value;
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+
+function EventMedia({ label, options, ids, max, onChange }: {
+  label: string; options: MediaOption[]; ids: string[]; max: number; onChange: (ids: string[]) => void;
+}) {
+  return <div>
+    <label>{label}
+      <Select value="" disabled={ids.length >= max} onChange={e => onChange([...ids, e.target.value])}>
+        <option value="" disabled>{options.length ? "Adicionar à seleção" : "Nenhuma mídia publicada"}</option>
+        {options.filter(item => !ids.includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </Select>
+    </label>
+    {ids.map((id, index) => <div className="school-action-row" key={id}>
+      <span>{max === 24 && index === 0 && "Capa · "}{options.find(item => item.id === id)?.name ?? "Mídia indisponível"}</span>
+      <Button type="button" onClick={() => onChange(ids.filter(value => value !== id))}>Remover</Button>
+    </div>)}
+  </div>;
+}
 const decimalFromCents = (cents: number) => `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 function centsFromDecimal(value: string) {
   const match = /^(\d{1,7})(?:[.,](\d{0,2}))?$/.exec(value);
@@ -123,12 +145,27 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
           </fieldset>
           <fieldset className="school-form-section"><legend>Público e estado</legend>
             <div className="school-form-grid">
-              <label>Modalidade<Select value={draft.disciplineId ?? ""} onChange={event => setDraft(current => ({ ...current, disciplineId: event.target.value || null, graduationLevelId: null, classId: null }))}><option value="">Qualquer modalidade</option>{options.data.disciplines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
+              <label>Modalidade<Select value={draft.disciplineId ?? ""} onChange={event => setDraft(current => ({ ...current, disciplineId: event.target.value || null, graduationLevelId: null, classId: null }))}><option value="">Ambas as modalidades</option>{options.data.disciplines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
               <label>Graduação<Select value={draft.graduationLevelId ?? ""} onChange={event => setDraft(current => ({ ...current, graduationLevelId: event.target.value || null }))}><option value="">Qualquer graduação</option>{disciplineLevels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
               <label>Turma<Select value={draft.classId ?? ""} onChange={event => setDraft(current => ({ ...current, classId: event.target.value || null }))}><option value="">Qualquer turma</option>{eventClasses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
               <label>Faixa etária<Select value={draft.audience} onChange={event => setDraft(current => ({ ...current, audience: event.target.value as Event["audience"] }))}><option value="all">Todos</option><option value="adult">Adultos</option><option value="child">Crianças</option></Select></label>
               <label>Estado<Select value={draft.state} onChange={event => setDraft(current => ({ ...current, state: event.target.value as EventState }))}><option value="draft">Rascunho</option><option value="published">Publicado</option><option value="canceled">Cancelado</option><option value="completed">Concluído</option></Select></label>
             </div>
+          </fieldset>
+          <fieldset className="school-form-section"><legend>Divulgação no site</legend>
+            <label className="school-check-label"><input type="checkbox" role="switch" checked={draft.websiteVisible}
+              onChange={e => setDraft({...draft, websiteVisible:e.target.checked})}/>Exibir no site público</label>
+            <p className="school-inline-note">Somente eventos publicados ou concluídos aparecem no site. Uma turma específica limita a divulgação à modalidade dela. Inscrições continuam sujeitas às regras do portal.</p>
+            {(draft.websiteVisible || draft.photoIds.length > 0 || draft.videoIds.length > 0) && <>
+              <label>Orientações de participação<Textarea maxLength={3000} value={draft.participationNotes}
+                onChange={e => setDraft({...draft, participationNotes:e.target.value})}/></label>
+              <div className="school-form-grid">
+                <EventMedia label="Fotos públicas (a primeira será a capa)" options={options.data.photos}
+                  ids={draft.photoIds} max={24} onChange={photoIds => setDraft({...draft, photoIds})}/>
+                <EventMedia label="Vídeos públicos" options={options.data.videos}
+                  ids={draft.videoIds} max={12} onChange={videoIds => setDraft({...draft, videoIds})}/>
+              </div>
+            </>}
           </fieldset>
           <fieldset className="school-form-section"><legend>Inscrição e valor</legend>
             <div className="school-form-grid">
@@ -152,7 +189,7 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
           <td>{dateTime(item.startsAt)}<small>{item.location || "Local não informado"}</small></td>
           <td>{item.confirmedCount}{item.capacity ? ` / ${item.capacity}` : " confirmadas"}<small>{item.capacity ? `${Math.max(0, item.capacity - item.confirmedCount)} vagas restantes` : "Capacidade não limitada"}</small></td>
           <td>{item.paid ? formatBrl(item.priceCents) : "Gratuito"}</td>
-          <td><SchoolStatus tone={statusTone(item.state)}>{eventStates[item.state]}</SchoolStatus></td>
+          <td><SchoolStatus tone={statusTone(item.state)}>{eventStates[item.state]}</SchoolStatus>{item.websiteVisible && ["published","completed"].includes(item.state) && <small>Site público</small>}</td>
           <td><div className="school-table-actions"><Button onClick={() => startEdit(item)}>Editar</Button><Button onClick={() => { setSelected(item.id); setActiveTab("registrations"); setNotice(""); }}>Inscrições</Button></div></td>
         </tr>)}</SchoolTable> : <p className="school-empty-state">{search || stateFilter !== "all" ? "Nenhum evento corresponde a estes filtros." : "Nenhum evento cadastrado."}</p>}
       </section>

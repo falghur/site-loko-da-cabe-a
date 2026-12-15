@@ -7,7 +7,7 @@ import { ClassCalendar } from "./ClassCalendar";
 
 type Mode = "home" | "login" | "activate" | "recover" | "profile" | "attendance" | "schedule" | "progression" | "achievements" | "events" | "certificates" | "card" | "financial" | "notifications" | "library";
 type Certificate = { id:string; certificateType:"participation"|"completion"; status:"active"|"revoked"; issuedAt:string; revokedAt:string|null; certificateTitle:string; eventName:string; eventDate:string; workloadHours:string };
-type SchoolEvent = {id:string;name:string;description:string;eventType:string;startsAt:string;endsAt:string;location:string;capacity:number|null;confirmedCount:number;paid:boolean;priceCents:number;state:string;disciplineId:string|null;disciplineName:string|null;registrationOpensAt:string;registrationClosesAt:string;registration:{id:string;status:string;attendanceStatus:string;participationConfirmedAt:string|null;chargeId:string|null}|null};
+type SchoolEvent = {timezone:string;id:string;name:string;description:string;eventType:string;startsAt:string;endsAt:string;location:string;capacity:number|null;confirmedCount:number;paid:boolean;priceCents:number;state:string;disciplineId:string|null;disciplineName:string|null;registrationOpensAt:string;registrationClosesAt:string;registration:{id:string;status:string;attendanceStatus:string;participationConfirmedAt:string|null;chargeId:string|null}|null};
 type Achievement = { id:string; achievementId:string; definition:{name:string;description:string;icon:string;disciplineId:string|null}; awardedOn:string; message:string };
 type UpcomingAchievement = { id:string; name:string; description:string; icon:string; disciplineId:string|null; rule:string; threshold:number; progress:number };
 type AchievementData = { awards:Achievement[]; upcoming:UpcomingAchievement[] };
@@ -127,7 +127,7 @@ async function loadPortal({ mode, studentId }: Route, preferred: string, signal:
       ? read<Academic>(base + "academic") : null,
     academicAccess && (home || mode === "schedule") ? read<ScheduleData>(base + "schedule") : null,
     academicAccess && (home || mode === "achievements") ? read<AchievementData>(base + "achievements") : null,
-    academicAccess && (home || mode === "events") ? read<SchoolEvent[]>(base + "events") : null,
+    academicAccess && (home || mode === "events" || mode === "schedule") ? read<SchoolEvent[]>(base + "events") : null,
     academicAccess && mode === "attendance" ? read<AttendanceData>(base + "attendance") : null,
     academicAccess && mode === "progression" ? read<ProgressionData>(base + "progression") : null,
     academicAccess && mode === "certificates" ? read<Certificate[]>(base + "certificates") : null,
@@ -417,7 +417,7 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
       {!target?.academicAccess && <p role="alert">Este acesso não permite consultar informações acadêmicas.</p>}
       {target?.academicAccess && mode === "library" && <LibraryPage data={library} studentId={studentId} csrf={auth.csrf} onRefresh={async()=>{const [materials,routines]=await Promise.all([api<Omit<LibraryData,"routines">>(`training-library/${encodeURIComponent(studentId)}`),api<RoutineData>(`training-routines/${encodeURIComponent(studentId)}`)]);setLibrary({...materials,routines});}}/>}
       {target?.academicAccess && mode === "attendance" && academic && <AttendancePage academic={academic} attendance={attendance} />}
-      {target?.academicAccess && mode === "schedule" && academic && <SchedulePage academic={academic} schedule={schedule} />}
+      {target?.academicAccess && mode === "schedule" && academic && <SchedulePage academic={academic} schedule={schedule} events={schoolEvents} studentId={activeStudentId} />}
       {target?.academicAccess && mode === "progression" && <ProgressionPage progression={progression} />}
       {target?.academicAccess && mode === "achievements" && academic && <AchievementsPage data={achievements} academic={academic} />}
       {target?.academicAccess && mode === "events" && <SchoolEventsPage data={schoolEvents} studentId={studentId} csrf={auth.csrf} financialAccess={target.financialAccess} busy={busy} setBusy={setBusy} setMessage={setMessage} refresh={async()=>setSchoolEvents(await api<SchoolEvent[]>(`dependents/${encodeURIComponent(studentId)}/events`))} />}
@@ -641,7 +641,7 @@ function PortalHome({ data }: { data: Screen }) {
   const { auth: {user}, dependents, selectedStudentId: studentId, academic, schedule, achievements, events } = data;
   const selected = dependents.find(item => item.id === studentId);
   const notifications = data.inbox?.items.slice(0,3) ?? [];
-  const upcoming = events?.filter(item => Date.parse(item.startsAt) >= Date.now())
+  const upcoming = events?.filter(item => item.state === "published" && Date.parse(item.endsAt) > Date.now())
     .sort((a,b) => a.startsAt.localeCompare(b.startsAt)).slice(0,3);
   return <>
     <div className="portal-welcome">
@@ -941,12 +941,12 @@ function AttendancePage({ academic, attendance }: { academic: Academic; attendan
   </>;
 }
 
-function SchedulePage({ academic, schedule }: { academic: Academic; schedule: ScheduleData | null }) {
+function SchedulePage({ academic, schedule, events, studentId }: { events: SchoolEvent[] | null; studentId:string; academic: Academic; schedule: ScheduleData | null }) {
   const byClass = new Map<string, ScheduleData["classes"]>();
   for (const item of academic.classes) byClass.set(item.classId, [...(byClass.get(item.classId) ?? []), item]);
   return <>
     <h2>Meus horários</h2>
-    {schedule && <ClassCalendar lessons={schedule.upcoming} next={schedule.nextClass}/>}
+    {schedule && <ClassCalendar lessons={schedule.upcoming} next={schedule.nextClass} events={events ?? []} eventLink={`/portal/alunos/${encodeURIComponent(studentId)}/eventos/`}/>}
     {schedule?.nextClass ? <article className="portal-card portal-next-class"><span className="eyebrow">Próxima aula</span>
       <h3>{schedule.nextClass.disciplineName} · {schedule.nextClass.className}</h3>
       <p>{formatDate(schedule.nextClass.date)} · {schedule.nextClass.startsAt}–{schedule.nextClass.endsAt}</p>
@@ -1089,7 +1089,7 @@ function SchoolEventsPage({data,studentId,csrf,financialAccess,busy,setBusy,setM
   if (!data) return null;
   const now=Date.now();const visible=data.filter(item=>!discipline||!item.disciplineId||item.disciplineId===discipline);
   const label=(event:SchoolEvent)=>event.registration?.participationConfirmedAt?"Participação confirmada":event.registration?.attendanceStatus==="absent"?"Ausência registrada":event.registration?.status==="pending"?"Aguardando aprovação":event.registration?.status==="confirmed"?"Inscrição confirmada":event.registration?.status==="rejected"?"Inscrição recusada":event.registration?.status==="canceled"?"Inscrição cancelada":null;
-  return <section><h2>Eventos</h2><label className="portal-filter">Modalidade<select value={discipline} onChange={e=>setDiscipline(e.currentTarget.value)}><option value="">Todas</option>{modalities.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{visible.length===0&&<p className="portal-empty" role="status">Não há eventos disponíveis para este perfil.</p>}<div className="portal-grid">{visible.map(event=>{const status=label(event);const opens=Date.parse(event.registrationOpensAt),closes=Date.parse(event.registrationClosesAt);const full=event.capacity!==null&&event.confirmedCount>=event.capacity;const available=event.state==="published"&&!status&&now>=opens&&now<=closes&&!full;return <article className="portal-card" key={event.id}><span className="eyebrow">{event.eventType}</span><h3>{event.name}</h3>{event.description&&<p>{event.description}</p>}<p><time dateTime={event.startsAt}>{new Date(event.startsAt).toLocaleString("pt-BR")}</time> – {new Date(event.endsAt).toLocaleString("pt-BR")}</p>{event.location&&<p>Local: {event.location}</p>}<p>{event.capacity===null?"Sem limite de vagas":`${event.confirmedCount}/${event.capacity} vagas confirmadas`}{full?" · Lotado":""}</p><p>{event.paid?financialAccess?`Participação paga · R$ ${(event.priceCents/100).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:"Participação paga":"Participação gratuita"}</p>{status?<p role="status">{status}</p>:available?<button type="button" className="button" disabled={busy} onClick={()=>void request(event)}>Solicitar inscrição</button>:<p className="portal-empty" role="status">{event.state==="canceled"?"Evento cancelado":event.state==="completed"?"Evento concluído":full?"Sem vagas":now<opens?"Inscrições ainda não abriram":"Inscrições encerradas"}</p>}</article>;})}</div></section>;
+  return <section><h2>Eventos</h2><label className="portal-filter">Modalidade<select value={discipline} onChange={e=>setDiscipline(e.currentTarget.value)}><option value="">Todas</option>{modalities.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{visible.length===0&&<p className="portal-empty" role="status">Não há eventos disponíveis para este perfil.</p>}<div className="portal-grid">{visible.map(event=>{const status=label(event);const opens=Date.parse(event.registrationOpensAt),closes=Date.parse(event.registrationClosesAt);const full=event.capacity!==null&&event.confirmedCount>=event.capacity;const available=event.state==="published"&&now<Date.parse(event.endsAt)&&!status&&now>=opens&&now<=closes&&!full;return <article className="portal-card" key={event.id}><span className="eyebrow">{event.eventType}</span><h3>{event.name}</h3>{event.description&&<p>{event.description}</p>}<p><time dateTime={event.startsAt}>{new Date(event.startsAt).toLocaleString("pt-BR")}</time> – {new Date(event.endsAt).toLocaleString("pt-BR")}</p>{event.location&&<p>Local: {event.location}</p>}<p>{event.capacity===null?"Sem limite de vagas":`${event.confirmedCount}/${event.capacity} vagas confirmadas`}{full?" · Lotado":""}</p><p>{event.paid?financialAccess?`Participação paga · R$ ${(event.priceCents/100).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:"Participação paga":"Participação gratuita"}</p>{status?<p role="status">{status}</p>:available?<button type="button" className="button" disabled={busy} onClick={()=>void request(event)}>Solicitar inscrição</button>:<p className="portal-empty" role="status">{event.state==="canceled"?"Evento cancelado":event.state==="completed"?"Evento concluído":full?"Sem vagas":now<opens?"Inscrições ainda não abriram":"Inscrições encerradas"}</p>}</article>;})}</div></section>;
 }
 
 function SchoolCertificatesPortalPage({ certificates, studentId }: { certificates: Certificate[] | null; studentId: string }) {

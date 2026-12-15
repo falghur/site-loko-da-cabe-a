@@ -1,0 +1,24 @@
+---
+import type { Modality } from '../../lib/events';
+interface Props { modality:Modality; detail?:boolean }
+const {modality,detail} = Astro.props;
+---
+<header class="event-heading">
+  <nav class="school-breadcrumb" aria-label="Localização">
+    <a href="/">Início</a><span><a href="/eventos/">Eventos</a></span>
+    {detail ? <span><a href={`/eventos/${modality.path}/`}>{modality.name}</a></span> : <span aria-current="page">{modality.name}</span>}
+  </nav>
+  {!detail && <div class="event-identity">
+    <img class:list={{kung:modality.path==='kung-fu'}} src={modality.logo} alt="" width="92" height="92"/>
+    <div><h1>{modality.name}</h1><p>Confira os próximos encontros e explore o histórico de eventos da modalidade.</p></div>
+  </div>}
+</header>
+<style>
+  .school-breadcrumb { flex-wrap:wrap; }
+  .event-identity { display:flex; align-items:center; gap:1.25rem; margin:1.65rem 0; }
+  .event-identity img { width:clamp(62px,7vw,90px); height:auto; }
+  .kung { border-radius:50%; }
+  .event-identity h1 { margin:0; }
+  .event-identity p { color:var(--public-muted); margin:.5rem 0 0; }
+  @media(max-width:560px) { .event-identity { gap:.8rem; } .event-identity p { font-size:.87rem; } }
+</style>

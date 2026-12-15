@@ -1,0 +1,110 @@
+---
+import CalendarDays from '@lucide/astro/icons/calendar-days';
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import Base from '../../../layouts/Base.astro';
+import EventCalendar from '../../../components/events/EventCalendar.astro';
+import EventHeader from '../../../components/events/EventHeader.astro';
+import FollowSchool from '../../../components/events/FollowSchool.astro';
+import EventFacts from '../../../components/events/EventFacts.astro';
+import ContentState from '../../../components/ContentState.astro';
+import { loadContent } from '../../../lib/live';
+import { modalities, loadEvents, byModality, statusLabel, eventPhotos } from '../../../lib/events';
+const modality=modalities.find(item=>item.path===Astro.params.modality);
+if (!modality) { Astro.response.status=404; return Astro.rewrite('/404'); }
+const [result,events]=await Promise.all([loadContent(),loadEvents()]);
+const data=result.state==='ready'?result.data:null;
+const {upcoming,past}=byModality(events??[],modality);
+const tabs=[
+  {title:'Próximos eventos',id:'proximos',items:upcoming,empty:'Nenhum evento programado.'},
+  {title:'Eventos realizados',id:'realizados',items:past,empty:'Nenhum evento realizado publicado.'},
+];
+const current=Astro.url.searchParams.get('aba')==='realizados'?1:0;
+Astro.response.headers.set('Cache-Control','no-store');
+if(!events || result.state==='unavailable') Astro.response.status=503;
+---
+<Base title={`Eventos de ${modality.name}`} description={`Programação e eventos realizados de ${modality.name}.`} school={data?.school}>
+  <div class="section event-page">
+    <EventHeader modality={modality}/>
+    {data && events ? <div data-events>
+      <div class="event-tabs" role="tablist" aria-label="Período">
+        {tabs.map((tab,i)=><a id={`tab-${tab.id}`} href={`?aba=${tab.id}`} role="tab" aria-selected={current===i} aria-controls={tab.id} tabindex={current===i?0:-1}>{tab.title}<span>{tab.items.length}</span></a>)}
+      </div>
+      {tabs.map((tab,i)=><section id={tab.id} role="tabpanel" aria-labelledby={`tab-${tab.id}`} hidden={i!==current} tabindex="0">
+        <EventCalendar timezone={events[0]?.timezone ?? 'America/Sao_Paulo'}/>
+        {tab.items.length ? <div class="event-grid">
+          {tab.items.map(item=>{
+            const cover=eventPhotos(item,data.gallery)[0];
+            return <article data-start={item.startsAt} data-end={item.endsAt}>
+              {cover && <img class="event-cover" src={`/media/${cover.id}/medium`} alt={cover.alt} width={cover.width} height={cover.height} loading="lazy"/>}
+              <div class="event-copy">
+                <div class="event-tag">{item.eventType} · {statusLabel[item.status]}</div>
+                <h2>{item.name}</h2>
+                <EventFacts item={item}/>
+                {item.description && <p>{item.description}</p>}
+                <a aria-label={`Ver detalhes de ${item.name}`} href={`/eventos/${modality.path}/${item.id}/`}>Ver detalhes <ArrowRight size={17} aria-hidden="true"/></a>
+              </div>
+            </article>;
+          })}
+        </div> : <p class="no-event"><CalendarDays size={22} aria-hidden="true"/>{tab.empty}</p>}
+      </section>)}
+    </div> : <ContentState state={events?result.state:'unavailable'}/>}
+    <FollowSchool/>
+  </div>
+</Base>
+<script>
+  import { onPublicPage } from '../../../lib/public-page';
+  onPublicPage(signal=>{
+    const root=document.querySelector('[data-events]');
+    if(!root) return;
+    const tabs=Array.from(root.querySelectorAll<HTMLAnchorElement>('[role=tab]'));
+    function activate(active:HTMLAnchorElement) {
+      for(const tab of tabs){
+        const selected=tab===active;
+        tab.tabIndex=selected?0:-1;
+        tab.setAttribute('aria-selected',String(selected));
+        document.getElementById(tab.getAttribute('aria-controls')!)!.hidden=!selected;
+      }
+      history.replaceState(history.state,'',active.href);
+      active.focus({preventScroll:true});
+    }
+    tabs.forEach((tab,i)=>{
+      tab.addEventListener('click',event=>{
+        if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();
+        activate(tab);
+      },{signal});
+      tab.addEventListener('keydown',event=>{
+        const index={ArrowLeft:1-i,ArrowRight:1-i,Home:0,End:1,' ':i}[event.key];
+        if(index!==undefined){event.preventDefault();activate(tabs[index]);}
+      },{signal});
+    });
+  });
+</script>
+<style>
+  .public-site .section.event-page { padding-block:clamp(1.5rem,3vw,3rem); }
+  .event-tabs { display:flex; gap:clamp(.5rem,2.5vw,2.5rem); border-bottom:1px solid var(--line); margin-bottom:1.5rem; }
+  .event-tabs a { display:flex; align-items:center; gap:.55rem; padding:.8rem .1rem; color:var(--public-muted); border-bottom:3px solid transparent; text-decoration:none; font-weight:650; }
+  .event-tabs a[aria-selected=true] { color:var(--accent); border-color:currentColor; }
+  .event-tabs span { border-radius:1rem; padding:.1rem .5rem; background:var(--soft); font-size:.8rem; }
+  .no-event { display:flex; gap:.8rem; align-items:center; padding:1.4rem; background:var(--soft); border-radius:14px; color:var(--public-muted); }
+  @media(min-width: 900px) {
+    [role=tabpanel]:not([hidden]):has(:global([data-toggle][aria-expanded=true])) {
+      display:grid; grid-template-columns: minmax(20rem,24rem) minmax(0,1fr); gap:1.4rem; align-items:start;
+    }
+  }
+  .event-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr)); gap:1.35rem; }
+  article:not([hidden]) { display:flex; flex-direction:column; border-radius:16px; border:1px solid var(--line); overflow:hidden; background:var(--public-surface); }
+  .event-cover { width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; }
+  .event-copy { padding:1.4rem; display:flex; flex-direction:column; gap:.85rem; flex:1; overflow-wrap:anywhere; }
+  .event-tag { font-size:.8rem; color:var(--accent); font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
+  .event-copy h2 { margin:0; font-size:1.45rem; }
+  .event-copy p { color:var(--public-muted); margin:0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  .event-copy a { display:flex; align-items:center; gap:.6rem; color:var(--accent); font-weight:700; margin-top:auto; text-decoration:none; padding-top:.5rem; }
+  .event-copy a:hover { text-decoration:underline; }
+  @media(max-width:510px) { .event-tabs a { font-size:.85rem; gap:.3rem; } .event-tabs { justify-content:space-between; } }
+  @media(prefers-reduced-motion:no-preference) {
+    [role=tabpanel]:not([hidden]) { animation:events-in .25s ease-out; }
+    .event-tabs a { transition:color .2s,border-color .2s; }
+  }
+  @keyframes events-in { from { opacity:.55; transform:translateY(4px); } }
+</style>

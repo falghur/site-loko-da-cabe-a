@@ -1,0 +1,95 @@
+---
+import shield from './shield.webp';
+import symbol from './motif.webp';
+
+// No static photo imports until publication rights are confirmed.
+const preview = import.meta.env.DEV && import.meta.env.MODE === 'development';
+const photos = preview ? "/src/components/bukan/" : null;
+const masters = [
+  { name: 'Imi Lichtenfeld', title: 'Criador do Krav Maga', file: 'imi', height: 630 },
+  { name: 'Yaron Lichtenstein', title: 'Grão-Mestre', file: 'yaron', height: 560 },
+  { name: 'Rotem Lichtenstein', title: 'Sensei', file: 'rotem', height: 615 },
+];
+---
+<div class="bukan-frame">
+  <section class="bukan-banner" aria-label="Bukan School of Krav Maga">
+    <img class="motif" src={symbol.src} alt="" width="640" height="640" />
+    <div class="identity">
+      <img src={shield.src} alt="Escudo oficial da Escola Bukan" width="258" height="333" />
+      <div><strong>Bukan</strong><span>School of Krav Maga</span></div>
+    </div>
+    <div class:list={["masters", { portraits: preview }]}>
+      {masters.map(({name, title, file, height}) => (
+        <figure>
+          {photos && <img src={`${photos}${file}.webp`} width="700" height={height}
+            alt={`Retrato de ${name}`} decoding="async" />}
+          <figcaption><span>{title}</span><b>{name.split(" ")[0]}</b> {name.split(" ")[1]}</figcaption>
+        </figure>
+      ))}
+    </div>
+  </section>
+</div>
+
+<style>
+  .bukan-frame { container-type: inline-size; margin-bottom: 2rem; }
+  .bukan-banner {
+    position: relative; isolation: isolate; overflow: hidden; border-radius: 16px;
+    display: grid; grid-template-columns: 31% 69%; color: white;
+    background: radial-gradient(ellipse at 43% 38%, #333437, #17181a 59%);
+    font-family: var(--sports-heading);
+  }
+  .motif { position: absolute; width: 34%; height: auto; left: 11%; top: 50%; transform: translateY(-50%); opacity: .038; }
+  .identity { display: flex; align-items: center; gap: 1.55cqi; padding-left: 2.7cqi; position: relative; }
+  .identity img { width: 9cqi; height: auto; }
+  .identity strong { display: block; font-size: 3.25cqi; line-height: 1; font-weight: 800; letter-spacing: -.055em; text-transform: uppercase; }
+  .bukan-banner span { display: block; color: #efc46e; text-transform: uppercase; font-size: clamp(10px,.72cqi,15px); font-weight: 600; letter-spacing: .095em; }
+  .identity span { margin-top: 1.05cqi; }
+  .identity div::after { content: ""; display: block; margin-top: 1.4cqi; width: 3.1cqi; height: 3px; background: var(--public-accent); }
+  .masters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); position: relative; align-items: center; padding-block: 6cqi; }
+  .portraits { height: clamp(250px,29cqi,560px); padding: 0; background: #ddd; mask-image: linear-gradient(90deg,transparent,#000 11%); }
+  .portraits::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(#17181a12, #17181a38 24%, #17181aaf 60%, #17181af5 91%, #17181a);
+  }
+  figure { position: relative; margin: 0; }
+  .portraits figure { height: 100%; }
+  figure img {
+    position: absolute; width: 120%; max-width: none; height: 100%; left: -10%;
+    object-fit: cover; object-position: center top; filter: grayscale(1) contrast(1.04);
+    mask-image: linear-gradient(90deg,transparent,black 16%,black 84%,transparent);
+  }
+  figure:first-child img { left: -6%; }
+  figure:last-child img { object-position: 72% top; mask-image: linear-gradient(90deg,transparent,black 16%); }
+  figcaption { text-align: center; font-weight: 700; font-size: clamp(13px,1.2cqi,23px); line-height: 1.35; letter-spacing: -.02em; }
+  .portraits figcaption { position: absolute; z-index: 1; bottom: 8%; width: 100%; }
+  figcaption b { font-weight: inherit; }
+  figcaption span { margin-bottom: .55em; }
+  @container (min-width: 681px) and (max-width: 920px) {
+    .identity span { max-width: 13cqi; }
+    figcaption span { font-size: 9px; letter-spacing: .035em; }
+  }
+  @container (max-width: 680px) {
+    .bukan-banner { grid-template-columns: 100%; background: radial-gradient(ellipse at 74% 30%, #333437, #17181a 65%); }
+    .identity { padding: 6cqi; gap: 5cqi; }
+    .identity img { width: 23cqi; }
+    .identity strong { font-size: 10cqi; }
+    .identity span { font-size: 2.7cqi; margin-top: 3cqi; }
+    .identity div::after { width: 12cqi; margin-top: 3cqi; }
+    .motif { top: 14%; left: 53%; width: 50%; }
+    .portraits { height: min(88cqi,465px); mask-image: linear-gradient(transparent,black 12%); }
+    .portraits::after { background: linear-gradient(#17181a, #17181a12 23%, #17181a33 42%, #17181ae8 83%, #17181a); }
+    figcaption { font-size: clamp(12px,3.25cqi,17px); text-wrap: balance; padding-inline: 2px; }
+    .portraits figcaption { bottom: 7%; }
+    figcaption span { font-size: clamp(9px,2.15cqi,12px); letter-spacing: .05em; }
+  }
+  @container (max-width: 430px) {
+    figcaption b { display: block; }
+    figcaption span { min-height: 2.7em; align-content: end; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .identity, figcaption { animation: bukan-reveal .55s ease-out both; }
+    figcaption { animation-delay: .12s; }
+    figure:last-child figcaption { animation-delay: .2s; }
+  }
+  @keyframes bukan-reveal { from { opacity: 0; transform: translateY(5px); } }
+</style>

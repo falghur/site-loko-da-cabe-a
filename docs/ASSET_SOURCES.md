@@ -64,3 +64,10 @@ A coleção em `assets/images/Colecao guara motors/` foi fornecida pela pessoa r
 ## GOAL 14B — mídia institucional e vídeos
 
 Nenhum vídeo, Reel, logo ou fotografia de clientes/alunos foi copiado dos perfis da Guara Motors ou Shen Zhen. A biblioteca exige origem própria/autorização e consentimento explícito antes de publicar pessoas identificáveis. A seleção de testemunhos, vídeos institucionais, fotografias comerciais e logos originais continua pendente de arquivos aprovados pelas responsáveis. Promoções começam desativadas. As três fotos associadas a veículos existentes continuam intocadas e pendentes de revisão.
+
+## Shen Zhen — central de eventos
+
+Imagens fornecidas pelo responsável pelo projeto em `design-reference/shen-zhen/Fotos-Eventos-Shen-Zhen-e-Bukan.zip` para os banners da central. Conversão para WebP sem alteração das proporções. O arquivo não inclui licença de redistribuição.
+
+- `shen-zhen-tao.png` → `images/events/kung-fu.webp`
+- `krav-maga-bukan.png` → `images/events/krav-maga.webp`

@@ -35,3 +35,17 @@ export class PortalSchoolEventsController {
  @Get("dependents/:studentId/events") @Header("Cache-Control","no-store, private") async list(@Req() req:AuthRequest,@Param("studentId") raw:string){const student=parse(uuid,raw),session=await this.session(req);const dependent=(await this.auth.dependents(session.userId)).dependents.find(x=>x.id===student);if(!dependent?.academicAccess)throw new ForbiddenException("Acesso acadêmico não autorizado.");return this.events.portalEvents(await this.auth.organizationId(),student);}
  @Post("dependents/:studentId/events/:eventId/registrations") async register(@Req() req:AuthRequest,@Param("studentId") raw:string,@Param("eventId") rawEvent:string,@Body() body:unknown){const student=parse(uuid,raw),session=await this.session(req,true);const dependent=(await this.auth.dependents(session.userId)).dependents.find(x=>x.id===student);if(!dependent)throw new ForbiddenException("Aluno não autorizado.");const studentAccount=await this.auth.isStudentAccount(session.userId,student);if(!studentAccount&&!dependent.contractAccess)throw new ForbiddenException("Responsável sem autorização contratual explícita.");const input=read(registrationInput,body);if(input.studentId!==student)throw new BadRequestException("Aluno incompatível.");const org=await this.auth.organizationId();return this.events.register(org,parse(uuid,rawEvent),session.userId,input,studentAccount?"student":"guardian");}
 }
+
+@Controller("public/martial-arts/:org/events")
+@UseFilters(SchoolErrors)
+export class PublicSchoolEventsController {
+  constructor(@Inject(SchoolAccess) private readonly access: SchoolAccess,
+    @Inject(SchoolEvents) private readonly events: SchoolEvents) {}
+
+  @Get()
+  @Header("Cache-Control", "no-store")
+  async list(@Param("org") raw: string) {
+    const org = parse(uuid, raw);
+    return { items: await this.access.isSchool(org) ? await this.events.website(org) : [] };
+  }
+}

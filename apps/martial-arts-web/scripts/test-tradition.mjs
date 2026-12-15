@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 const { chromium } = createRequire(process.env.BROWSER_PACKAGE ?? '/opt/browser/package.json')('playwright-core');
 const discipline = {
-  id:randomUUID(), slug:'teste', name:'Modalidade de teste', summary:'', description:'', history:'',
+  id:randomUUID(), slug:'shen-zhen-tao', name:'Modalidade de teste', summary:'', description:'', history:'',
   benefits:'', audience:'', displayOrder:0, photoMediaId:null, photoWidth:null, photoHeight:null, photoAlt:null,
 };
 const school = {
@@ -20,6 +20,21 @@ const schedule = ['08:00','19:00'].map((startsAt,i)=>({
   weekday:i+1, startsAt, endsAt:i?'20:00':'09:00', location:null,
 }));
 const gallery = [1,2,3].map(i=>({id:randomUUID(),alt:'Ilustração '+i,width:1536,height:1024}));
+// Public event fixtures live only in this loopback API.
+const publicEvent = (name, status, day, slug = null) => ({
+  id:randomUUID(), name, status, discipline:slug, description:'Descrição de teste', eventType:'Seminário',
+  startsAt:new Date(Date.UTC(2026,0,day,13)).toISOString(), endsAt:new Date(Date.UTC(2026,0,day,16)).toISOString(),
+  timezone:'America/Sao_Paulo', audience:'all', paid:false, priceCents:0, location:'Local de teste',
+  canRegister:status==='upcoming', participationNotes:'Orientações de teste', photoIds:[],videoIds:[],
+});
+const shared = publicEvent('Evento compartilhado','upcoming',24);
+const kung = publicEvent('Evento específico','upcoming',20,'shen-zhen-tao');
+// Ends at local midnight in São Paulo, so only the 20th and 21st are marked.
+kung.endsAt = '2026-01-22T03:00:00Z';
+const history = publicEvent('Histórico recente','past',10);
+history.photoIds = gallery.map(image => image.id);
+const events = [shared, kung, publicEvent('Histórico anterior','past',6), history, publicEvent('Em curso','ongoing',15)];
+let published = events;
 const sectionImages = {homepageHero:null,aboutSchool:null,trialClass:null};
 const products = Array.from({length:49},(_,i)=>({
   name:'Item de teste '+i, slug:'teste-'+i, summary:'', description:'', priceCents:100, category:'Teste',
@@ -31,6 +46,7 @@ const api = createServer((req,res)=>{
   const path = url.pathname;
   const json = value => res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(value));
   if (req.method !== 'GET') return res.writeHead(405).end();
+  if (path.endsWith('/events')) return json({items:published});
   if (path.endsWith('/content')) return json({school,disciplines:[discipline],instructors:[],schedule,sectionImages,gallery,scheduleExceptions:[]});
   if (path.includes('/media/')) return res.writeHead(200,{'Content-Type':'image/webp'}).end(photo);
   if (path.endsWith('/products')) {
@@ -105,6 +121,58 @@ try {
   await page.context().setOffline(false);
   await page.getByRole('button',{name:'Tentar novamente'}).click();
   await page.locator('[data-schedule]').waitFor();
+  // Production must retain the two scheduled classes without shipping the uniform study.
+  await page.goto(origin+'/modalidades/shen-zhen-tao/');
+  assert.equal(await page.locator('.shen-banner li').count(),3);
+  assert.equal(await page.locator('[src*="masters-preview"]').count(),0);
+  assert.equal(await page.locator('.shen-history li').count(),4);
+  assert.equal(await page.locator('.bukan-banner').count(),0);
+  for (const slot of schedule) {
+    const list = await page.locator('[data-schedule]').innerText();
+    assert(list.includes(slot.class) && list.includes(slot.startsAt));
+  }
+  await page.locator('.public-actions a[href*="aula-experimental"]').click();
+  await page.waitForFunction(id => document.querySelector('[name=disciplineId]')?.value === id, discipline.id);
+  assert.equal(await page.locator('[name=privacyAccepted]').isChecked(), false);
+  await page.goto(origin+'/eventos/');
+  assert.equal(await page.locator('.event-choice').count(),2);
+  assert.equal(await page.locator('.follow-school a').count(),3);
+  await page.locator('.event-choice.kung-fu').click();
+  await page.locator('#proximos h2').first().waitFor();
+  assert.deepEqual(await page.locator('#proximos h2').allTextContents(),['Em curso','Evento específico','Evento compartilhado']);
+  assert.match(await page.locator('#proximos .event-tag').first().innerText(),/em andamento/i);
+  const calendar = page.locator('#proximos [data-calendar]');
+  await calendar.getByRole('button',{name:'Filtrar por data'}).click();
+  assert.equal(await calendar.locator('[data-marked]').count(),4);
+  await calendar.locator('[data-day="2026-01-21"]').click();
+  assert.deepEqual(await page.locator('#proximos article:visible h2').allTextContents(),['Evento específico']);
+  await calendar.locator('[data-day="2026-01-22"]').click();
+  assert.equal(await page.locator('#proximos article:visible').count(),0);
+  await calendar.getByText(/Nenhum evento neste dia/).waitFor();
+  await calendar.getByRole('button',{name:'Próximo mês'}).click();
+  await calendar.locator('[data-day="2026-02-01"]').waitFor();
+  await calendar.getByRole('button',{name:'Mês anterior'}).click();
+  await calendar.getByRole('button',{name:'Limpar filtro'}).click();
+  assert.equal(await page.locator('#proximos article:visible').count(),3);
+  const timeOrigin = await page.evaluate(()=>performance.timeOrigin);
+  await page.getByRole('tab',{name:/Próximos/}).press('ArrowRight');
+  await page.locator('#realizados').waitFor();
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),timeOrigin);
+  assert.deepEqual(await page.locator('#realizados h2').allTextContents(),['Histórico recente','Histórico anterior']);
+  await page.locator('#realizados a').first().click();
+  await page.locator('[data-photo-gallery]').waitFor();
+  assert.equal(await page.locator('.participation').count(),0);
+  await page.goto(origin+'/eventos/krav-maga/');
+  assert.deepEqual(await page.locator('#proximos h2').allTextContents(),['Em curso','Evento compartilhado']);
+  assert.equal((await page.goto(origin+'/eventos/krav-maga/'+kung.id+'/')).status(),404);
+  await page.goto(origin+'/eventos/kung-fu/'+kung.id+'/');
+  assert.equal(await page.locator('.participation a').getAttribute('href'),'/portal/');
+  assert.match(await page.locator('main').innerText(),/Orientações de teste/);
+  published=[];
+  await page.goto(origin+'/eventos/kung-fu/');
+  assert.match(await page.locator('#proximos').innerText(),/Nenhum evento programado/);
+  await page.getByRole('tab',{name:/realizados/}).click();
+  await page.getByText('Nenhum evento realizado publicado.').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Navegação, tema, horário, aula, galeria, paginação, carrinho e modo offline OK');
 } finally {
