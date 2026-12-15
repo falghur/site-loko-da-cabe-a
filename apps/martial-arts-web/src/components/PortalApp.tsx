@@ -48,7 +48,10 @@ type SharedAssessment = {
 };
 type ProgressionData = {
   assessments: SharedAssessment[];
-  modalities: Array<{ disciplineId: string; disciplineName: string; current: { id: string; name: string; color: string | null; date: string } | null }>;
+  modalities: Array<{ disciplineId: string; disciplineName: string;
+    tenure: { status: 'training'|'ready'|'maximum'|'missing'|'review'; next: string | null; due: string | null;
+      months: number | null; elapsed: number | null; remaining: number | null; percent: number | null };
+    current: { id: string; name: string; color: string | null; date: string } | null }>;
   events: Array<{ id: string; disciplineId: string; disciplineName: string; previousLevel: string | null; newLevel: string; promotionDate: string; eventType: string }>;
   limited: boolean;
 };
@@ -970,6 +973,7 @@ function ProgressionPage({ progression }: { progression: ProgressionData | null 
   const requested = new URLSearchParams(location.search).get("modalidade");
   const selected = disciplineId || modalities.find(item => item.disciplineId === requested)?.disciplineId || modalities[0]?.disciplineId || "";
   const current = modalities.find((item) => item.disciplineId === selected);
+  const tenure = current?.tenure;
   const events = progression?.events.filter((item) => item.disciplineId === selected) ?? [];
   return <>
     {!progression ? null : modalities.length ? <>
@@ -983,6 +987,19 @@ function ProgressionPage({ progression }: { progression: ProgressionData | null 
         {current?.current && <p>Registro em {formatDate(current.current.date)}</p>}</div>
         {current?.current && <GraduationBelt color={current.current.color}/>}
       </article>
+      {tenure && <section className="portal-card belt-time" aria-label="Permanência na faixa">
+        <span className="eyebrow">Tempo na graduação</span>
+        <h3>{tenure.next ? 'Próxima graduação · '+tenure.next : tenure.status === 'maximum' ? 'Graduação máxima cadastrada' :
+          tenure.status === 'review' ? 'Sequência oficial ainda não vinculada' : 'Data de graduação não informada'}</h3>
+        {tenure.percent !== null && <progress aria-label="Tempo cumprido na faixa" max={100} value={tenure.percent}/>}
+        <div>
+          {tenure.elapsed !== null && <span>{tenure.elapsed} {tenure.elapsed === 1 ? "dia cumprido" : "dias cumpridos"}</span>}
+          {tenure.remaining !== null && <strong>{tenure.remaining === 0 ? 'Prazo mínimo atingido' : tenure.remaining === 1 ? '1 dia restante' : tenure.remaining+' dias restantes'}</strong>}
+        </div>
+        {tenure.due && <p>Prazo mínimo de {tenure.months} {tenure.months === 1 ? "mês" : "meses"} em {formatDate(tenure.due)}.</p>}
+        {tenure.status === 'maximum' && <p>Sem prazo definido para uma próxima graduação.</p>}
+        <p>A graduação depende da avaliação e aprovação do professor.</p>
+      </section>}
       <AssessmentHistory assessments={progression.assessments.filter((item) => item.disciplineId === selected)} />
       <h2>Histórico de graduações</h2>
       {events.length ? <ol className="portal-record-list">{events.map((event) => <li className="portal-card" key={event.id}>

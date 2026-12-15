@@ -273,3 +273,9 @@ html[data-portal-theme] .portal-page .portal-login-panel { align-self: center; m
 .pass-verify span { color: var(--portal-muted); font-size: 13px; }
 .pass-verify strong { font: 650 15px/1.6 monospace; letter-spacing: .08em; user-select: all; }
 .portal-page .pass-verify a { color: var(--portal-accent); font-weight: 650; }
+
+.portal-page .belt-time { margin-top: 1rem; display: grid; gap: .8rem; min-width: 0; }
+.portal-page .belt-time :is(h3,p) { margin: 0; }
+.portal-page .belt-time p { color: var(--portal-muted); line-height: 1.5; }
+.portal-page .belt-time div { display: flex; gap: .5rem; justify-content: space-between; flex-wrap: wrap; }
+.portal-page .belt-time progress { width: 100%; height: .75rem; accent-color: var(--portal-accent); }

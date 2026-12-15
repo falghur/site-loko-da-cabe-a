@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { Modal } from '../../components/modal';
 import { useStudentSearch } from "./student-search";
 import { FormDialog, SchoolTable, SchoolBack } from "./school-ui";
 import {useEffect,useState} from 'react';
@@ -9,18 +11,26 @@ import {adminRequest,type Identity,type Organization} from '../../lib/auth-api';
 
 const disciplineList=z.array(z.object({id:z.string(),name:z.string(),active:z.boolean(),revision:z.number()}));
 const studentPage=z.object({items:z.array(z.object({id:z.string(),fullName:z.string(),status:z.string(),revision:z.number()})),hasNext:z.boolean(),page:z.number()});
-const levelList=z.array(z.object({id:z.string(),name:z.string(),displayOrder:z.number(),color:z.string().nullable(),minimumMonths:z.number().nullable(),minimumAttendance:z.number().nullable(),criteria:z.string().nullable(),active:z.boolean(),revision:z.number()}));
+const levelList=z.array(z.object({locked:z.boolean(),position:z.number().nullable(),id:z.string(),name:z.string(),displayOrder:z.number(),color:z.string().nullable(),minimumMonths:z.number().nullable(),minimumAttendance:z.number().nullable(),criteria:z.string().nullable(),active:z.boolean(),revision:z.number()}));
 const history=z.object({current:z.object({levelId:z.string(),revision:z.number()}).nullable(),events:z.array(z.object({id:z.string(),previousLevelId:z.string().nullable(),newLevelId:z.string(),promotionDate:z.string(),instructorId:z.string().nullable(),examResult:z.string().nullable(),examId:z.string().nullable(),notes:z.string().nullable(),eventType:z.enum(['initial','promotion','correction']),createdAt:z.string()}))});
 const instructorList=z.array(z.object({id:z.string(),name:z.string(),active:z.boolean(),revision:z.number()}));
 const approvedExamList=z.array(z.object({id:z.string(),date:z.string()}));
 const isoToday=new Date().toISOString().slice(0,10);
 function get<T>(path:string,schema:z.ZodType<T>,signal?:AbortSignal){return adminRequest(path,{signal}).then(r=>r.json()).then(v=>schema.parse(v));}
 
+const statuses = {
+  training: 'Em período de treinamento', ready: 'Prazo mínimo atingido', maximum: 'Graduação máxima cadastrada',
+  missing: 'Data de graduação não informada', review: 'Nível sem correspondência oficial',
+};
+const monthsLabel = (value: number) => value === 1 ? '1 mês' : value+' meses';
+const shortDate = (date: string) => date.split('-').reverse().join('/');
 const rosterResponse = z.object({
   total: z.number(), registered: z.number(), missing: z.number(), hasNext: z.boolean(),
   distribution: z.array(z.object({ discipline: z.string(), level: z.string().nullable(), count: z.number() })),
   items: z.array(z.object({
     studentId: z.uuid(), studentName: z.string(), disciplineId: z.uuid(), disciplineName: z.string(),
+    tenure: z.object({ status: z.enum(["training","ready","maximum","missing","review"]), next: z.string().nullable(), due: z.string().nullable(),
+      months: z.number().nullable(), elapsed: z.number().nullable(), remaining: z.number().nullable() }),
     levelName: z.string().nullable(), lastPromotion: z.string().nullable(),
     classes: z.array(z.string()), instructors: z.array(z.string()),
   })),
@@ -30,7 +40,7 @@ function GraduationRoster({ org, user, disciplines, select }: {
   select: (studentId: string, disciplineId: string) => void;
 }) {
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState({ search: '', discipline: '', className: '', level: '', graduation: '', studentStatus: '' });
+  const [filters, setFilters] = useState({ search: '', discipline: '', className: '', level: '', graduation: '', tenure: '', studentStatus: '' });
   const root = `/admin/martial-arts/${org.id}`;
   const params = new URLSearchParams({ page: String(page) });
   for (const [field, value] of Object.entries(filters)) if (value) params.set(field, value);
@@ -49,7 +59,15 @@ function GraduationRoster({ org, user, disciplines, select }: {
   });
 
   return <section className="stock-page" aria-label="Acompanhamento de graduações">
-    <h2>Alunos por modalidade</h2>
+    <header className="school-section-heading"><h2>Alunos por modalidade</h2>
+      <div className="stock-actions">
+        <button aria-pressed={filters.tenure === 'ready'} onClick={() => change('tenure',filters.tenure === 'ready' ? '' : 'ready')}>
+          {filters.tenure === 'ready' ? 'Mostrar todas as situações' : 'Ver alunos com prazo atingido'}
+        </button>
+        {org.permissions.includes('martial_arts.exams.read') && <Link className="button primary" to="/martial-arts/exams">Abrir exames</Link>}
+      </div></header>
+    <details className="belt-filters" open={window.matchMedia("(min-width: 768px)").matches}>
+      <summary>Filtros de acompanhamento {Object.values(filters).filter(Boolean).length || ''}</summary>
     <div className="stock-section stock-form school-management-filters">
       <label>Buscar aluno<input type="search" maxLength={100} value={filters.search} onChange={e => change('search', e.target.value)}/></label>
       <label>Modalidade do acompanhamento<select value={filters.discipline} onChange={e => change('discipline', e.target.value)}>
@@ -63,23 +81,33 @@ function GraduationRoster({ org, user, disciplines, select }: {
       <label>Registro de graduação<select value={filters.graduation} onChange={e => change('graduation', e.target.value)}>
         <option value="">Todos</option><option value="registered">Com graduação</option><option value="missing">Sem graduação</option>
       </select></label>
+      <label>Situação da faixa<select value={filters.tenure} onChange={e=>change('tenure',e.target.value)}>
+        <option value="">Todas</option>{Object.entries(statuses).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+      </select></label>
       <label>Situação do aluno<select value={filters.studentStatus} onChange={e => change('studentStatus', e.target.value)}>
         <option value="">Todas</option><option value="active">Ativo</option><option value="inactive">Inativo</option>
         <option value="suspended">Suspenso</option><option value="former">Ex-aluno</option>
       </select></label>
     </div>
+    </details>
     {roster.isPending ? <Loading>Carregando alunos e graduações…</Loading> : roster.isError
       ? <Feedback title="Acompanhamento indisponível" error/> : <>
-        <p>{roster.data.total} alunos elegíveis · {roster.data.registered} com graduação · {roster.data.missing} sem graduação.
+        <p>{roster.data.total} alunos matriculados · {roster.data.registered} com graduação · {roster.data.missing} sem graduação.
           Um aluno pode contar nos dois grupos se estiver matriculado em modalidades diferentes.</p>
         {!!roster.data.distribution.length && <details><summary>Distribuição por modalidade e nível</summary>
           <ul>{roster.data.distribution.map((row, index) =>
             <li key={index}>{row.discipline} · {row.level ?? 'Sem graduação'} · {row.count}</li>)}</ul>
         </details>}
-        {roster.data.items.length ? <SchoolTable label="Alunos matriculados" columns={['Aluno', 'Modalidade', 'Turma', 'Graduação', 'Último registro', 'Professor', 'Ações']}>
+        {roster.data.items.length ? <SchoolTable label="Alunos matriculados" columns={['Aluno', 'Turma e professor', 'Graduação', 'Permanência', 'Situação', 'Ações']}>
           {roster.data.items.map(row => <tr key={row.studentId + ':' + row.disciplineId}>
-            <td>{row.studentName}</td><td>{row.disciplineName}</td><td>{row.classes.join(', ') || '—'}</td>
-            <td>{row.levelName ?? 'Sem graduação'}</td><td>{row.lastPromotion ?? '—'}</td><td>{row.instructors.join(', ') || '—'}</td>
+            <td><strong>{row.studentName}</strong><br/>{row.disciplineName}</td>
+            <td>{row.classes.join(', ') || '—'}<br/>{row.instructors.join(', ')}</td>
+            <td>{row.levelName ?? 'Sem graduação'}{row.tenure.next && <> → {row.tenure.next}</>}
+              {row.lastPromotion && <><br/>Desde {shortDate(row.lastPromotion)}</>}</td>
+            <td>{row.tenure.elapsed === null ? '—' : row.tenure.elapsed === 1 ? '1 dia' : row.tenure.elapsed+' dias'}
+              {row.tenure.months && <><br/>Mínimo de {monthsLabel(row.tenure.months)}</>}</td>
+            <td><strong>{statuses[row.tenure.status]}</strong>
+              {row.tenure.due && <><br/>{shortDate(row.tenure.due)}{row.tenure.remaining === 1 ? ' · 1 dia restante' : row.tenure.remaining ? ' · '+row.tenure.remaining+' dias restantes' : ''}</>}</td>
             <td><a className="button" href="#historico-graduacao" onClick={() => select(row.studentId, row.disciplineId)}>Abrir histórico</a></td>
           </tr>)}
         </SchoolTable> : <p>Nenhuma matrícula ativa corresponde aos filtros.</p>}
@@ -98,7 +126,7 @@ export function ProgressionPage({org,user}:{org:Organization;user:Identity}){
  if(ds.isPending||ss.isPending||is.isPending)return <Loading>Carregando graduações…</Loading>;if(ds.isError||ss.isError||is.isError)return <Feedback title="Graduações indisponíveis" error/>;
  return <div className="school-page stock-page"><PageHeading title="Graduações" description="Níveis, histórico e progressão por modalidade." /><GraduationRoster org={org} user={user} disciplines={ds.data} select={(student,discipline)=>{
   setDiscipline(discipline);setStudent(student);
- }}/><label>Modalidade<select value={disciplineId} onChange={e=>{setDiscipline(e.target.value);setStudent('')}}><option value="">Selecione</option>{ds.data.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{disciplineId && ls.isError && <p role="alert">Não foi possível carregar os níveis da modalidade.</p>}{disciplineId&&ls.data&&<Levels key={disciplineId} org={org} user={user} disciplineId={disciplineId} levels={ls.data??[]} refresh={()=>client.invalidateQueries({queryKey:['school',user.id,org.id,'levels',disciplineId]})}/>}
+ }}/><label>Modalidade<select value={disciplineId} onChange={e=>{setDiscipline(e.target.value);setStudent('')}}><option value="">Selecione</option>{ds.data.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{disciplineId && ls.isError && <p role="alert">Não foi possível carregar os níveis da modalidade.</p>}{disciplineId&&ls.data&&<Levels key={disciplineId} org={org} user={user} disciplineId={disciplineId} levels={ls.data??[]} refresh={()=>client.invalidateQueries({queryKey:['school',user.id,org.id]})}/>}
  <h2 id="historico-graduacao">Histórico individual</h2>{studentSearch.field(() => { setStudentPage(1); setStudent("") })}<label>Aluno<select disabled={ss.isPlaceholderData} value={studentId} onChange={e=>setStudent(e.target.value)}><option value="">Selecione</option>{ss.data.items.map(s=><option key={s.id} value={s.id}>{s.fullName}</option>)}</select></label><div className="stock-actions"><button type="button" disabled={studentPageNo===1} onClick={()=>setStudentPage(p=>p-1)}>Alunos anteriores</button><span>Página {studentPageNo}</span><button type="button" disabled={!ss.data.hasNext} onClick={()=>setStudentPage(p=>p+1)}>Mais alunos</button></div>{studentId&&disciplineId&&(h.isPending?<Loading>Carregando histórico…</Loading>:h.isError?<Feedback title="Histórico indisponível" error/>:<><p>{h.data.current?`Graduação atual: ${ls.data?.find(x=>x.id===h.data.current?.levelId)?.name??'nível cadastrado'}`:'Sem graduação inicial registrada.'}</p><ol>{h.data.events.map(e=><li key={e.id}>{e.promotionDate} · {ls.data?.find(l=>l.id===e.newLevelId)?.name??'nível'} · {e.eventType==='initial'?'Graduação inicial':e.eventType==='correction'?'Correção':'Promoção'}{e.examId&&' · promoção confirmada em exame'}{e.examResult&&` · ${e.examResult}`}{e.notes&&` · ${e.notes}`}</li>)}</ol><Promotion org={org} user={user} studentId={studentId} disciplineId={disciplineId} current={h.data.current} levels={ls.data??[]} instructors={is.data} approvedExams={approvedExams.data??[]} canLinkExam={org.permissions.includes('martial_arts.exams.read')} saved={async()=>{setNotice('Graduação registrada.');await client.invalidateQueries({queryKey:['school',user.id,org.id,'progression',studentId,disciplineId]});await client.invalidateQueries({queryKey:['school',user.id,org.id,'approved-exams',studentId,disciplineId]});await client.invalidateQueries({queryKey:['school',user.id,org.id,'graduation-roster']});}}/></>)}<p role="status">{notice}</p></div>;
 }
 const beltColors = [
@@ -166,10 +194,37 @@ function Levels({org, user, disciplineId, levels, refresh}: {
     }
   });
 
+  const [target,setTarget] = useState<z.infer<typeof levelList>[number]>();
+  const [busy,setBusy] = useState(false);
+  const locked = levels.some(level=>level.locked);
+  const canManage = org.permissions.includes("martial_arts.graduation.manage");
   return <section className="school-panel level-panel">
+    {target && <Modal drawer title={"Prazo · "+target.name} busy={busy} close={()=>setTarget(undefined)}>
+      <form className="stock-form" onSubmit={async event=>{
+        event.preventDefault();
+        const months = Number(new FormData(event.currentTarget).get("months"));
+        setBusy(true);
+        try {
+          await adminRequest('/admin/martial-arts/'+org.id+'/levels/'+target.id,{
+            method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},
+            body:JSON.stringify({disciplineId,name:target.name,displayOrder:target.displayOrder,color:target.color,
+              revision:target.revision,minimumMonths:months,minimumAttendance:target.minimumAttendance,
+              criteria:target.criteria,active:target.active}),
+          });
+          await refresh();
+          setTarget(undefined);
+        } catch(error) {setNotice(error instanceof Error ? error.message : 'Não foi possível alterar o prazo.');}
+        finally {setBusy(false);}
+      }}>
+        <label>Prazo mínimo em meses<input type="number" required min={1} max={1200} name="months" defaultValue={target.minimumMonths ?? ''}/></label>
+        <p>O novo prazo atualiza a previsão de todos os alunos desta faixa na modalidade. O histórico permanece igual.</p>
+        {notice && <p role="alert">{notice}</p>}
+        <button className="button primary" disabled={busy}>Salvar prazo</button>
+      </form>
+    </Modal>}
     <header className="school-section-heading">
       <h2>Níveis configurados</h2>
-      {org.permissions.includes("martial_arts.graduation.manage") && <FormDialog title="Adicionar nível">
+      {!locked && canManage && <FormDialog title="Adicionar nível">
         <form className="stock-form level-form" onSubmit={submit}>
           <div className="level-pair">
             <label>Cor da faixa
@@ -211,13 +266,17 @@ function Levels({org, user, disciplineId, levels, refresh}: {
       </FormDialog>}
     </header>
     {levels.length ? <ol className="level-list">{levels.map(level => <li key={level.id}>
-      <span>{level.displayOrder + 1}.</span>
+      <span>{locked ? level.position ? level.position+'.' : '—' : (level.displayOrder+1)+'.'}</span>
       {level.color && <i style={{backgroundColor:level.color}} title={level.color} aria-label={level.color} role="img"/>}
-      <strong>{level.name}</strong>{!level.active && <span>Inativo</span>}
+      <div><strong>{level.name}</strong>
+        {locked && <p>{!level.position ? 'Revisar · sem correspondência' : level.minimumMonths ? monthsLabel(level.minimumMonths) : 'Sem prazo definido'}</p>}
+        {canManage && level.position !== null && level.minimumMonths !== null &&
+          <button className="button" aria-label={'Alterar prazo de '+level.name} onClick={()=>{setNotice('');setTarget(level)}}>Alterar prazo</button>}
+      </div>{!level.active && <span>Inativo</span>}
     </li>)}</ol> : <p>Nenhum nível cadastrado para esta modalidade.</p>}
   </section>;
 }
-function Promotion({org,user,studentId,disciplineId,current,levels,instructors,approvedExams,canLinkExam,saved}:{org:Organization;user:Identity;studentId:string;disciplineId:string;current:{levelId:string;revision:number}|null;levels:z.infer<typeof levelList>;instructors:z.infer<typeof instructorList>;approvedExams:z.infer<typeof approvedExamList>;canLinkExam:boolean;saved:()=>Promise<void>}){const f=useForm<{newLevelId:string;promotionDate:string;instructorId:string;examId:string;examResult:string;notes:string;eventType:'initial'|'promotion'|'correction'}>({defaultValues:{newLevelId:'',promotionDate:isoToday,instructorId:'',examId:'',examResult:'',notes:'',eventType:current?'promotion':'initial'}}),[notice,setNotice]=useState('');useEffect(()=>{f.setValue('eventType',current?'promotion':'initial')},[current?.levelId,f]);return <FormDialog title={current?'Registrar promoção ou correção':'Registrar graduação inicial'}><form className="stock-form" onSubmit={f.handleSubmit(async v=>{try{await adminRequest(`/admin/martial-arts/${org.id}/progressions`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({...v,revision:current?.revision??0,studentId,disciplineId,instructorId:v.instructorId||null,examId:current&&v.eventType==='promotion'&&v.examId?v.examId:null,examResult:v.examResult||null,notes:v.notes||null,eventType:current?v.eventType:'initial'})});setNotice('Registro de graduação salvo.');await saved();}catch(e){setNotice(e instanceof Error?e.message:'Não foi possível registrar; atualize e tente novamente.');}})}><label>Novo nível *<select required {...f.register('newLevelId')}><option value="">Selecione</option>{levels.filter(l=>l.active).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>Data *<input type="date" required {...f.register('promotionDate')}/></label><label>Professor responsável<select {...f.register('instructorId')}><option value="">Não informado</option>{instructors.filter(i=>i.active).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>{current&&<label>Tipo<select {...f.register('eventType')}><option value="promotion">Promoção</option><option value="correction">Correção registrada</option></select></label>}{current&&canLinkExam&&<label>Exame aprovado (opcional)<select {...f.register('examId')} disabled={f.watch('eventType')!=='promotion'}><option value="">Promoção sem exame</option>{approvedExams.map(exam=><option key={exam.id} value={exam.id}>{exam.date} · Exame aprovado</option>)}</select></label>}{current&&canLinkExam&&!approvedExams.length&&<p>Nenhum exame aprovado para este aluno e modalidade.</p>}<label>Resultado de exame (opcional)<input maxLength={500} {...f.register('examResult')}/></label><label>Observações<textarea maxLength={4000} placeholder="Informe a origem de uma graduação anterior ou o motivo da correção" {...f.register('notes')}/></label><p role="status">{notice}</p><button className="button">Confirmar graduação</button></form></FormDialog>}
+function Promotion({org,user,studentId,disciplineId,current,levels,instructors,approvedExams,canLinkExam,saved}:{org:Organization;user:Identity;studentId:string;disciplineId:string;current:{levelId:string;revision:number}|null;levels:z.infer<typeof levelList>;instructors:z.infer<typeof instructorList>;approvedExams:z.infer<typeof approvedExamList>;canLinkExam:boolean;saved:()=>Promise<void>}){const f=useForm<{newLevelId:string;promotionDate:string;instructorId:string;examId:string;examResult:string;notes:string;eventType:'initial'|'promotion'|'correction'}>({defaultValues:{newLevelId:'',promotionDate:isoToday,instructorId:'',examId:'',examResult:'',notes:'',eventType:current?'promotion':'initial'}}),[notice,setNotice]=useState('');useEffect(()=>{f.setValue('eventType',current?'promotion':'initial')},[current?.levelId,f]);return <FormDialog title={current?'Registrar promoção ou correção':'Registrar graduação inicial'}><form className="stock-form" onSubmit={f.handleSubmit(async v=>{try{await adminRequest(`/admin/martial-arts/${org.id}/progressions`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({...v,revision:current?.revision??0,studentId,disciplineId,instructorId:v.instructorId||null,examId:current&&v.eventType==='promotion'&&v.examId?v.examId:null,examResult:v.examResult||null,notes:v.notes||null,eventType:current?v.eventType:'initial'})});setNotice('Registro de graduação salvo.');await saved();}catch(e){setNotice(e instanceof Error?e.message:'Não foi possível registrar; atualize e tente novamente.');}})}><label>Novo nível *<select required {...f.register('newLevelId')}><option value="">Selecione</option>{levels.filter(l=>l.active && (!l.locked || l.position)).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>Data *<input type="date" required {...f.register('promotionDate')}/></label><label>Professor responsável<select {...f.register('instructorId')}><option value="">Não informado</option>{instructors.filter(i=>i.active).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>{current&&<label>Tipo<select {...f.register('eventType')}><option value="promotion">Promoção</option><option value="correction">Correção registrada</option></select></label>}{current&&canLinkExam&&<label>Exame aprovado (opcional)<select {...f.register('examId')} disabled={f.watch('eventType')!=='promotion'}><option value="">Promoção sem exame</option>{approvedExams.map(exam=><option key={exam.id} value={exam.id}>{exam.date} · Exame aprovado</option>)}</select></label>}{current&&canLinkExam&&!approvedExams.length&&<p>Nenhum exame aprovado para este aluno e modalidade.</p>}<label>Resultado de exame (opcional)<input maxLength={500} {...f.register('examResult')}/></label><label>Observações<textarea maxLength={4000} placeholder="Informe a origem de uma graduação anterior ou o motivo da correção" {...f.register('notes')}/></label><p role="status">{notice}</p><button className="button">Confirmar graduação</button></form></FormDialog>}
 
 const examsPage=z.object({items:z.array(z.object({id:z.string(),disciplineId:z.string(),date:z.string(),location:z.string().nullable(),notes:z.string().nullable(),revision:z.number()})),hasNext:z.boolean(),page:z.number()});
 const examDetail=z.object({exam:z.object({id:z.string(),disciplineId:z.string(),date:z.string(),location:z.string().nullable(),notes:z.string().nullable(),revision:z.number()}),participants:z.array(z.object({studentId:z.string(),studentName:z.string(),result:z.enum(['pending','approved','not_approved','absent']),observations:z.string().nullable(),revision:z.number(),currentLevelId:z.uuid().nullable(),graduationRevision:z.number(),examPromotionRegistered:z.boolean()}))});
@@ -249,7 +308,7 @@ function ExamBatchPromotions({ org, user, data, refresh }: {
               : <select aria-label={'Novo nível de ' + item.studentName} value={targets[item.studentId] ?? ''}
                   onChange={event => setTargets(current => ({ ...current, [item.studentId]: event.target.value }))}>
                   <option value="">Não incluir</option>
-                  {levels.data.filter(level => level.active && level.id !== item.currentLevelId).map(level =>
+                  {levels.data.filter(level => level.active && (!level.locked || level.position) && level.id !== item.currentLevelId).map(level =>
                     <option key={level.id} value={level.id}>{level.name}</option>)}
                 </select>}</td>
             <td>{results[item.studentId] ?? '—'}</td>

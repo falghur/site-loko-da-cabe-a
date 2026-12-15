@@ -45,6 +45,18 @@ const assessmentRoute = root + '/inquiries/{inquiry}/assessments';
 const assessmentIds = ['inquiry', 'id'];
 
 export const schoolManagementOpenApi = {
+  [root + '/dashboard']: {
+    get: { ...operation('Indicadores de operação da escola', ['dashboard.read'], { query: [query('from'),query('to'),query('enrollmentStatus')] }),
+      description: 'Inclui matrículas ativas por modalidade (disciplines) e marcações diárias do período escolhido ou dos últimos sete dias (days), com presenças e atrasos em attended.' },
+  },
+  [root + '/financial-report']: {
+    get: operation('Saldos e recebimentos por data e tipo de cobrança',['reports.read'], {
+      query: [
+        ...['from','to','asOf'].map(name => ({ ...query(name,{ type:'string',format:'date' }), required:true })),
+        query('kind',{ type:'string',enum:['recurring','enrollment','exam','store','other'] }),
+      ],
+    }),
+  },
   [root + '/dashboard/notifications']: {
     get: {
       ...operation('Pendências autorizadas da escola', []),
@@ -88,7 +100,7 @@ export const schoolManagementOpenApi = {
   [root + '/progressions']: {
     get: operation('Consultar alunos matriculados e graduações', ['graduation.read'], { query: [
       query('page', { type: 'integer', minimum: 1, maximum: 10000 }), query('search'), query('discipline', uuid),
-      query('className'), query('level', uuid), query('graduation'), query('studentStatus'),
+      query('className'), query('level', uuid), query('graduation'), query('studentStatus'), query('tenure'),
     ] }),
   },
   [root + '/exams/{id}/promotions']: {

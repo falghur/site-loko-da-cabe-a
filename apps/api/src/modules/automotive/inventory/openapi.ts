@@ -1,7 +1,7 @@
 import { galleryChange, variantName } from "../media/contracts.js";
 import { z } from "zod";
 import {
-  action, adminList, brandInput, catalogKind, catalogList, correction, draft,
+  action, adminList, dashboardFilters, brandInput, catalogKind, catalogList, correction, draft,
   featureInput, modelInput, pagination, patch, publicList, publicOrg, slug, statusAction, uuid, vehicleFields,
 } from "./contracts.js";
 import { leadChangeInput, leadListQuery, publicLeadInput, settingsInput } from "../contacts/contracts.js";
@@ -151,7 +151,20 @@ const adminLead = { type: "object", properties: { id, vehicleId: { ...nullableTe
   status: { enum: ["new", "in_progress", "completed", "archived"] }, internalObservations: nullableText, revision: { type: "integer" },
   createdAt: { type: "string", format: "date-time" }, updatedAt: { type: "string", format: "date-time" } } };
 
+const movementSeries = {
+  type: "array", items: { type: "object", properties: {
+    date: { type: "string", format: "date" }, additions: { type: "integer" }, sales: { type: "integer" },
+  } },
+};
 export const inventoryOpenApi = {
+  [admin + "/dashboard"]: {
+    get: operation("Estoque atual por publicação e movimentação mensal por intervalo de datas", {
+      type: "object", properties: {
+        available: { type: "integer" }, reserved: { type: "integer" }, sold: { type: "integer" },
+        months: movementSeries, days: movementSeries,
+      },
+    }, query(dashboardFilters), read("vehicles.read")),
+  },
   [admin + "/notifications"]: {
     get: operation("Pendências autorizadas da agência", { type: "array", items: {
       type: "object", required: ["source", "total", "latest"], properties: {

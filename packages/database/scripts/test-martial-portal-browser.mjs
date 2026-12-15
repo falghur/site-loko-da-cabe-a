@@ -77,6 +77,12 @@ async function setup() {
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.events.read'),($1,'martial_arts.events.manage'),($1,'martial_arts.events.attendance')", [role]);
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.certificates.read'),($1,'martial_arts.certificates.manage')", [role]);
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.certificates.read')", [readerRole]);
+    if (beltsOnly) {
+      for (const permission of ['graduation.read','students.read','instructors.read','disciplines.read','exams.read','exams.manage']) {
+        await db.query("INSERT INTO platform.permissions(key) VALUES ($1) ON CONFLICT DO NOTHING",['martial_arts.'+permission]);
+        await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,$2)",[role,'martial_arts.'+permission]);
+      }
+    }
     await db.query("INSERT INTO platform.users(id,name,email,password_hash) VALUES ($1,'Admin Portal Sintético',$2,$3)", [adminId, adminEmail, passwordHash]);
     await db.query("INSERT INTO platform.users(id,name,email,password_hash) VALUES ($1,'Leitor Portal Sintético',$2,$3)", [readerId, readerEmail, readerHash]);
     await db.query("INSERT INTO platform.memberships(user_id,organization_id,role_key) VALUES ($1,$2,$3)", [adminId, org, role]);
@@ -336,6 +342,13 @@ async function cleanup() {
     await db.query("DELETE FROM platform.classes WHERE organization_id=$1 AND id=ANY($2)", [org, [kravClassId, sztClassId]]);
     await db.query("DELETE FROM platform.progression_current WHERE organization_id=$1 AND student_id=ANY($2)", [org,[adultId,minorId,siblingId]]);
     await db.query("DELETE FROM platform.progression_events WHERE organization_id=$1 AND student_id=ANY($2)", [org,[adultId,minorId,siblingId]]);
+    if (beltsOnly) {
+      await db.query("DELETE FROM platform.exam_participants WHERE organization_id=$1",[org]);
+      await db.query("DELETE FROM platform.graduation_exams WHERE organization_id=$1",[org]);
+      await db.query("DELETE FROM platform.fixed_modalities WHERE organization_id=$1",[org]);
+      await db.query("DELETE FROM platform.student_events WHERE organization_id=$1",[org]);
+      await db.query("DELETE FROM platform.progression_levels WHERE organization_id=$1",[org]);
+    }
     await db.query("DELETE FROM platform.progression_levels WHERE organization_id=$1 AND id=ANY($2)", [org, [kravLevelOldId, kravLevelCurrentId, sztLevelOldId, sztLevelCurrentId]]);
     await db.query("DELETE FROM platform.enrollments WHERE organization_id=$1 AND student_id=ANY($2)", [org, [adultId, minorId, siblingId]]);
     await db.query("DELETE FROM platform.student_guardians WHERE organization_id=$1 AND student_id=ANY($2)", [org, [adultId, minorId, siblingId]]);
@@ -349,6 +362,8 @@ async function cleanup() {
   await unlink(resolve(testMediaRoot,"martial-arts-videos",libraryVideoKey)).catch(()=>undefined);
 }
 
+const beltsOnly = process.env.OFFICIAL_BELTS_ONLY === '1';
+const beltsComplete = Symbol('belts-complete');
 const emailOnly = process.env.PORTAL_EMAIL_TEST_ONLY === "1";
 const emailComplete = Symbol("email-complete");
 const pushOnly = process.env.PORTAL_PUSH_TEST_ONLY === "1";
@@ -375,6 +390,14 @@ try {
   await adminPage.getByLabel("Senha").fill(adminPassword);
   await adminPage.getByRole("button", { name: "Entrar", exact: true }).click();
   await adminPage.getByRole("navigation", { name: "Navegação principal" }).waitFor();
+  if (beltsOnly) {
+    const {checkBelts}=await import('./test-official-belts.mjs');
+    await checkBelts({withSchool: fn=>withDb(school,fn),dateOffset,org,otherOrg,adminId,adminCall,adminPage,browser,
+      disciplineId,secondDisciplineId,adultId,minorId,otherStudentId,kravLevelCurrentId,sztLevelCurrentId,
+      root,invitation,studentGrant,adultEmail,guardianEmail,guardianId,activate,portalPassword,guardianPassword,
+      publicOrigin,adminOrigin,portalCall,schoolToday,readerEmail,readerPassword});
+    throw beltsComplete;
+  }
   if (emailOnly) {
     const batch = await adminCall(adminPage, root + "/invitations", "POST", { invitations: [
       invitation([studentGrant(adultId)], "Aluno sintético", adultEmail),
@@ -1898,7 +1921,7 @@ try {
   }
   }
 } catch (error) {
-  if (error !== goal16c0FocusedComplete && error !== emailComplete) throw error;
+  if (error !== beltsComplete && error !== goal16c0FocusedComplete && error !== emailComplete) throw error;
 } finally {
   await browser?.close();
   for (const child of children) await stop(child).catch(() => child.kill("SIGKILL"));

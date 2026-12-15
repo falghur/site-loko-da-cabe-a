@@ -1,3 +1,4 @@
+import { InventoryDashboard } from "./dashboard";
 import { ArrowUpRight } from "lucide-react";
 import { navigationGroups } from "../../../app/navigation-groups";
 import "./automotive.css";
@@ -29,6 +30,7 @@ export function InventoryRoutes({ user, organization, setDirty }: { user: Identi
     <Routes>
       <Route index element={links.length ? <div className="stock-page">
         <header className="admin-page-heading"><div><h1>Gestão de veículos</h1><p>{organization.name}</p></div></header>
+        {read && <InventoryDashboard userId={user.id} orgId={organization.id}/>}
         <div className="module-directory">
           {navigationGroups(root, links).map(({ name, Icon, entries }) =>
             <section key={name} className="panel">

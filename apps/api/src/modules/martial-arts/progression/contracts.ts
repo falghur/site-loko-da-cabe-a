@@ -6,6 +6,7 @@ export const examInput=z.strictObject({revision,disciplineId:uuid,date:z.iso.dat
 export const participantInput=z.strictObject({revision,studentId:uuid,result:z.enum(['pending','approved','not_approved','absent']),observations:z.string().trim().max(4000).nullable()});
 
 export const rosterQuery = z.strictObject({
+  tenure: z.enum(['missing','review','training','ready','maximum']).optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   search: z.string().trim().max(100).default(''),
   discipline: uuid.optional(),

@@ -1,3 +1,4 @@
+import { beltTenure } from '../progression/tenure.js';
 import { requestEmailLink } from "./email-recovery.js";
 import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -501,8 +502,8 @@ export class PortalAuth {
     await this.authorizedStudent(userId, studentId, "academicAccess");
     const orgId = await this.organizationId();
     const [{ rows: modalities }, { rows: events }, assessments] = await Promise.all([
-      this.school.execute<{ disciplineId: string; disciplineName: string; current: { id: string; name: string; color: string | null; date: string } | null }>(sql`
-        SELECT d.id AS "disciplineId",d.name AS "disciplineName",
+      this.school.execute<{ disciplineId: string; disciplineName: string; tenure: unknown; current: { id: string; name: string; color: string | null; date: string } | null }>(sql`
+        SELECT d.id AS "disciplineId",d.name AS "disciplineName",timeline.tenure,
           CASE WHEN current.level_id IS NULL THEN NULL ELSE jsonb_build_object(
             'id',level.id,'name',level.name,'color',level.color,'date',event.promotion_date) END AS current
         FROM platform.disciplines d
@@ -511,6 +512,7 @@ export class PortalAuth {
         LEFT JOIN platform.progression_levels level ON level.organization_id=current.organization_id
           AND level.discipline_id=current.discipline_id AND level.id=current.level_id
         LEFT JOIN platform.progression_events event ON event.organization_id=current.organization_id AND event.id=current.event_id
+        ${beltTenure}
         WHERE d.organization_id=${orgId} AND (EXISTS (
           SELECT 1 FROM platform.enrollments e WHERE e.organization_id=d.organization_id AND e.student_id=${studentId} AND e.discipline_id=d.id
         ) OR current.student_id=${studentId})

@@ -15,6 +15,7 @@
     "migrate": "node scripts/migrate.mjs",
     "status": "node scripts/migrate.mjs --status",
     "provision:martial-modalities": "node scripts/provision-fixed-modalities.mjs",
+    "provision:belts": "node scripts/provision-belts.mjs",
     "provision:martial-plans": "node scripts/provision-martial-plans.mjs",
     "demo-data": "node scripts/demo-data.mjs",
     "demo-data:test": "node scripts/demo-data.mjs self-test",

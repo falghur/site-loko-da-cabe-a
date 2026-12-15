@@ -290,18 +290,33 @@ type Plan=z.infer<typeof planInput>;type PlanQuery=z.infer<typeof planQuery>;typ
   });
  }
  async cancel(org:string,id:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[charge]}=await tx.execute(sql`SELECT revision,cancelled_at,kind FROM platform.charges WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(!charge||charge.cancelled_at||Number(charge.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');if(charge.kind==='store')throw new ConflictException('Cancele a compra pelo fluxo de vendas da loja.');const {rows:[paid]}=await tx.execute(sql`SELECT 1 FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} AND reversed_at IS NULL LIMIT 1`);if(paid)throw new ConflictException('Estorne os pagamentos antes de cancelar a cobrança.');await tx.execute(sql`UPDATE platform.charges SET cancelled_at=now(),cancellation_reason=${v.reason},revision=revision+1 WHERE organization_id=${org} AND id=${id}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${id},'cancelled')`);return {revision:v.revision+1};});}
- async report(org:string,from:string,to:string,asOf:string){
-  const {rows:[totals]}=await this.db.execute(sql`WITH paid AS (SELECT charge_id,sum(amount_cents) FILTER (WHERE reversed_at IS NULL) AS amount FROM platform.payments WHERE organization_id=${org} GROUP BY charge_id),balances AS (SELECT c.original_cents-c.discount_cents-COALESCE(p.amount,0) AS balance,c.due_date,c.cancelled_at,c.created_at FROM platform.charges c LEFT JOIN paid p ON p.charge_id=c.id WHERE c.organization_id=${org}) SELECT COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL),0)::text AS outstanding,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date<${asOf}::date),0)::text AS overdue,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date>=${asOf}::date),0)::text AS "expectedReceivables",count(*) FILTER (WHERE cancelled_at IS NOT NULL)::int AS "cancelledCharges" FROM balances`);
+ async report(org:string,from:string,to:string,asOf:string,kind?:string){
+  const {rows:[totals]}=await this.db.execute(sql`WITH paid AS (SELECT charge_id,sum(amount_cents) FILTER (WHERE reversed_at IS NULL) AS amount FROM platform.payments WHERE organization_id=${org} GROUP BY charge_id),balances AS (SELECT c.original_cents-c.discount_cents-COALESCE(p.amount,0) AS balance,c.due_date,c.cancelled_at,c.created_at FROM platform.charges c LEFT JOIN paid p ON p.charge_id=c.id WHERE c.organization_id=${org} AND (${kind??null}::text IS NULL OR c.kind=${kind??null})) SELECT COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL),0)::text AS outstanding,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date<${asOf}::date),0)::text AS overdue,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date>=${asOf}::date),0)::text AS "expectedReceivables",count(*) FILTER (WHERE cancelled_at IS NOT NULL)::int AS "cancelledCharges" FROM balances`);
   const {rows:[received]}=await this.db.execute(sql`
-    SELECT coalesce(sum(p.amount_cents),0)::text AS total,
-      coalesce(sum(p.amount_cents) FILTER (WHERE c.kind='recurring'),0)::text AS tuition,
-      coalesce(sum(p.amount_cents) FILTER (WHERE c.kind='store'),0)::text AS store
-    FROM platform.payments p
-    JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id
-    WHERE p.organization_id=${org} AND p.reversed_at IS NULL AND p.payment_date BETWEEN ${from}::date AND ${to}::date
+    WITH filtered AS (
+      SELECT p.payment_date,c.kind,p.amount_cents
+      FROM platform.payments p
+      JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id
+      WHERE p.organization_id=${org} AND p.reversed_at IS NULL AND p.payment_date BETWEEN ${from}::date AND ${to}::date
+        AND (${kind??null}::text IS NULL OR c.kind=${kind??null})
+    ), monthly AS (
+      SELECT to_char(payment_date,'YYYY-MM') AS month,sum(amount_cents)::text AS "receivedCents"
+      FROM filtered GROUP BY 1
+    ), daily AS (
+      SELECT payment_date AS date,sum(amount_cents)::text AS "receivedCents",count(*) AS payments
+      FROM filtered GROUP BY payment_date
+    ), categories AS (
+      SELECT kind,sum(amount_cents)::text AS "receivedCents" FROM filtered GROUP BY kind
+    )
+    SELECT coalesce(sum(amount_cents),0)::text AS "receivedCents",
+      coalesce(sum(amount_cents) FILTER (WHERE kind='recurring'),0)::text AS "receivedTuitionCents",
+      coalesce(sum(amount_cents) FILTER (WHERE kind='store'),0)::text AS "receivedStoreCents",
+      coalesce((SELECT jsonb_agg(monthly ORDER BY month) FROM monthly),'[]') AS trend,
+      coalesce((SELECT jsonb_agg(daily ORDER BY date) FROM daily),'[]') AS daily,
+      coalesce((SELECT jsonb_agg(categories ORDER BY kind) FROM categories),'[]') AS categories
+    FROM filtered
   `);
-  const {rows:trend}=await this.db.execute(sql`SELECT to_char(date_trunc('month',payment_date),'YYYY-MM') AS month,sum(amount_cents)::text AS "receivedCents" FROM platform.payments WHERE organization_id=${org} AND reversed_at IS NULL AND payment_date BETWEEN ${from}::date AND ${to}::date GROUP BY date_trunc('month',payment_date) ORDER BY month`);
-  return {receivedCents:received.total,receivedTuitionCents:received.tuition,receivedStoreCents:received.store,...totals,trend};
+  return {...received,...totals};
  }
 
 }

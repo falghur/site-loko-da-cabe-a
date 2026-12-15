@@ -21,7 +21,7 @@ const inventoryRoutes: [RegExp, readonly string[]][] = [
   [new RegExp(`^/admin/automotive/${id}/radar/whatsapp/(settings|approve)$`), ["PUT"]],
   [new RegExp(`^/admin/automotive/${id}/radar$`), ["GET"]],
   [new RegExp(`^/admin/automotive/${id}/radar/${id}$`), ["PUT"]],
-  [new RegExp(`^/admin/automotive/${id}/(?:leads|notifications)$`), ["GET"]],
+  [new RegExp(`^/admin/automotive/${id}/(?:leads|notifications|dashboard)$`), ["GET"]],
   [new RegExp(`^/admin/automotive/${id}/leads/vehicles$`), ["GET"]],
   [new RegExp(`^/admin/automotive/${id}/leads/${id}$`), ["GET", "PUT"]],
   [new RegExp(`^/admin/automotive/${id}/vehicles/${id}$`), ["GET", "PATCH"]],

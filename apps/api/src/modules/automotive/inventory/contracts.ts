@@ -73,3 +73,10 @@ export function normalizedName(name: string) {
   if (!normalized) throw new BadRequestException("Nome inválido.");
   return normalized;
 }
+
+export const dashboardFilters = z.strictObject({
+  publication: publicationStatus.optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+}).refine(({ from, to }) => !from && !to || !!from && !!to && from >= "0001-01-01" &&
+  from <= to && Date.parse(to) - Date.parse(from) <= 1096 * 86400000);

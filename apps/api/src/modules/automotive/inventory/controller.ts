@@ -7,7 +7,7 @@ import type { AuthRequest } from "../../../core/auth/auth-request.js";
 import { InventoryAccess } from "./access.js";
 import { InventoryCatalog } from "./catalog.js";
 import {
-  action, adminList, brandInput, catalogKind, catalogList, correction, draft,
+  action, adminList, dashboardFilters, brandInput, catalogKind, catalogList, correction, draft,
   featureInput, modelInput, pagination, parse, patch, publicList, publicOrg, slug, statusAction, uuid,
 } from "./contracts.js";
 import { missing } from "./sql.js";
@@ -42,6 +42,14 @@ export class AdminInventoryController {
     @Inject(Vehicles) private readonly vehicles: Vehicles,
     @Inject(InventoryCatalog) private readonly catalog: InventoryCatalog,
   ) {}
+
+  @Get("dashboard")
+  @Header("Cache-Control", "no-store, private")
+  async dashboard(@Req() req: AuthRequest, @Param("organizationId") raw: string, @Query() query: unknown) {
+    const org = parse(uuid, raw);
+    await this.access.authorize(req, org, prefix + "vehicles.read");
+    return this.vehicles.dashboard(org, parse(dashboardFilters, query));
+  }
 
   @Get("vehicles")
   @Header("Cache-Control", "no-store")

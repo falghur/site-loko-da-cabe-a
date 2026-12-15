@@ -151,6 +151,8 @@ O painel compartilhado usa a autenticação central no host `admin.localhost`. O
 
 ## Painel compartilhado
 
+Os gráficos das visões gerais usam Chart.js. Para atualizar uma instalação local anterior à inclusão da biblioteca, execute `bash infra/scripts/compose-local.sh build automotive-web` para reconstruir a imagem de desenvolvimento compartilhada e `bash infra/scripts/compose-local.sh up -d --no-deps admin` para carregar o painel atualizado.
+
 O sino mostra categorias com novidades da empresa ativa, conforme as permissões do administrador. O painel consulta `GET /admin/automotive/:organizationId/notifications` ou `GET /admin/martial-arts/:organizationId/dashboard/notifications` ao abrir o sino e a cada minuto com a aba ativa. A leitura fica salva neste navegador por usuário e empresa. Abrir uma categoria leva à fila correspondente e mantém as solicitações pendentes até o atendimento. Não há envio externo.
 
 O bootstrap local gera `AUTH_SECRET` e `ADMIN_AUTH_BRIDGE_KEY` para novas instalações. Para subir o painel separadamente em um ambiente já configurado:
@@ -220,6 +222,8 @@ O site público usa o ClientRouter do Astro. O modo instalável exige HTTPS ou l
 Depois de `pnpm --filter @platform/martial-arts-web build`, rode `pnpm --filter @platform/martial-arts-web exec node scripts/test-public-browser.mjs` para o estado sem organização e `pnpm --filter @platform/martial-arts-web exec node scripts/test-tradition.mjs` para a API simulada em loopback. Os scripts usam o Playwright Core do ambiente de navegador. É possível ajustar `BROWSER_PACKAGE` para o caminho absoluto de um package.json que resolva playwright-core, `CHROMIUM_PATH` para o executável e `SCHOOL_TEST_PORT` para uma porta local livre.
 
 A [carteirinha do aluno](docs/architecture/student-pass.md) usa código de oito caracteres e QR Code. A consulta pública fica em `/carteirinha/`. Aplique as migrations de Martial Arts até a 066 e configure `MARTIAL_ARTS_APP_ORIGIN` antes de gerar PDFs para uso externo.
+
+As graduações oficiais da Shen Zhen Tao usam a migration `martial-arts/067_official_belts.sql` e o comando local `provision:belts`. Consulte o [guia de gestão acadêmica](docs/requirements/MARTIAL_ARTS_MANAGEMENT.md) antes de provisionar a escola configurada.
 
 O Portal do aluno fica em `/portal/`, com login em `/portal/login/`. A opção **Esqueci minha senha** envia links para o endereço conferido pela secretaria no convite ativado ou já confirmado anteriormente. Aplique também a migration `core/021_portal_email_recovery.sql`. Convites e recuperação assistida continuam disponíveis no Admin. A migration `core/012_student_portal_auth.sql` deve estar aplicada e o papel escolar precisa da permissão `martial_arts.portal.manage`. Consulte o [guia operacional do portal](docs/requirements/MARTIAL_ARTS_PORTAL.md) antes de habilitar o acesso.
 

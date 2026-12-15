@@ -1,5 +1,13 @@
 # Roadmap
 
+## GOAL 19B — Graduações oficiais
+
+- [x] Catálogos protegidos e provisionamento por organização, com preservação de referências e revisão de níveis antigos.
+- [x] Prazos auditáveis, acompanhamento por turma e modalidade, acesso aos exames e evolução temporal no portal.
+- [x] Kung Fu adulto e infantil compartilham a sequência. Os Dans permanecem sem configuração até confirmação da escola.
+
+Consulte o [guia acadêmico](../requirements/MARTIAL_ARTS_MANAGEMENT.md) e o [guia do portal](../requirements/MARTIAL_ARTS_PORTAL.md).
+
 ## GOAL 16F — integridade e prontidão de banco (concluído tecnicamente em local/teste)
 
 - [x] Conferir ledgers e checksums; migrations finais locais: Core 020, Automotive 019 e Martial Arts 062.

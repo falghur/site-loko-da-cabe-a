@@ -1,5 +1,45 @@
 # Martial Arts — estado da gestão escolar
 
+## Visão geral e gráficos financeiros
+
+Em **Início**, filtre as matrículas por situação. Selecione o período da frequência e alterne entre todas as marcações e as presenças, que incluem atrasos. O cartão operacional de sete dias permanece fixo para comparação.
+
+Abra **Financeiro → Gráficos financeiros** ou **Relatórios**. Selecione as datas e o tipo de cobrança. A composição alterna entre recebimentos por origem e saldos em aberto. As datas limitam os pagamentos recebidos, excluindo estornos. O tipo de cobrança vale também para os saldos e cancelamentos. Os saldos refletem o que continua aberto hoje. A data final separa os vencimentos anteriores dos demais.
+
+Em **Evolução financeira**, escolha o valor recebido ou a quantidade de pagamentos. O modo automático usa dias para intervalos de até 32 datas e meses para períodos maiores. O agrupamento por dia fica disponível para intervalos de até 90 dias entre início e fim. Períodos superiores a cinco anos usam anos. **Ver valores** mostra os números do gráfico em texto.
+
+## Graduações oficiais da Shen Zhen Tao · GOAL 19B
+
+Em **Acadêmico → Graduações**, selecione a modalidade para consultar o catálogo. A tabela indica os meses de permanência na faixa indicada antes de atingir o prazo para avaliação.
+
+| Ordem | Krav Maga Bukan | Meses | Kung Fu · Shen Zhen Tao | Meses |
+|---|---|---:|---|---:|
+| 1 | Branca | 6 | Branca | 6 |
+| 2 | Amarela | 6 | Azul | 6 |
+| 3 | Laranja | 12 | Amarela | 6 |
+| 4 | Verde | 24 | Laranja | 6 |
+| 5 | Azul | 24 | Verde | 18 |
+| 6 | Marrom | 36 | Vermelha I | 12 |
+| 7 | Preta | — | Vermelha II | 24 |
+| 8 | — | — | Preta | — |
+
+Adultos e crianças do Kung Fu usam o mesmo registro de modalidade. A preta encerra cada sequência sem prazo definido. O campo opcional `dan_number` fica vazio até a escola definir os Dans.
+
+### Operação local
+
+Confirme que `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` identifica a escola autorizada com as duas modalidades fixas. Após validar a migration 067 em banco isolado, execute na raiz do projeto.
+
+```bash
+bash infra/scripts/compose-local.sh run --rm -T db-tools --filter @platform/database migrate martial-arts
+bash infra/scripts/compose-local.sh run --rm -T db-tools --filter @platform/database provision:belts
+```
+
+O comando reconcilia por modalidade e nome completo, aceitando diferenças de caixa, espaços e o prefixo “faixa”. Preserva o identificador, o nome, a cor existente e os prazos válidos já configurados. Ao adotar um nível, ajusta a ordem de exibição para alinhar os seletores existentes. Reexecutar mantém os prazos. A lista `review` retorna os IDs de níveis e modalidades sem correspondência. Níveis demonstrativos e históricos continuam vinculados aos registros originais. Duplicidades, níveis inativos equivalentes e prazos incompatíveis interrompem a transação. Confira os IDs antes de decidir qualquer correção com a escola. Nenhuma matrícula é reclassificada.
+
+Somente usuários com `martial_arts.graduation.manage` podem salvar prazos de faixas intermediárias em **Alterar prazo**. A alteração vale também para as previsões atuais. A API exige a revisão vigente e registra o ator, a faixa, a revisão e os meses anterior e novo em `student_events`. A sequência protegida impede criação, exclusão, desativação e reordenação. Outras escolas continuam com catálogo configurável.
+
+Use **Filtros de acompanhamento** por modalidade, turma, faixa ou situação. **Ver alunos com prazo atingido** filtra matrículas ativas antes da paginação. **Abrir exames** leva ao fluxo existente para quem tem acesso. Confirme os resultados e registre a promoção individual ou coletiva explicitamente. O prazo é apenas informativo. O filtro `tenure` de `GET /admin/martial-arts/{organizationId}/progressions` aceita `training`, `ready`, `maximum`, `missing` e `review`. O último identifica um registro fora da sequência oficial.
+
 Este documento descreve a implementação local atual e suas condições operacionais. Não representa aprovação de conteúdo oficial, política de retenção, configuração operacional de uma escola ou liberação para produção.
 
 O portal de alunos e responsáveis tem requisitos e procedimento operacional próprios em [MARTIAL_ARTS_PORTAL.md](MARTIAL_ARTS_PORTAL.md). Ele usa contas centrais e vínculos escolares confirmados; não envia convites por e-mail.

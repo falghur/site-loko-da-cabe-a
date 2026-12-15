@@ -1,5 +1,13 @@
 # Portal do aluno — operação (GOAL 15B.1)
 
+## Minha evolução · GOAL 19B
+
+No portal, escolha o aluno e abra **Evolução**. O seletor de modalidade alterna a faixa, a próxima graduação, o tempo cumprido, a previsão e o histórico oficial. O responsável precisa de acesso acadêmico ao dependente selecionado. A autorização financeira sozinha não concede essa consulta.
+
+O cálculo usa a data do evento oficial vigente e o dia local da escola. Os meses são de calendário. Quando não existe o mesmo dia no mês de destino, usa-se o último dia daquele mês. Sem data oficial, o portal não estima a partir da matrícula. A faixa máxima e níveis sem correspondência não recebem um prazo fictício.
+
+A barra mede somente o tempo de permanência. Concluir rotinas ou alcançar 100% não altera a graduação. A graduação depende da avaliação e aprovação do professor. A permissão de acesso à biblioteca e a elegibilidade financeira continuam independentes da visualização do histórico.
+
 O portal usa a autenticação central de `platform_core`; os dados escolares continuam em `martial_arts`. O portal só atende à organização Martial Arts definida explicitamente em `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID`. Não escolha automaticamente uma organização nem reutilize uma configuração de Automotive.
 
 ## Preparar o ambiente local

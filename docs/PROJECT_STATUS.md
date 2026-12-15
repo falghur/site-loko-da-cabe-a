@@ -1,5 +1,40 @@
 # Estado do projeto
 
+## Administração — gráficos e filtros
+
+Os filtros ficam no cabeçalho dos cartões das visões gerais. No financeiro, o intervalo abre as datas e os atalhos de período. Tipo de cobrança e agrupamento ficam na mesma barra. Os gráficos de recebimento acumulado e ticket médio aparecem quando há pagamentos, tanto no relatório quanto no painel expansível. O acumulado parte do início do filtro. O ticket médio divide os centavos recebidos pelo número de pagamentos, com arredondamento ao centavo. O total usa todos os pagamentos e as barras omitem intervalos sem pagamentos. Os cálculos usam os dados diários já disponíveis, sem mudança de API.
+
+O painel usa Chart.js 4.5.1. Na Guará, a publicação filtra o estoque atual sem arquivados. O intervalo de datas limita cadastros e vendas, inclusive de veículos já arquivados. Na escola, a situação filtra as matrículas e o período filtra a frequência. O indicador dos últimos sete dias sempre considera hoje e os seis dias anteriores. Presenças incluem atrasos. As duas visões gerais oferecem períodos rápidos e datas personalizadas de até três anos, com totais e valores por ponto.
+
+Os endpoints de dashboard aceitam `from` e `to` em conjunto. O automotivo exige `automotive.vehicles.read` e aceita `publication`. O escolar exige `martial_arts.dashboard.read` e aceita `enrollmentStatus`. Sem datas, permanecem os padrões de seis meses e sete dias, respectivamente. O relatório financeiro aceita `kind` e inclui `daily` e `categories`. Acesso restrito a `martial_arts.reports.read`. Sem mudança de schema ou permissões.
+
+Checks e builds do admin e API, testes unitários (15 e 24), Chromium com PostgreSQL isolado e dados sintéticos. Verificados os gráficos em 320, 390, 768 e 1440 px, alternância de tema, filtros, intervalos inválidos, estado vazio, pagamento estornado, totais, preservação do indicador e isolamento entre organizações. As suítes históricas completas ficaram de fora.
+
+## GOAL 19B — Graduações oficiais · local
+
+A migration aditiva `martial-arts/067_official_belts.sql` foi validada no PostgreSQL isolado, inclusive com um nível anterior à migração, e aplicada à escola local. A primeira versão em teste rejeitou faixas sem Dan. O ensaio foi corrigido e a versão final conferida em dois bancos de teste. Nenhuma alteração de permissões reais. O comando `provision:belts` criou 14 níveis e preservou o ID de “faixa amarela” em Krav Maga. A repetição manteve os 15. Quatro níveis de demonstração e um de modalidade histórica seguem sem correspondência para revisão administrativa. Nenhuma ambiguidade local. Nenhum Dan provisionado.
+
+A comparação antes e depois preservou 101 matrículas, 81 estados de graduação, 135 eventos, 9 exames e 97 participações. O admin permite consultar a permanência, abrir exames e editar o prazo com auditoria. O portal usa o mesmo cálculo por modalidade e exige acesso acadêmico. Consulte [gestão](requirements/MARTIAL_ARTS_MANAGEMENT.md) e [portal](requirements/MARTIAL_ARTS_PORTAL.md).
+
+Checks e builds passaram em database, API, admin e site da escola. Passaram 24 testes unitários da API e 15 do admin. Compose validado, serviços da aplicação saudáveis, readiness HTTP 200 e `git diff --check` sem erros.
+
+Validação com PostgreSQL `_test`, API, Vite, Astro e Chromium. O cenário `OFFICIAL_BELTS_ONLY=1` cobre conflito e repetição, preservação de IDs e prazos, isolamento, edição e auditoria, fevereiro bissexto, data ausente, faixa máxima, adulto e dependente, duas modalidades, exames individuais e em lote, avaliação, certificado e snapshot, conquista, carteirinha, entrega de vídeo, regras financeiras e conclusão de rotina sem promoção. As [oito capturas](screenshots/goal19b/) usam apenas perfis sintéticos a 390 e 1440 px, em claro e escuro.
+
+Para repetir com os bancos de teste provisionados e migrados e a imagem de navegador preparada, execute na raiz.
+
+```bash
+bash infra/scripts/compose-local.sh run --rm -T -e OFFICIAL_BELTS_ONLY=1 \
+  -v "$PWD/packages/database/scripts:/workspace/packages/database/scripts:ro" \
+  -v "$PWD/apps/admin/vite.config.ts:/workspace/apps/admin/vite.config.ts:ro" \
+  -v "$PWD/apps/admin/src:/workspace/apps/admin/src:ro" \
+  -v "$PWD/apps/martial-arts-web/src:/workspace/apps/martial-arts-web/src:ro" \
+  -v "$PWD/apps/martial-arts-web/public:/workspace/apps/martial-arts-web/public:ro" \
+  -v "$PWD/apps/api/src:/workspace/apps/api/src:ro" \
+  portal-browser exec node packages/database/scripts/test-martial-portal-browser.mjs
+```
+
+Para atualizar as capturas, acrescente `-e BELT_SCREENSHOTS=/qa -v "$PWD/docs/screenshots/goal19b:/qa"` antes de `portal-browser`. As suítes históricas alheias ao objetivo ficaram fora da execução.
+
 ## Sites públicos — retirada das prévias
 
 Removidas as rotas de laboratório da Guará e as três prévias da escola, incluindo estilos e scripts exclusivos. Os componentes em uso na Guará passaram para `features/storefront`. Check e build dos dois sites, oito testes unitários e smoke HTTP da Guará passaram. Em desenvolvimento, as prévias verificadas responderam 404 e as páginas principais responderam 200. Sem revisão visual completa nesta etapa.

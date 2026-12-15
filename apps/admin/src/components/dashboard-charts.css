@@ -1,0 +1,52 @@
+.overview-charts {
+  --slice-0: var(--primary);
+  --slice-1: #ce8928;
+  --slice-2: #73839c;
+  --slice-3: #25867d;
+  --slice-4: #a18ac3;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  gap: 1.25rem;
+}
+.overview-charts .chart-card { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.overview-charts .chart-card p, .chart-ring span { font-size: .84rem; color: var(--muted-foreground); margin: 0; }
+.overview-charts .chart-card header p { margin-top: .3rem; }
+.chart-composition, .chart-empty { flex: 1; display: flex; align-items: center; justify-content: center; gap: 1.35rem; flex-wrap: wrap; }
+.chart-empty { min-height: 8rem; }
+.chart-ring { position: relative; width: 11rem; height: 11rem; max-width: 100%; }
+.chart-ring > div { position: absolute; inset: 25%; display: grid; align-content: center; text-align: center; pointer-events: none; }
+.chart-ring strong { font-size: 1.65rem; letter-spacing: -.04em; }
+.chart-composition dl { flex: 1 1 11rem; min-width: 0; margin: 0; }
+.chart-composition dl > div, .chart-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.chart-composition dl > div { padding: .68rem 0; font-size: .9rem; }
+.chart-composition dl > div + div { border-top: 1px solid var(--border); }
+.chart-composition dt { display: flex; align-items: center; gap: .6rem; }
+.chart-composition i { width: .65rem; height: .65rem; border-radius: 50%; flex: none; }
+.chart-composition dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-header { flex-wrap: wrap; }
+.chart-bars { position: relative; min-width: 0; height: 11rem; }
+.chart-switch { align-self: flex-start; display: flex; gap: .2rem; border-radius: .7rem; background: var(--muted); padding: .25rem; }
+.content .chart-switch button[type=button] {
+  min-height: 2rem; padding: .25rem .6rem; border: none; border-radius: .5rem;
+  font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; background: transparent; color: var(--muted-foreground);
+}
+.content .chart-switch button[aria-pressed=true] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 4px #0002; }
+@media(max-width: 480px) {
+
+  .chart-ring { width: 8rem; height: 8rem; }
+  .chart-composition { gap: .8rem; }
+}
+
+.chart-toolbar, .chart-filters { display:flex; flex-wrap:wrap; align-items:end; gap:.55rem; min-width:0; }
+.chart-toolbar > .chart-filters { flex:1 1 100%; }
+.chart-toolbar label { width: min(100%, 15rem); }
+.chart-filters > label:not(:first-child) { flex:1 1 8.5rem; }
+.chart-filters small[role=alert] { flex-basis:100%; }
+.chart-toolbar label { display:grid; gap:.35rem; min-width:0; font-size:.85rem; font-weight:600; }
+.chart-toolbar input { width:100%; min-width:0; }
+.chart-toolbar small { flex-basis:100%; }
+.chart-data { margin-top:auto; font-size:.85rem; }
+.chart-data summary { color:var(--primary); cursor:pointer; font-weight:600; }
+.chart-values { max-height:15rem; overflow:auto; padding:0; margin:.5rem 0 0; }
+.chart-values li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; padding:.5rem 0; border-top:1px solid var(--border); }
+.chart-composition dl > div { flex-wrap:wrap; }

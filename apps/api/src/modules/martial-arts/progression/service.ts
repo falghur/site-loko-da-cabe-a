@@ -1,16 +1,39 @@
+import { beltTenure } from './tenure.js';
 import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {levelInput,rosterQuery,batchPromotionInput,promotionInput,examInput,participantInput} from './contracts.js';
 import type { MartialTransaction } from '../database-types.js';
 type Level=z.infer<typeof levelInput>;type Promotion=z.infer<typeof promotionInput>;type Exam=z.infer<typeof examInput>;type Participant=z.infer<typeof participantInput>;
 @Injectable() export class Progression {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){} private get db(){return this.database.connections.martialArts.db;}
- async levels(org:string,discipline:string){const {rows}=await this.db.execute(sql`SELECT id,name,display_order AS "displayOrder",color,minimum_months AS "minimumMonths",minimum_attendance AS "minimumAttendance",criteria,active,revision FROM platform.progression_levels WHERE organization_id=${org} AND discipline_id=${discipline} ORDER BY display_order,id LIMIT 200`);return rows;}
- async saveLevel(org:string,id:string|null,actor:string,v:Level){return this.db.transaction(async tx=>{let saved:string;if(id){const {rows:[r]}=await tx.execute(sql`UPDATE platform.progression_levels SET name=${v.name},display_order=${v.displayOrder},color=${v.color},minimum_months=${v.minimumMonths},minimum_attendance=${v.minimumAttendance},criteria=${v.criteria},active=${v.active},revision=revision+1 WHERE organization_id=${org} AND id=${id} AND discipline_id=${v.disciplineId} AND revision=${v.revision} RETURNING id`);if(!r)throw new ConflictException('Nível ausente ou alterado.');saved=String(r.id);}else{if(v.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.progression_levels (organization_id,discipline_id,name,display_order,color,minimum_months,minimum_attendance,criteria,active) VALUES (${org},${v.disciplineId},${v.name},${v.displayOrder},${v.color},${v.minimumMonths},${v.minimumAttendance},${v.criteria},${v.active}) RETURNING id`);saved=String(r.id);}await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'level',${saved},${id?'updated':'created'},${v.revision+1})`);return {id:saved,revision:v.revision+1};});}
+ async levels(org:string,discipline:string){const {rows}=await this.db.execute(sql`SELECT id,name,official_position AS "position",exists(
+   SELECT 1 FROM platform.fixed_modalities f WHERE f.organization_id=${org} AND f.discipline_id=${discipline} AND f.official_belts
+ ) AS "locked",display_order AS "displayOrder",color,minimum_months AS "minimumMonths",minimum_attendance AS "minimumAttendance",criteria,active,revision FROM platform.progression_levels WHERE organization_id=${org} AND discipline_id=${discipline} ORDER BY official_position NULLS LAST,display_order,id LIMIT 200`);return rows;}
+ async saveLevel(org:string,id:string|null,actor:string,v:Level){return this.db.transaction(async tx=>{let saved:string;
+  const {rows:[policy]}=await tx.execute(sql`SELECT official_belts FROM platform.fixed_modalities
+    WHERE organization_id=${org} AND discipline_id=${v.disciplineId} AND official_belts`);
+  if(policy){
+    if(!id || !v.minimumMonths) throw new ConflictException('A sequência oficial é fixa. Informe o prazo em meses.');
+    const {rows:[old]}=await tx.execute(sql`SELECT minimum_months FROM platform.progression_levels
+      WHERE organization_id=${org} AND discipline_id=${v.disciplineId} AND id=${id} AND revision=${v.revision}
+        AND official_position IS NOT NULL AND minimum_months IS NOT NULL
+        AND name=${v.name} AND display_order=${v.displayOrder} AND active=${v.active}
+        AND color IS NOT DISTINCT FROM ${v.color} AND criteria IS NOT DISTINCT FROM ${v.criteria}
+        AND minimum_attendance IS NOT DISTINCT FROM ${v.minimumAttendance} FOR UPDATE`);
+    if(!old) throw new ConflictException('Somente o prazo de uma faixa intermediária pode mudar. Atualize a lista.');
+    if(old.minimum_months===v.minimumMonths) return {id,revision:v.revision};
+    await tx.execute(sql`UPDATE platform.progression_levels SET minimum_months=${v.minimumMonths}, revision=revision+1
+      WHERE organization_id=${org} AND id=${id}`);
+    await tx.execute(sql`INSERT INTO platform.student_events
+      (organization_id,actor_id,resource_type,resource_id,event_type,revision,previous_months,new_months)
+      VALUES (${org},${actor},'level',${id},'minimum_months_changed',${v.revision+1},${Number(old.minimum_months)},${v.minimumMonths})`);
+    return {id,revision:v.revision+1};
+  }
+  if(id){const {rows:[r]}=await tx.execute(sql`UPDATE platform.progression_levels SET name=${v.name},display_order=${v.displayOrder},color=${v.color},minimum_months=${v.minimumMonths},minimum_attendance=${v.minimumAttendance},criteria=${v.criteria},active=${v.active},revision=revision+1 WHERE organization_id=${org} AND id=${id} AND discipline_id=${v.disciplineId} AND revision=${v.revision} RETURNING id`);if(!r)throw new ConflictException('Nível ausente ou alterado.');saved=String(r.id);}else{if(v.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[r]}=await tx.execute(sql`INSERT INTO platform.progression_levels (organization_id,discipline_id,name,display_order,color,minimum_months,minimum_attendance,criteria,active) VALUES (${org},${v.disciplineId},${v.name},${v.displayOrder},${v.color},${v.minimumMonths},${v.minimumAttendance},${v.criteria},${v.active}) RETURNING id`);saved=String(r.id);}await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'level',${saved},${id?'updated':'created'},${v.revision+1})`);return {id:saved,revision:v.revision+1};});}
  async roster(org:string,query:z.infer<typeof rosterQuery>){
   const {rows:[result]}=await this.db.execute(sql`
    WITH eligible AS (
     SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name AS student_name, s.status AS student_status,
       d.id AS discipline_id, d.name AS discipline_name, level.id AS level_id, level.name AS level_name,
-      event.promotion_date AS last_promotion
+      event.promotion_date AS last_promotion, timeline.tenure
     FROM platform.enrollments e
     JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id
     JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id
@@ -18,6 +41,7 @@ type Level=z.infer<typeof levelInput>;type Promotion=z.infer<typeof promotionInp
       AND current.student_id=e.student_id AND current.discipline_id=e.discipline_id
     LEFT JOIN platform.progression_levels level ON level.organization_id=e.organization_id AND level.id=current.level_id
     LEFT JOIN platform.progression_events event ON event.organization_id=e.organization_id AND event.id=current.event_id
+    ${beltTenure}
     WHERE e.organization_id=${org} AND e.status='active'
       AND strpos(lower(s.full_name), lower(${query.search}))>0
       AND (${query.discipline??null}::uuid IS NULL OR e.discipline_id=${query.discipline??null}::uuid)
@@ -29,6 +53,7 @@ type Level=z.infer<typeof levelInput>;type Promotion=z.infer<typeof promotionInp
           AND strpos(lower(c.name), lower(${query.className ?? ''}))>0 AND ec.ended_at IS NULL))
    ), filtered AS (
     SELECT * FROM eligible WHERE
+      (${query.tenure??null}::text IS NULL OR tenure->>'status'=${query.tenure??null}::text) AND
       (${query.level??null}::uuid IS NULL OR level_id=${query.level??null}::uuid)
       AND (${query.graduation??null}::text IS NULL OR (level_id IS NOT NULL)=(${query.graduation??null}::text='registered'))
    ), page AS (
@@ -45,7 +70,7 @@ type Level=z.infer<typeof levelInput>;type Promotion=z.infer<typeof promotionInp
        ORDER BY discipline_name,discipline_id,level_name,level_id) FROM distribution),'[]'::jsonb) AS distribution,
      coalesce((SELECT jsonb_agg(jsonb_build_object('studentId',p.student_id,'studentName',p.student_name,
        'disciplineId',p.discipline_id,'disciplineName',p.discipline_name,'levelName',p.level_name,
-       'lastPromotion',p.last_promotion,'classes',coalesce(classes.names,'[]'::jsonb),
+       'tenure',p.tenure,'lastPromotion',p.last_promotion,'classes',coalesce(classes.names,'[]'::jsonb),
        'instructors',coalesce(classes.instructors,'[]'::jsonb)) ORDER BY p.student_name,p.student_id,p.discipline_id)
        FROM page p LEFT JOIN LATERAL (
         SELECT jsonb_agg(DISTINCT c.name) AS names, jsonb_agg(DISTINCT i.name) FILTER (WHERE i.id IS NOT NULL) AS instructors

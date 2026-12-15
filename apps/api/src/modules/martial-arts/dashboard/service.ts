@@ -23,14 +23,38 @@ import {Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/da
     return rows;
   }
 
- async operational(org:string){const {rows:[row]}=await this.db.execute(sql`SELECT
+ async operational(org:string, filters:{from?:string;to?:string;enrollmentStatus:string}){const {rows:[row]}=await this.db.execute(sql`
+ WITH school_day AS (
+   SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings
+     WHERE organization_id=${org}),'America/Sao_Paulo'))::date AS today
+ ), bounds AS (
+   SELECT coalesce(${filters.from ?? null}::date,today-6) AS start_day,
+     coalesce(${filters.to ?? null}::date,today) AS end_day FROM school_day
+ ), marks AS (
+   SELECT s.session_date, count(*) AS total, count(*) FILTER (WHERE a.status IN ('present','late')) AS attended
+   FROM platform.attendance a JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id
+   CROSS JOIN bounds
+   WHERE a.organization_id=${org} AND s.status='scheduled' AND s.session_date BETWEEN start_day AND end_day
+   GROUP BY s.session_date
+ ), by_discipline AS (
+   SELECT d.name, count(*) AS total FROM platform.enrollments e JOIN platform.disciplines d
+     ON d.organization_id=e.organization_id AND d.id=e.discipline_id
+   WHERE e.organization_id=${org} AND (${filters.enrollmentStatus}='all' OR e.status=${filters.enrollmentStatus}) GROUP BY d.id,d.name
+ )
+ SELECT
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('label',name,'value',total) ORDER BY total DESC,name),'[]'::jsonb)
+   FROM by_discipline) AS disciplines,
+ (SELECT jsonb_agg(jsonb_build_object('date',start_day+n,'total',coalesce(total,0),'attended',coalesce(attended,0))
+   ORDER BY n) FROM bounds CROSS JOIN generate_series(0,end_day-start_day) n
+   LEFT JOIN marks ON marks.session_date=start_day+n) AS days,
  (SELECT count(*)::int FROM platform.students WHERE organization_id=${org} AND status='active') AS "activeStudents",
  (SELECT count(*)::int FROM platform.enrollments WHERE organization_id=${org} AND status='active') AS "activeEnrollments",
  (SELECT count(*)::int FROM platform.disciplines WHERE organization_id=${org} AND active) AS "activeDisciplines",
  (SELECT count(*)::int FROM platform.instructors WHERE organization_id=${org} AND active) AS "activeInstructors",
  (SELECT count(*)::int FROM platform.classes WHERE organization_id=${org} AND active) AS "activeClasses",
  (SELECT count(*)::int FROM platform.class_weekly_sessions s JOIN platform.classes c ON c.organization_id=s.organization_id AND c.id=s.class_id WHERE s.organization_id=${org} AND c.active AND s.weekday=extract(dow from (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')))::int) AS "todayClasses",
- (SELECT count(*)::int FROM platform.attendance a JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id WHERE a.organization_id=${org} AND s.status='scheduled' AND s.session_date >= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))::date-7 AND s.session_date <= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))::date) AS "recentAttendance",
+ (SELECT count(*)::int FROM platform.attendance a JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id
+   CROSS JOIN school_day WHERE a.organization_id=${org} AND s.status='scheduled' AND s.session_date BETWEEN today-6 AND today) AS "recentAttendance",
  (SELECT count(*)::int FROM platform.graduation_exams WHERE organization_id=${org} AND exam_date >= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))::date) AS "upcomingExams",
  (SELECT count(*)::int FROM platform.experimental_inquiries WHERE organization_id=${org} AND status='new') AS "newInquiries",
  (SELECT count(*)::int FROM platform.experimental_inquiries WHERE organization_id=${org} AND status='scheduled' AND scheduled_at>=now()) AS "upcomingTrials"`);return row;}

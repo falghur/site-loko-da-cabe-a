@@ -1,3 +1,6 @@
+import { CalendarRange, ChevronDown } from "lucide-react";
+import { DashboardCharts, TrendCard } from "../../components/dashboard-charts";
+import { ChartFilter, dayTick, monthTick, periodLabel, range } from "../../components/chart-period";
 import { useStudentSearch } from "./student-search";
 import { StoreMoneyInput, parseStoreMoney } from "./store-money";
 import { StudentCombobox } from "./student-combobox";
@@ -15,6 +18,7 @@ const dateLabel = (value: string) => value.slice(0, 10).split('-').reverse().joi
 const localDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
 export function FinanceList({ org, user }: { org: Organization; user: Identity }) {
+  const [showCharts,setShowCharts] = useState(false);
   const [index, setIndex] = useState(1);
   const [searchParams] = useSearchParams();
   const student = z.uuid().safeParse(searchParams.get('aluno'));
@@ -38,6 +42,11 @@ export function FinanceList({ org, user }: { org: Organization; user: Identity }
 
   return <div className="school-page stock-page">
     <PageHeading title="Financeiro" description="Cobranças, pagamentos e descontos da escola." />
+    {org.permissions.includes("martial_arts.reports.read") &&
+      <details className="school-panel finance-insights" onToggle={event=>setShowCharts(event.currentTarget.open)}>
+        <summary>Gráficos financeiros</summary>
+        {showCharts && <FinancialInsights org={org} user={user} compact/>}
+      </details>}
     {canReadStudents && <details className="school-panel"><summary>Grupos familiares e descontos</summary><FamilyGroups org={org} user={user}/></details>}
     {org.permissions.includes('martial_arts.charges.manage') && canReadStudents &&
       <ManualCharge org={org} user={user} saved={() => client.invalidateQueries({ queryKey: key })}/>}
@@ -221,30 +230,110 @@ export function FinanceDetail({org,user}:{org:Organization;user:Identity}){const
   <ManualCharge org={org} user={user} template={q.data.charge} saved={()=>cache.invalidateQueries({queryKey:['school',user.id,org.id]})}/>}
 <ChargeForm org={org} user={user} data={q.data} refresh={()=>cache.invalidateQueries({queryKey:['school',user.id,org.id]})}/></div>}
 
-const report=z.object({receivedCents:z.string(),receivedTuitionCents:z.string(),receivedStoreCents:z.string(),outstanding:z.string(),overdue:z.string(),expectedReceivables:z.string(),cancelledCharges:z.number(),trend:z.array(z.object({month:z.string(),receivedCents:z.string()}))});
+const kindNames: Record<string,string> = {
+  recurring:"Mensalidades", enrollment:"Matrículas", exam:"Exames", store:"Loja", other:"Outras cobranças",
+};
+const report=z.object({
+  daily:z.array(z.object({date:z.iso.date(), receivedCents:z.string(),payments:z.number().int()})),
+  categories:z.array(z.object({kind:z.string(),receivedCents:z.string()})),
+  receivedCents:z.string(),receivedTuitionCents:z.string(),receivedStoreCents:z.string(),outstanding:z.string(),overdue:z.string(),expectedReceivables:z.string(),cancelledCharges:z.number(),trend:z.array(z.object({month:z.string(),receivedCents:z.string()}))});
 const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export function FinanceReport({ org, user }: { org: Organization; user: Identity }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [start, setStart] = useState(today.slice(0, 8) + "01");
-  const [end, setEnd] = useState(today);
+  return <div className="school-page stock-page">
+    <PageHeading title="Relatório financeiro" description="Recebimentos por tipo de cobrança, evolução e saldos."/>
+    <FinancialInsights org={org} user={user}/>
+  </div>;
+}
+
+function FinancialInsights({org,user,compact=false}:{org:Organization;user:Identity;compact?:boolean}) {
+  const selection = useState<0 | 1>(0);
+  const [editingDates,setEditingDates] = useState(false);
+  const [start,setStart] = useState(()=>range("1m").from);
+  const [end,setEnd] = useState(()=>range("1m").to);
+  const [balance,setBalance] = useState(false);
+  const [kind,setKind] = useState("");
+  const [group,setGroup] = useState("auto");
+  function preset(key: Parameters<typeof range>[0]) {
+    const dates = range(key);
+    setEditingDates(false);
+    setStart(dates.from);
+    setEnd(dates.to);
+  }
   const valid = Boolean(start && end && start <= end);
   const query = useQuery({
-    queryKey: ["school", user.id, org.id, "financial-report", start, end],
+    queryKey: ["school", user.id, org.id, "financial-report", start, end, kind],
     enabled: valid,
     queryFn: ({ signal }) => service(org.id, user.csrf).read(
-      "/financial-report?" + new URLSearchParams({ from: start, to: end, asOf: end }), report, signal),
+      "/financial-report?" + new URLSearchParams({ from: start, to: end, asOf: end, ...(kind ? {kind} : {}) }), report, signal),
   });
   const data = query.data;
-  const peak = data?.trend.reduce((max, row) => BigInt(row.receivedCents) > max ? BigInt(row.receivedCents) : max, 0n) ?? 0n;
+  const span = (Date.parse(end)-Date.parse(start))/86400000;
+  const yearly = span > 366 * 5;
+  const daily = span <= 90 && (group === "day" || group === "auto" && span < 32);
+  const buckets = new Map<string, { cents: bigint; payments: number }>();
+  // Include empty days and months, keeping all financial arithmetic in integer cents.
+  if (valid && data) {
+    const cursor = new Date(start);
+    if (yearly) cursor.setUTCMonth(0,1);
+    if (!daily) cursor.setUTCDate(1);
+    while (cursor.getTime() <= Date.parse(end)) {
+      buckets.set(cursor.toISOString().slice(0,yearly ? 4 : daily ? 10 : 7),{cents:0n,payments:0});
+      if (yearly) cursor.setUTCFullYear(cursor.getUTCFullYear()+1);
+      else if (daily) cursor.setUTCDate(cursor.getUTCDate()+1);
+      else cursor.setUTCMonth(cursor.getUTCMonth()+1);
+    }
+    for (const item of data.daily) {
+      const entry = buckets.get(item.date.slice(0,yearly ? 4 : daily ? 10 : 7));
+      if (entry) {
+        entry.cents += BigInt(item.receivedCents);
+        entry.payments += item.payments;
+      }
+    }
+  }
+  const points = Array.from(buckets,([date,entry])=>({
+    label:yearly ? date : daily ? dayTick(date) : monthTick(date+"-01"), ...entry,
+  }));
+  const average = (cents: bigint, count: number) =>
+    count ? (cents + BigInt(count) / 2n) / BigInt(count) : 0n;
+  const monetaryPoint = (label: string, cents: bigint) => ({
+    label, value: Number(cents), display: money(String(cents)),
+  });
+  let cumulative = 0n;
+  const accumulated = points.map(point => {
+    cumulative += point.cents;
+    return monetaryPoint(point.label, cumulative);
+  });
+  const paid = points.filter(point => point.payments > 0);
+  const payments = paid.reduce((count, point) => count + point.payments, 0);
+  const note = periodLabel({from:start,to:end}) + (yearly ? " · Por ano" : daily ? " · Por dia" : " · Por mês");
   return <div className="school-page stock-page finance-report">
-    <PageHeading title="Relatório financeiro" description="Pagamentos recebidos, saldos e evolução mensal." />
-    <section className="school-panel report-period" aria-label="Período do relatório">
+    <section className={compact ? "report-charts" : "school-panel report-charts"} aria-label="Indicadores financeiros">
+    <div className="report-period" role="group" aria-label="Período do relatório">
+      <button type="button" className="report-range" aria-expanded={editingDates}
+        onClick={() => setEditingDates(open => !open)}>
+        <CalendarRange size={15} aria-hidden="true"/>
+        {valid ? periodLabel({from:start,to:end}) : "Editar período"}
+        <ChevronDown size={14} aria-hidden="true"/>
+      </button>
+      <ChartFilter><select aria-label="Tipo de cobrança" value={kind} onChange={e=>setKind(e.target.value)}>
+        <option value="">Todos os tipos</option>{Object.entries(kindNames).map(([value,name])=><option key={value} value={value}>{name}</option>)}
+      </select></ChartFilter>
+      <ChartFilter calendar><select title="Agrupar por" aria-label="Agrupar por" value={yearly ? "year" : span>90 ? "month" : group} disabled={yearly} onChange={e=>setGroup(e.target.value)}>
+            {yearly && <option value="year">Ano</option>}<option value="auto" disabled={span>90}>Auto</option><option value="day" disabled={span>90}>Por dia</option><option value="month">Por mês</option>
+          </select></ChartFilter>
+      {editingDates && <div className="report-dates">
+      <div className="report-presets">
+        {([["1m", "Este mês"], ["6m", "Últimos 6 meses"], ["year", "Este ano"]] as const).map(([key, label]) => {
+          const dates = range(key);
+          return <button key={key} type="button" aria-pressed={start === dates.from && end === dates.to}
+            onClick={() => preset(key)}>{label}</button>;
+        })}
+      </div>
       <label>De<input type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
       <label>Até<input type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>
-      <button className="button" onClick={() => { setStart(today.slice(0, 8) + "01"); setEnd(today); }}>Este mês</button>
-      <button className="button" onClick={() => { setStart(today.slice(0, 4) + "-01-01"); setEnd(today); }}>Este ano</button>
-    </section>
+      </div>}
+    </div>
     {!valid ? <p role="alert">Informe as duas datas em ordem cronológica.</p> :
       query.isError ? <Feedback title="Relatório financeiro indisponível" error>
         <button className="button" onClick={() => void query.refetch()}>Tentar novamente</button>
@@ -252,28 +341,57 @@ export function FinanceReport({ org, user }: { org: Organization; user: Identity
         <dl className="report-totals">
           <div><dt>Recebido no período</dt><dd>{money(data.receivedCents)}</dd></div>
           <div><dt>Saldo pendente atual</dt><dd>{money(data.outstanding)}</dd></div>
-          <div><dt>Vencido até {end.split("-").reverse().join("/")}</dt><dd>{money(data.overdue)}</dd></div>
+          <div><dt>Vencido antes de {end.split("-").reverse().join("/")}</dt><dd>{money(data.overdue)}</dd></div>
           <div><dt>Recebíveis futuros</dt><dd>{money(data.expectedReceivables)}</dd></div>
         </dl>
+        <DashboardCharts selection={selection} title={balance ? "Saldos em aberto" : "Origem dos recebimentos"}
+          subtitle={balance ? "Saldo atual" : "Recebido"} groupTotal={money(balance ? data.outstanding : data.receivedCents)}
+          groupControl={<div className="chart-switch" role="group" aria-label="Composição financeira">
+            <button type="button" aria-pressed={!balance} onClick={()=>setBalance(false)}>Recebido</button>
+            <button type="button" aria-pressed={balance} onClick={()=>setBalance(true)}>Em aberto</button>
+          </div>}
+          groups={balance ? [
+            { label:"Vencido", value:Number(data.overdue),display:money(data.overdue) },
+            { label:"A vencer", value:Number(data.expectedReceivables),display:money(data.expectedReceivables) },
+          ] : data.categories.map(row=>({label:kindNames[row.kind] ?? row.kind,value:Number(row.receivedCents),display:money(row.receivedCents)}))}
+          period="Evolução financeira" series={[
+            {label:"Valor",displayTotal:money(data.receivedCents),note,points:points.map(p=>({
+              label:p.label,value:Number(p.cents),display:money(String(p.cents)),
+            }))},
+            {label:"Pagamentos",note,points:points.map(p=>({label:p.label,value:p.payments}))},
+          ]}/>
+        {payments > 0 && <div className="overview-charts">
+          <TrendCard kind="line" series={{
+            label: "Recebimento acumulado", displayTotal: money(data.receivedCents),
+            points: accumulated, note: "Soma dos recebimentos desde o início do período.",
+          }}/>
+          <TrendCard kind="bar" series={{
+            label: "Ticket médio", displayTotal: money(String(average(cumulative, payments))),
+            points: paid.map(p => monetaryPoint(p.label, average(p.cents, p.payments))),
+            note: "Valor médio por pagamento. Apenas intervalos com pagamentos.",
+          }}/>
+        </div>}
+        <small>Os recebimentos já descontam estornos. O tipo de cobrança filtra todo o relatório. As datas limitam os recebimentos. Os saldos em aberto são atuais, separados pelo vencimento em relação à data final.</small>
+      </>}
+    </section>
+    {valid && !query.isError && data && (compact ? <Link className="button" to="/martial-arts/reports">Abrir relatório completo</Link> :
         <div className="report-breakdown">
           <section className="school-panel">
             <h2>Recebimentos por mês</h2>
             {data.trend.length ? <ul>{data.trend.map(row => <li key={row.month}>
               <span>{monthLabel.format(new Date(row.month + "-01T00:00:00Z"))}</span>
               <strong>{money(row.receivedCents)}</strong>
-              <div aria-hidden="true"><div style={{ width: peak ? Number(BigInt(row.receivedCents) * 10000n / peak) / 100 + "%" : "0%" }} /></div>
+
             </li>)}</ul> : <p className="school-empty-state">Nenhum pagamento recebido no período.</p>}
           </section>
           <section className="school-panel">
-            <h2>Detalhes do período</h2>
+            <h2>Detalhes das cobranças</h2>
             <dl>
               <div><dt>Mensalidades recebidas</dt><dd>{money(data.receivedTuitionCents)}</dd></div>
               <div><dt>Compras na loja vinculadas a alunos</dt><dd>{money(data.receivedStoreCents)}</dd></div>
-              <div><dt>Cobranças canceladas</dt><dd>{data.cancelledCharges}</dd></div>
+              <div><dt>Canceladas em todas as datas</dt><dd>{data.cancelledCharges}</dd></div>
             </dl>
           </section>
-        </div>
-        <small>Os recebimentos já descontam estornos. O saldo pendente reflete a posição atual. A data final define quais valores são considerados vencidos.</small>
-      </>}
+        </div>)}
   </div>;
 }

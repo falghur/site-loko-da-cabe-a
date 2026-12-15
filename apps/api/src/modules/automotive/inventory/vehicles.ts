@@ -6,7 +6,7 @@ import { DatabaseService } from "../../../core/database/database.service.js";
 import { lockRadar, reconcileVehicleRadar } from "../radar/persistence.js";
 import { VehicleMedia } from "../media/service.js";
 import { publicBodyTypes } from "./contracts.js";
-import type { adminList, publicList, draft, patch, commercialStatus, vehicleFields } from "./contracts.js";
+import type { dashboardFilters, adminList, publicList, draft, patch, commercialStatus, vehicleFields } from "./contracts.js";
 import { conditions, databaseError, missing, pageResult, searchValue, type Fragment } from "./sql.js";
 
 type Db = DatabaseService["connections"]["automotive"]["db"];
@@ -65,6 +65,44 @@ export class Vehicles {
     @Inject(VehicleMedia) private readonly media: VehicleMedia,
   ) {}
   private get db() { return this.database.connections.automotive.db; }
+
+  async dashboard(org: string, filters: z.infer<typeof dashboardFilters>) {
+    const { rows: [row] } = await this.db.execute(sql`
+      WITH bounds AS (
+        SELECT coalesce(${filters.from ?? null}::date,
+          (date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo') - interval '5 months')::date) AS start_day,
+          coalesce(${filters.to ?? null}::date,(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS end_day
+      ), vehicles AS (
+        SELECT commercial_status, publication_status, archived_at,
+          (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS created,
+          (sold_at AT TIME ZONE 'America/Sao_Paulo')::date AS sold
+        FROM platform.vehicles WHERE organization_id=${org}
+      ), movements AS (
+        SELECT created AS day, 1 AS added, 0 AS sale FROM vehicles, bounds WHERE created BETWEEN start_day AND end_day
+        UNION ALL
+        SELECT sold, 0, 1 FROM vehicles, bounds WHERE sold BETWEEN start_day AND end_day
+      ), daily AS (
+        SELECT start_day+n AS day, coalesce(sum(added),0) AS additions, coalesce(sum(sale),0) AS sales
+        FROM bounds CROSS JOIN generate_series(0,CASE WHEN end_day-start_day < 32 THEN end_day-start_day ELSE -1 END) n
+        LEFT JOIN movements ON movements.day=start_day+n GROUP BY start_day,n
+      ), monthly AS (
+        SELECT month, coalesce(sum(added),0) AS additions, coalesce(sum(sale),0) AS sales
+        FROM bounds CROSS JOIN generate_series(date_trunc('month',start_day::timestamp),
+          date_trunc('month',end_day::timestamp), interval '1 month') month
+        LEFT JOIN movements ON date_trunc('month',day::timestamp)=month GROUP BY month
+      )
+      SELECT count(*) FILTER (WHERE commercial_status='available')::int AS available,
+        count(*) FILTER (WHERE commercial_status='reserved')::int AS reserved,
+        count(*) FILTER (WHERE commercial_status='sold')::int AS sold,
+        coalesce((SELECT jsonb_agg(jsonb_build_object('date',day,'sales',sales,'additions',additions)
+          ORDER BY day) FROM daily),'[]') AS days,
+        (SELECT jsonb_agg(jsonb_build_object('date',month::date,'sales',sales,'additions',additions)
+          ORDER BY month) FROM monthly) AS months
+      FROM vehicles WHERE archived_at IS NULL
+        AND (${filters.publication ?? null}::text IS NULL OR publication_status=${filters.publication ?? null})
+    `);
+    return row;
+  }
 
   async list(org: string, query: z.infer<typeof adminList> | z.infer<typeof publicList>, isPublic: boolean) {
     try {
