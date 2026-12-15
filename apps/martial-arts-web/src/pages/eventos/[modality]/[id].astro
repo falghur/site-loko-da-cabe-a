@@ -42,6 +42,7 @@ const audience={adult:'Adultos',child:'Infantil',all:'Todas as idades'};
           </div>}
         </div>
       </article>
+      {photos.length>0 && item.status==="past" && <a href={`/galeria/?album=${item.id}`}>Abrir álbum na galeria →</a>}
       {photos.length>1 && <section><h2>Galeria do evento</h2><PhotoGallery photos={photos} label={`Fotos de ${item.name}`}/></section>}
       {videos.length>0 && <VideoGallery mode="gallery" videos={videos} compact heading="Vídeos do evento"/>}
       <a class="button secondary" href={`/eventos/${modality.path}/${item.status==='past'?'?aba=realizados':''}`}>Voltar aos eventos</a>

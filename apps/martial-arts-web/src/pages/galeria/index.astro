@@ -1,4 +1,64 @@
 ---
-import Base from '../../layouts/Base.astro';import PageIntro from '../../components/PageIntro.astro';import PhotoGallery from '../../components/PhotoGallery.astro';import ContentState from '../../components/ContentState.astro';import {loadContent} from '../../lib/live';const result=await loadContent();Astro.response.headers.set('Cache-Control','no-store');if(result.state==='unavailable')Astro.response.status=503;const data=result.state==='ready'?result.data:null;
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PhotoGallery from '../../components/PhotoGallery.astro';
+import MediaFilters from '../../components/MediaFilters.astro';
+import ContentState from '../../components/ContentState.astro';
+import Images from '@lucide/astro/icons/images';
+import {loadContent} from '../../lib/live';
+import {loadEvents,modalities,eventPhotos} from '../../lib/events';
+
+const [result,events]=await Promise.all([loadContent(),loadEvents()]);
+Astro.response.headers.set('Cache-Control','no-store');
+if(result.state==='unavailable'||!events) Astro.response.status=503;
+const data=result.state==='ready'?result.data:null;
+const gallery=data?.gallery??[];
+const requested=Astro.url.searchParams.get('filtro');
+const choice=modalities.find(m=>m.path===requested);
+const filter=choice?.path??(requested==='eventos'?'eventos':'');
+const url=(key:string)=>key?'/galeria/?filtro='+key:'/galeria/';
+const filters=[{label:'Todas',id:'',logo:''},...modalities.map(m=>({label:m.name,id:m.path,logo:m.logo})),{label:'Eventos',id:'eventos',logo:''}];
+const past=(events??[]).filter(e=>e.status==='past' && e.photoIds.length && (!choice||!e.discipline||e.discipline===choice.slug));
+const photos=gallery.filter(photo=>{
+  if(!filter||past.some(e=>e.photoIds.includes(photo.id)))return true;
+  return choice && (photo.modality===choice.slug||data?.disciplines.some(d=>d.slug===choice.slug&&d.photoMediaId===photo.id));
+});
+const named=[...new Set(photos.map(p=>p.album).filter(Boolean))];
+const albums=[
+  ...past.map(e=>({key:e.id,name:e.name,items:eventPhotos(e,photos),date:new Date(e.startsAt).toLocaleDateString('pt-BR',{timeZone:e.timezone}),
+    href:`/eventos/${choice?.path??modalities.find(m=>m.slug===e.discipline)?.path??'kung-fu'}/${e.id}/`})),
+  ...named.map(name=>({key:'foto-'+name,name,items:photos.filter(p=>p.album===name),date:'',href:''}))
+].filter(album=>album.items.length);
+const selected=albums.find(a=>a.key===Astro.url.searchParams.get('album'));
 ---
-<Base title="Galeria" description="Imagens do ambiente e da prática, quando disponíveis." school={data?.school}><PageIntro label="Galeria" title="Galeria e apresentações" description="Fotografias publicadas pela escola.">{result.state!=='ready'?<ContentState state={result.state}/>:data?.gallery.length?<PhotoGallery photos={data.gallery} label="Fotos da escola" />:<div class="empty" role="status">Nenhuma fotografia publicada.</div>}</PageIntro></Base>
+<Base title="Galeria" description="Fotografias de treinos e eventos da escola." school={data?.school}>
+  <PageIntro label="Galeria" title="Galeria" description="Treinos, encontros e momentos da escola.">
+    {result.state!=='ready'?<ContentState state={result.state}/>:<>
+      <MediaFilters label="Filtrar fotografias" links={filters.map(f=>({...f,active:f.id===filter,href:url(f.id)}))}/>
+      {!events && <p role="status">Álbuns de eventos indisponíveis no momento.</p>}
+      {selected ? <header>
+        <a href={url(filter)}>← Voltar à galeria</a><h2>{selected.name}</h2>
+        {selected.href && <a href={selected.href}>Ver evento →</a>}
+      </header> : albums.length>0 && <>
+        <h2>Álbuns</h2>
+        <div class="albums">{albums.map(a=><a href={url(filter)+(filter?'&':'?')+'album='+encodeURIComponent(a.key)}>
+          <img src={`/media/${a.items[0].id}/thumb`} alt="" width="96" height="80" loading="lazy"/>
+          <span><strong>{a.name}</strong>{a.date && a.date+' · '}{a.items.length===1?'1 foto':a.items.length+' fotos'}</span>
+        </a>)}</div>
+        <h2>Fotografias</h2>
+      </>}
+      {photos.length ? <PhotoGallery photos={selected?.items??photos} label={selected?.name??'Fotos da escola'} layout="grid"/> :
+        <p role="status"><Images aria-hidden="true"/>Nenhuma fotografia publicada.</p>}
+    </>}
+  </PageIntro>
+</Base>
+<style>
+  .albums { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr)); margin:1rem 0 2rem; }
+  .albums a { display:flex; align-items:center; gap:1rem; color:var(--public-muted); text-decoration:none; font-size:.88rem; }
+  .albums img { width:5.5rem; height:4.5rem; object-fit:cover; border-radius:12px; }
+  .albums strong { display:block; color:var(--ink); font-size:1rem; overflow-wrap:anywhere; }
+  .albums a:hover strong { text-decoration:underline; }
+  header { margin-bottom:1rem; overflow-wrap:anywhere; }
+  header h2 { margin-block:.65rem; }
+  p[role=status] { display:flex; gap:.8rem; justify-content:center; align-items:center; color:var(--public-muted); padding:2rem 0; }
+</style>

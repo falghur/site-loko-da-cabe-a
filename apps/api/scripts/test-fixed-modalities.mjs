@@ -7,6 +7,7 @@ import { Students } from '../src/modules/martial-arts/students/service.ts';
 import { Classes } from '../src/modules/martial-arts/classes/service.ts';
 import { Enrollments } from '../src/modules/martial-arts/enrollments/service.ts';
 import { Progression } from '../src/modules/martial-arts/progression/service.ts';
+import { planQuery } from '../src/modules/martial-arts/finance/contracts.ts';
 import { Finance } from '../src/modules/martial-arts/finance/service.ts';
 import { Inquiries } from '../src/modules/martial-arts/inquiries/service.ts';
 import { StoreCatalog, productInput, productUpdate } from '../src/modules/martial-arts/store/catalog.ts';
@@ -27,7 +28,7 @@ const inquiries = new Inquiries(db);
 const catalog = new StoreCatalog(db);
 const org = randomUUID(), other = randomUUID(), actor = randomUUID();
 const dbClient = db.connections.martialArts.db;
-const school = { revision: 0, name: 'Escola sintética', introduction: '', history: '', philosophy: '', valuesText: '',
+const school = { homepageHeroMediaId: null, aboutSchoolMediaId: null, trialClassMediaId: null, revision: 0, name: 'Escola sintética', introduction: '', history: '', philosophy: '', valuesText: '',
   homepageText: '', telephone: null, whatsapp: null, email: null, address: null, socialUrl: null, socialLinks: [],
   businessHours: '', timezone: 'America/Sao_Paulo', experimentalEnabled: true, published: true };
 const legacyInput = { revision: 0, slug: 'teste-historico', name: 'Teste', summary: 'Resumo de ensaio',
@@ -77,7 +78,7 @@ try {
   const oldInquiry = (await inquiries.list(org, 1)).items[0];
 
   const oldPlan = await finance.savePlan(org, null, actor, { revision: 0, name: 'Plano sintético',
-    description: '', priceCents: 15000, intervalMonths: 1, active: true, disciplineIds: [String(legacy.id)] });
+    description: '', priceCents: 15000, intervalMonths: 1, status: 'active', audience: 'both', availableForEnrollment: true, modalities: [{ disciplineId: String(legacy.id), weeklyLessons: 2 }] });
   const charge = await finance.issue(org, actor, { studentId: student.id, kind: 'other', description: 'Cobrança sintética',
     originalCents: 1500, discountCents: 0, discountReason: null, dueDate: '2030-01-01' });
   const payment = await finance.pay(org, String(charge.id), actor, { revision: 1, amountCents: 500,
@@ -148,7 +149,7 @@ try {
     name: 'Nível novo histórico', displayOrder: 1, color: null, minimumMonths: null,
     minimumAttendance: null, criteria: null, active: true }));
   await assert.rejects(() => finance.savePlan(org, null, actor, { revision: 0, name: 'Plano novo histórico',
-    description: '', priceCents: 15000, intervalMonths: 1, active: true, disciplineIds: [String(legacy.id)] }));
+    description: '', priceCents: 15000, intervalMonths: 1, status: 'active', audience: 'both', availableForEnrollment: true, modalities: [{ disciplineId: String(legacy.id), weeklyLessons: 2 }] }));
   await assert.rejects(() => catalog.createProduct(org, productInput.parse({ categoryId: category.id,
     name: 'Produto novo histórico', slug: 'produto-novo-historico', disciplineIds: [String(legacy.id)],
     priceCents: 10000, sellables: [{ sku: 'SINTETICO-002', attributes: {} }] })));
@@ -165,12 +166,12 @@ try {
     name: 'Novo professor histórico' }));
   await content.saveInstructor(org, instructor.id, actor, { ...instructorInput, revision: 1, biography: 'Perfil atualizado' });
   await finance.savePlan(org, oldPlan.id, actor, { revision: 1, name: 'Plano sintético revisado', description: '',
-    priceCents: 15000, intervalMonths: 1, active: true, disciplineIds: [String(legacy.id)] });
+    priceCents: 15000, intervalMonths: 1, status: 'active', audience: 'both', availableForEnrollment: true, modalities: [{ disciplineId: String(legacy.id), weeklyLessons: 2 }] });
   await catalog.updateProduct(org, product.id, productUpdate.parse({ categoryId: category.id,
     disciplineIds: [], name: 'Produto histórico revisado', summary: '', description: 'Descrição atualizada',
     priceCents: 10000, featured: false, publicOrderable: false, active: true, revision: 2 }));
   assert.equal((await content.instructors(org, false)).find(row => row.id === instructor.id).disciplineIds.includes(String(legacy.id)), true);
-  assert.equal((await finance.plans(org, 1)).items.find(row => row.id === oldPlan.id).disciplineIds.includes(String(legacy.id)), true);
+  assert.equal((await finance.plans(org, planQuery.parse({}))).items.find(row => row.id === oldPlan.id).modalities.some(item => item.disciplineId === String(legacy.id)), true);
   const { rows: [productLink] } = await dbClient.execute(sql`SELECT count(*)::int AS total FROM platform.store_product_disciplines WHERE organization_id=${org} AND product_id=${product.id} AND discipline_id=${legacy.id}`);
   assert.equal(productLink.total, 1);
   assert.equal((await inquiries.list(org, 1)).items.some(row => row.id === oldInquiry.id), true);

@@ -1,10 +1,16 @@
 ---
 type Photo = { id: string; alt: string; width: number; height: number; src?: string; caption?: string };
-const { photos, label = "Fotografias", mediaRoot = "/media" } = Astro.props as { photos: Photo[]; label?: string; mediaRoot?: string };
+const { layout, photos, label = "Fotografias", mediaRoot = "/media" } = Astro.props as { layout?:"grid"|"preview"; photos: Photo[]; label?: string; mediaRoot?: string };
 const items = photos.map(photo => ({ ...photo, medium: photo.src ?? `${mediaRoot}/${photo.id}/medium`, main: `${mediaRoot}/${photo.id}/main` }));
 const first = items[0];
 ---
 {first && <section class:list={["photo-gallery",mediaRoot === "/media" && "school-album"]} data-photo-gallery aria-label={label}>
+  {layout ? <div class:list={["mosaic",layout]} data-size={items.length}>
+    {items.map((photo,index)=><a data-stage={index===0?"":undefined} class:list={{vertical:photo.height>photo.width}} data-index={index} data-main={photo.main} data-alt={photo.alt}
+      href={photo.main} aria-label={`Ampliar: ${photo.alt}`}>
+      <img src={photo.medium} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async"/>
+    </a>)}
+  </div> : <>
   <a class="photo-stage" href={first.main} data-stage aria-label={`Ampliar: ${first.alt}`}>
     <img src={first.medium} data-current alt={first.alt} width={first.width} height={first.height} fetchpriority="high"/>
   </a>
@@ -19,6 +25,7 @@ const first = items[0];
       <img src={photo.medium} alt="" width={photo.width} height={photo.height} loading="lazy"/>
     </button>
   </li>)}</ol>}
+  </>}
   <dialog data-modal aria-label="Foto ampliada">
     <button type="button" data-close aria-label="Fechar">×</button>
     {items.length > 1 && <div class="photo-controls"><button type="button" data-modal-step="-1" aria-label="Foto anterior">‹</button><span data-modal-count aria-live="polite">1 de {items.length}</span><button type="button" data-modal-step="1" aria-label="Próxima foto">›</button></div>}
@@ -35,7 +42,7 @@ const first = items[0];
       const current = root.querySelector<HTMLImageElement>('[data-current]')!;
       const modal = root.querySelector<HTMLDialogElement>('[data-modal]')!;
       const large = modal.querySelector<HTMLImageElement>('[data-large]')!;
-      const thumbs = [...root.querySelectorAll<HTMLButtonElement>('[data-index]')];
+      const thumbs = [...root.querySelectorAll<HTMLElement>('[data-index]')];
       const caption = root.querySelector<HTMLElement>('[data-caption]');
       const album = root.classList.contains('school-album');
       let index = 0;
@@ -43,30 +50,34 @@ const first = items[0];
         if (!thumbs.length) return;
         index = (next + thumbs.length) % thumbs.length;
         const photo = thumbs[index].dataset;
-        current.src = photo.src!;
-        current.alt = photo.alt ?? '';
-        stage.href = photo.main!;
-        stage.ariaLabel = 'Ampliar: ' + current.alt;
+        if (current) {
+          current.src = photo.src!;
+          current.alt = photo.alt ?? '';
+          stage.href = photo.main!;
+          stage.ariaLabel = 'Ampliar: ' + current.alt;
+        }
         if (caption) caption.textContent = photo.caption ?? '';
         for (const count of root.querySelectorAll('[data-count],[data-modal-count]')) {
           count.textContent = `${index + 1} de ${thumbs.length}`;
         }
         thumbs.forEach((button,i) => i === index ? button.setAttribute('aria-current','true') : button.removeAttribute('aria-current'));
         if (modal.open) {
-          large.src = stage.href;
-          large.alt = current.alt;
+          large.src = thumbs[index]?.dataset.main ?? stage.href;
+          large.alt = thumbs[index]?.dataset.alt ?? current?.alt ?? '';
         }
       };
       const open = () => {
-        large.src = stage.href;
-        large.alt = current.alt;
+        large.src = thumbs[index]?.dataset.main ?? stage.href;
+        large.alt = thumbs[index]?.dataset.alt ?? current?.alt ?? '';
         modal.showModal();
       };
-      thumbs.forEach((button, i) => button.addEventListener('click', () => {
+      thumbs.forEach((button, i) => button.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
         select(i);
         if (album) open();
       }));
-      stage.addEventListener('click', event => {
+      if (current) stage.addEventListener('click', event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         open();
@@ -124,5 +135,31 @@ const first = items[0];
     .photo-controls { gap:4px; font-size:13px; }
     .school-album .photo-stage { aspect-ratio:4/3; }
     .school-album .photo-thumbnails { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  }
+  .mosaic { display:grid; gap:clamp(.55rem,1vw,1rem); grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr)); }
+  .mosaic a { display:block; overflow:hidden; border-radius:15px; aspect-ratio:4/3; background:var(--soft); }
+  .mosaic img { width:100%; height:100%; object-fit:cover; display:block; object-position:50% 32%; }
+  .mosaic .vertical img { object-position:50% 12%; }
+  .grid[data-size="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .mosaic.preview { max-width:72rem; margin:auto; grid-template-columns:1.65fr 1fr; grid-template-rows:repeat(2,minmax(0,1fr)); height:clamp(17rem,32vw,26rem); }
+  .preview a { aspect-ratio:auto; min-height:0; }
+  .preview a:first-child { grid-row:span 2; }
+  .preview[data-size="2"] { grid-template-columns:1fr 1fr; }
+  .preview[data-size="2"] a { grid-row:span 2; }
+  .mosaic[data-size="1"] { max-width:34rem; margin:auto; grid-template-columns:1fr; height:auto; }
+  .mosaic[data-size="1"] a { aspect-ratio:16/10; grid-row:span 2; }
+  .grid[data-size="2"] { max-width:52rem; margin:auto; grid-template-columns:1fr 1fr; }
+  @media(max-width:620px){
+    .grid[data-size="3"] a:first-child { grid-column:1/-1; aspect-ratio:16/9; }
+    .grid:not([data-size="1"]) { grid-template-columns:1fr 1fr; }
+    .preview[data-size="3"] { grid-template-columns:1fr 1fr; grid-template-rows:1.7fr 1fr; height:90vw; }
+    .preview[data-size="3"] a:first-child { grid-area:1/1/2/3; }
+    .preview[data-size="2"] { height:48vw; }
+  }
+  @media(prefers-reduced-motion:no-preference){
+    .mosaic img { transition:transform .35s; }
+    .mosaic a:hover img { transform:scale(1.04); }
+    dialog[open] [data-large] { animation:enlarge .22s ease-out; }
+    @keyframes enlarge { from { opacity:.4; transform:scale(.96); } }
   }
 </style>

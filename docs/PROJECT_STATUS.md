@@ -1,5 +1,13 @@
 # Estado do projeto
 
+## Refinamento institucional da Shen Zhen
+
+- Home com perfis reais, mosaico de até três imagens e chamada para a aula experimental. Galeria com filtros, álbuns manuais e de eventos realizados, ampliação por teclado e gesto. Vídeos com filtros, duração e um player sob demanda. Professores com função, graduações separadas e turmas públicas.
+- Migração aditiva 069 aplicada no desenvolvimento local e no banco isolado de teste. O painel mantém a graduação geral e permite cadastrar a função, as graduações por modalidade, o álbum e a modalidade da imagem. Nenhuma alteração de publicação dos dados locais.
+- Checks e builds do site, painel e API, 39 testes unitários, test-tradition, test-public-browser, integração HTTP com sessão de teste, contratos, conteúdo, mídia, modalidades fixas e ciclo de vídeos públicos e privados em PostgreSQL de teste aprovados. Os testes antigos de integração receberam as configurações atuais de imagens e plano. MP4 local reproduzido, erro de arquivo inválido conferido, provedores externos sem acesso remoto.
+- Chromium em 320, 390, 768, 1200 e 1440 px nos temas claro e escuro. As [capturas](screenshots/institucional/) utilizam perfis, eventos e vídeos sintéticos em servidor isolado com imagens do projeto. Sem teste em dispositivos físicos. Sem data de publicação de vídeo no contrato público. A listagem de fotos mantém o limite anterior de 100 imagens.
+- Revisão administrativa local pendente de consentimento das duas imagens publicadas e preenchimento opcional do único professor publicado, sem foto. Sem vídeo publicado. Nenhum vínculo identificado entre esses registros publicados e o registro de demonstração. A ausência de vínculo não comprova autenticidade ou autorização individual.
+
 ## Central de eventos da Shen Zhen
 
 - Site Astro com acessos por modalidade, abas, calendário mensal com filtro por dia, histórico, detalhes e atalhos para galeria, vídeos e contato. Banners com as fotos fornecidas em Fotos-Eventos-Shen-Zhen-e-Bukan.zip, independentes das capas das modalidades. Origem em ASSET_SOURCES.md.

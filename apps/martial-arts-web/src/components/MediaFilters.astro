@@ -1,0 +1,19 @@
+---
+interface Props { label:string; links:{label:string; href:string; active:boolean; logo?:string}[] }
+const {label,links}=Astro.props;
+---
+<nav aria-label={label} class="media-filters">
+  {links.map(link=><a href={link.href} aria-current={link.active?'page':undefined}>
+    {link.logo && <img src={link.logo} width="24" height="24" alt=""/>}{link.label}
+  </a>)}
+</nav>
+<style>
+  .media-filters { display:flex; flex-wrap:wrap; gap:.5rem; margin:0 0 1.6rem; }
+  .media-filters a { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; padding:.52rem .92rem; border-radius:2rem; background:var(--soft); min-height:42px; font-weight:650; font-size:.9rem; text-decoration:none; color:var(--ink); }
+  .media-filters img { object-fit:contain; width:24px; height:24px; }
+  .media-filters img[src*="shen-zhen"] { border-radius:50%; }
+  .media-filters a:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+  .media-filters a[aria-current] { background:var(--public-accent); color:white; }
+  @media(prefers-reduced-motion:no-preference){ .media-filters a { transition:background .2s,color .2s,box-shadow .2s; } }
+  @media(max-width:560px){ .media-filters a { font-size:.82rem; padding:.45rem .72rem; } }
+</style>

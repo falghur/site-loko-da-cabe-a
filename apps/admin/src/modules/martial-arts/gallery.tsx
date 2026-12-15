@@ -8,7 +8,7 @@ import { adminRequest, type Identity, type Organization } from '../../lib/auth-a
 import { SchoolStatus } from './school-ui';
 
 const schema = z.array(z.object({
-  id: z.uuid(), alt: z.string(), displayOrder: z.number(), published: z.boolean(),
+  id: z.uuid(), album:z.string(), modality:z.string(), alt: z.string(), displayOrder: z.number(), published: z.boolean(),
   revision: z.number(), width: z.number(), height: z.number(),
 }));
 type Photo = z.infer<typeof schema>[number];
@@ -19,12 +19,12 @@ function PhotoEdit({ photo, org, user, refresh }: {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState('');
   const { register, reset, handleSubmit, formState: { isSubmitting } } = useForm<{
-    alt: string; displayOrder: number; published: boolean;
-  }>({ defaultValues: { alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published } });
+    album:string; modality:string; alt: string; displayOrder: number; published: boolean;
+  }>({ defaultValues: { album:photo.album, modality:photo.modality, alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published } });
   const root = `/admin/martial-arts/${org.id}/media`;
   const manage = org.permissions.includes('martial_arts.content.manage');
 
-  async function change(value: { alt: string; displayOrder: number; published: boolean }, remove: boolean) {
+  async function change(value: { album:string; modality:string; alt: string; displayOrder: number; published: boolean }, remove: boolean) {
     try {
       await adminRequest(`${root}/${photo.id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': user.csrf },
@@ -44,12 +44,15 @@ function PhotoEdit({ photo, org, user, refresh }: {
       <SchoolStatus tone={photo.published ? 'positive' : 'neutral'}>{photo.published ? 'Publicada' : 'Rascunho'}</SchoolStatus>
     </div>
     <button type="button" className="button" onClick={() => {
-      reset({ alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published });
+      reset({ album:photo.album, modality:photo.modality, alt: photo.alt, displayOrder: photo.displayOrder, published: photo.published });
       setMessage(""); setEditing(true);
     }}>{manage ? "Editar imagem" : "Ver imagem"}</button>
     {editing && <Modal drawer title={manage ? "Editar imagem" : "Ver imagem"} busy={isSubmitting} close={() => setEditing(false)}>
     <form className="stock-form" onSubmit={handleSubmit(value => change(value, false))}>
       <label>Texto alternativo<input required maxLength={240} {...register('alt')}/></label>
+      <label>Álbum<input maxLength={100} placeholder="Use o mesmo nome para agrupar fotos" {...register('album')}/></label>
+      <label>Modalidade<select {...register('modality')}><option value="">Sem vínculo</option><option value="shen-zhen-tao">Kung Fu Shen Zhen Tao</option><option value="krav-maga-bukan">Krav Maga Bukan</option></select></label>
+      <p>Antes de publicar, confira a autorização das pessoas retratadas e dos responsáveis por menores.</p>
       <label>Ordem<input type="number" min="0" {...register('displayOrder', { valueAsNumber: true })}/></label>
       <label><input type="checkbox" {...register('published')}/> Publicar imagem autorizada</label>
       {message && <p role="status">{message}</p>}

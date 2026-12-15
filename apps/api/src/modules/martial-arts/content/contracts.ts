@@ -22,6 +22,8 @@ export const disciplineInput = z.strictObject({
 });
 export const instructorInput = z.strictObject({
   revision, name: z.string().trim().min(1).max(120), biography: optionalText(8000), qualifications: optionalText(4000),
+  teachingTitle: z.string().trim().max(100).optional(),
+  ranks: z.record(uuid,z.string().trim().max(200)).refine(x=>Object.keys(x).length<=50).optional(),
   graduation: optionalText(1000), phone, email: z.email().max(254).nullable(), platformUserId: uuid.nullable(),
   active: z.boolean(), published: z.boolean(), disciplineIds: z.array(uuid).max(50).refine(ids=>new Set(ids).size===ids.length), photoMediaId: uuid.nullable().optional(),
 });

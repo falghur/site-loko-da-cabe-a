@@ -41,20 +41,23 @@ const products = Array.from({length:49},(_,i)=>({
   disciplines:[], publicOrderable:true, photos:[], variations:[{id:randomUUID(),attributes:{},priceCents:100,status:'available'}],
 }));
 const photo = readFileSync(new URL('../public/images/tradicao.webp',import.meta.url));
+let photos=gallery;
+const disciplines=[discipline],instructors=[],videos=[];
+const images=[photo,...['events/krav-maga','events/kung-fu'].map(file=>readFileSync(new URL('../public/images/'+file+'.webp',import.meta.url)))];
 const api = createServer((req,res)=>{
   const url = new URL(req.url,'http://127.0.0.1');
   const path = url.pathname;
   const json = value => res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(value));
   if (req.method !== 'GET') return res.writeHead(405).end();
   if (path.endsWith('/events')) return json({items:published});
-  if (path.endsWith('/content')) return json({school,disciplines:[discipline],instructors:[],schedule,sectionImages,gallery,scheduleExceptions:[]});
-  if (path.includes('/media/')) return res.writeHead(200,{'Content-Type':'image/webp'}).end(photo);
+  if (path.endsWith('/content')) return json({school,disciplines,instructors,schedule,sectionImages,gallery:photos,scheduleExceptions:[]});
+  if (path.includes('/media/')) return res.writeHead(200,{'Content-Type':'image/webp'}).end(images[gallery.findIndex(i=>path.includes(i.id))]??photo);
   if (path.endsWith('/products')) {
     const start = (Number(url.searchParams.get('page'))-1)*20;
     return json({items:products.slice(start,start+20),hasNext:start+20<products.length});
   }
   if (path.endsWith('/products/teste-0')) return json(products[0]);
-  if (path.endsWith('/videos')) return json({items:[]});
+  if (path.endsWith('/videos')) return json({items:videos.filter(v=>!url.searchParams.has('category')||v.category===url.searchParams.get('category'))});
   res.writeHead(404).end();
 });
 api.listen(0,'127.0.0.1');
@@ -173,6 +176,142 @@ try {
   assert.match(await page.locator('#proximos').innerText(),/Nenhum evento programado/);
   await page.getByRole('tab',{name:/realizados/}).click();
   await page.getByText('Nenhum evento realizado publicado.').waitFor();
+  // Synthetic content remains inside the loopback server.
+  const second={...discipline,id:randomUUID(),slug:'krav-maga-bukan',name:'Krav Maga Bukan'};
+  disciplines.push(second);
+  discipline.name='Kung Fu Shen Zhen Tao';
+  const teacher={id:randomUUID(),name:'Perfil de teste',teachingTitle:'Professor',biography:'Biografia de teste para verificar a apresentação do perfil.',
+    qualifications:'Qualificação de teste',graduation:'',photoMediaId:null,photoAlt:null,photoWidth:null,photoHeight:null,
+    ranks:{[discipline.id]:'Graduação A'},classIds:[schedule[0].classId]};
+  instructors.push(teacher);
+  await page.goto(origin+'/professores/');
+  assert.equal(await page.locator('.faculty .discipline').count(),1);
+  assert.equal(await page.locator('.faculty .portrait-photo').count(),0);
+  assert.match(await page.locator('.faculty').innerText(),/Turma de teste 0/);
+  Object.assign(teacher,{photoMediaId:gallery[0].id,photoWidth:1536,photoHeight:1024});
+  teacher.ranks[second.id]='Graduação B';
+  instructors.push({...teacher,id:randomUUID(),name:'Segundo perfil de teste',photoMediaId:null});
+  for(const path of ['/','/professores/']){
+    await page.goto(origin+path);
+    assert.equal(await page.locator('.faculty article').count(),2);
+    assert.equal(await page.locator('.faculty .discipline').count(),4);
+  }
+  instructors.pop();
+  // Use a real portrait aspect ratio in the lightbox, independent of source metadata.
+  const vertical=await page.evaluate(async()=>{
+    const img=new Image();
+    img.src='/images/events/kung-fu.webp';
+    await img.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=400; canvas.height=600;
+    canvas.getContext('2d').drawImage(img,840,0,600,900,0,0,400,600);
+    return canvas.toDataURL('image/webp').split(',')[1];
+  });
+  images[2]=Buffer.from(vertical,'base64');
+  Object.assign(gallery[2],{width:400,height:600});
+  for(const size of [0,1,2,3]){
+    photos=gallery.slice(0,size);
+    await page.goto(origin+'/');
+    assert.equal(await page.locator('.moments .mosaic a').count(),size);
+    if(size){
+      const tile=page.locator('.moments .mosaic a').first();
+      assert((await tile.boundingBox()).height>100);
+      await tile.press('Enter');
+      await page.locator('.moments dialog[open]').waitFor();
+      await page.keyboard.press('Escape');
+    }
+    await page.goto(origin+'/galeria/');
+    assert.equal(await page.locator('.mosaic a').count(),size);
+    if(!size)await page.getByText('Nenhuma fotografia publicada.').waitFor();
+    else{
+      await page.locator('[data-stage]').click();
+      await page.locator('dialog[open]').waitFor();
+      if(size===3){
+        await page.keyboard.press('ArrowLeft');
+        const large=page.locator('[data-large]');
+        await large.evaluate(img=>img.decode());
+        assert(await large.evaluate(img=>img.naturalHeight>img.naturalWidth && getComputedStyle(img).objectFit==='contain'));
+        const box=await large.boundingBox();
+        await page.mouse.move(box.x+240,box.y+200);
+        await page.mouse.down();
+        await page.mouse.move(box.x+100,box.y+200);
+        await page.mouse.up();
+        assert.equal(await large.getAttribute('alt'),gallery[0].alt);
+      }
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog[open]').count(),0);
+    }
+  }
+  gallery[0].album='Álbum de teste';
+  gallery[0].modality=discipline.slug;
+  await page.goto(origin+'/galeria/?filtro=kung-fu');
+  await page.locator('.albums a').first().click();
+  await page.locator('header h2').filter({hasText:'Álbum de teste'}).waitFor();
+  assert.equal(await page.locator('.mosaic a').count(),1);
+  published=events;
+  await page.goto(origin+'/galeria/?filtro=eventos');
+  await page.locator('.albums a').first().click();
+  await page.getByText('Ver evento →').click();
+  await page.getByText('Abrir álbum na galeria →').click();
+  await page.locator('.mosaic').waitFor();
+  assert.equal(await page.locator('.mosaic a').count(),3);
+  const video={id:randomUUID(),title:'Vídeo de teste',sourceType:'youtube',category:'events',description:null,displayOrder:0,
+    featured:true,width:null,height:null,posterAlt:null,posterUrl:'/images/events/kung-fu.webp',playbackUrl:null,
+    embedUrl:'https://www.youtube-nocookie.com/embed/test',externalUrl:'https://www.youtube.com/watch?v=test'};
+  videos.push(video,{...video,id:randomUUID(),sourceType:'upload',title:'Treino de teste',durationSeconds:73,featured:false,
+    posterUrl:'/images/events/krav-maga.webp',embedUrl:null,externalUrl:null,playbackUrl:'/teste.mp4'},
+    {...video,id:randomUUID(),title:'Registro de teste',sourceType:'instagram',category:'institutional',featured:false,
+    posterUrl:'/images/turmas.webp',externalUrl:'https://www.instagram.com/p/test/',embedUrl:null});
+  await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'Teste'}));
+  const sample=process.env.SCHOOL_TEST_MP4;
+  await page.route('**/teste.mp4',r=>r.fulfill({contentType:'video/mp4',body:sample?readFileSync(sample):''}));
+  await page.goto(origin+'/videos/');
+  const videoStart=await page.evaluate(()=>performance.timeOrigin);
+  assert.equal(await page.locator('.video-frame iframe,.video-frame video').count(),0);
+  await page.locator('.video-play').first().click();
+  await page.locator('.video-frame iframe').waitFor();
+  await page.locator('.video-play').last().click();
+  assert.equal(await page.locator('.video-frame iframe').count(),0);
+  assert.equal(await page.locator('.video-frame video').count(),1);
+  if(sample)await page.waitForFunction(()=>document.querySelector('.video-frame video')?.currentTime>0);
+  else await page.locator('.video-error').waitFor();
+  await page.locator('.media-filters a').nth(1).click();
+  await page.locator('.no-videos').waitFor();
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),videoStart);
+  await page.locator('.media-filters a').nth(4).click();
+  await page.locator('.duration').waitFor();
+  assert.equal(await page.locator('.video-card').count(),2);
+  sectionImages.trialClass=gallery[0];
+  await page.goto(origin+'/');
+  await page.locator('.trial-banner img').evaluate(img=>{img.loading='eager';return img.decode()});
+  await page.locator('.trial-banner .button').click();
+  await page.waitForURL('**/contato/#aula-experimental');
+  school.experimentalEnabled=false;
+  await page.goto(origin+'/');
+  assert.equal(await page.locator('.trial-banner .button').count(),0);
+  school.experimentalEnabled=true;
+  sectionImages.trialClass=null;
+  if(process.env.SCHOOL_SCREENSHOTS){
+    for(const path of ['/','/galeria/','/professores/','/videos/']){
+      await page.goto(origin+path);
+      const sections=path==='/'?{'docentes':'[aria-labelledby="home-instructors"]',momentos:'.moments',aula:'.invitation-wrap'}:{[path.split('/')[1]]:'main'};
+      for(const width of [1440,1200,768,390,320]){
+        await page.setViewportSize({width,height:960});
+        for(const theme of ['light','dark']){
+          if(await page.locator('html').getAttribute('data-school-theme')!==theme)await page.locator('.sports-theme-toggle').click();
+          assert.equal(await page.locator('html').getAttribute('data-school-theme'),theme);
+          await page.evaluate(()=>document.fonts.ready);
+          for(const [name,selector] of Object.entries(sections)){
+            const area=page.locator(selector);
+            await area.scrollIntoViewIfNeeded();
+            await area.evaluate(el=>Promise.all([...el.querySelectorAll('img[src]')].map(img=>img.decode())));
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,name+' '+width);
+            if([1440,390].includes(width))await area.screenshot({path:process.env.SCHOOL_SCREENSHOTS+'/'+name+'-'+width+'-'+theme+'.png',animations:'disabled'});
+          }
+        }
+      }
+    }
+  }
   assert.deepEqual(errors,[]);
   console.log('Navegação, tema, horário, aula, galeria, paginação, carrinho e modo offline OK');
 } finally {

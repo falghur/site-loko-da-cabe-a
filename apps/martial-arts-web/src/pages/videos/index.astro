@@ -1,4 +1,5 @@
 ---
+import MediaFilters from '../../components/MediaFilters.astro';
 import PageLinks from '../../components/PageLinks.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Base from '../../layouts/Base.astro';
@@ -22,20 +23,13 @@ const href = (nextCategory: string, nextPage = 1) => `/videos/${nextCategory ? `
 <Base title="Conheça nossa jornada" description="Vídeos de depoimentos, modalidades, eventos e da trajetória da escola." school={school}>
   <PageIntro label="Vídeos" title="A escola em movimento." description="Vídeos publicados pela escola, com depoimentos, modalidades e eventos." />
   <section class="section video-page" aria-label="Biblioteca de vídeos">
-    <nav class="video-filters" aria-label="Filtrar vídeos por categoria">
-      {categories.map(item => <a href={href(item.id)} aria-current={category === item.id ? 'page' : undefined}>{item.label}</a>)}
-    </nav>
-    <VideoGallery videos={videos} mode="gallery" compact heading={category ? categories.find(item => item.id === category)?.label ?? 'Vídeos' : 'Todos os vídeos'}
-      eyebrow={`${allVideos.length} vídeo${allVideos.length === 1 ? '' : 's'} publicado${allVideos.length === 1 ? '' : 's'}`} />
+    <MediaFilters label="Filtrar vídeos por categoria" links={categories.map(item=>({href:href(item.id),label:item.label,active:category===item.id}))}/>
+    <VideoGallery videos={videos} mode="gallery" compact heading="" />
     {allVideos.length > pageSize && <nav class="video-pages" aria-label="Páginas de vídeos">
       {page > 1 && <a href={href(category, page - 1)}>← Anterior</a>}<PageLinks page={page} total={pageCount} href={number=>href(category,number)} />{page < pageCount && <a href={href(category, page + 1)}>Próxima →</a>}
     </nav>}
   </section>
 </Base>
 <style>
-  .video-page h1 { max-width: 14ch; margin-block: 1rem; }
-  .intro { max-width: 48rem; }.video-filters { display: flex; gap: .6rem; flex-wrap: wrap; margin-block: 2rem 1rem; }
-  .video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .85rem; border: 1px solid var(--line); text-decoration: none; }.video-filters a[aria-current="page"] { color: white; background: var(--public-accent); border-color: var(--public-accent); }
   .video-pages { display: flex; justify-content: center; align-items: center; gap: 1.5rem; padding-block: 2rem; }.video-pages a { text-underline-offset: .2em; }
-  @media(max-width:700px) {.video-filters { gap: .4rem; }.video-filters a { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .6rem; } }
 </style>

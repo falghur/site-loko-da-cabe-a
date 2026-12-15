@@ -1,5 +1,8 @@
 ---
 import TrainingCards from '../components/TrainingCards.astro';
+import Faculty from '../components/Faculty.astro';
+import PhotoGallery from '../components/PhotoGallery.astro';
+import ArrowRight from '@lucide/astro/icons/arrow-right';
 import Base from '../layouts/Base.astro';
 import ContentState from '../components/ContentState.astro';
 import CrossPromotion from '../components/CrossPromotion.astro';
@@ -81,24 +84,17 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <a class="button secondary" href="/horarios/">Consultar horários</a>
   </section>}
 
-  {!!data?.instructors.length && <section class="section border" aria-labelledby="home-instructors">
-    <h2 id="home-instructors">Professores</h2>
-    <div class="cards">
-      {data.instructors.map(instructor => <article class="empty">
-        {instructor.photoMediaId && instructor.photoWidth && instructor.photoHeight && <img src={`/media/${instructor.photoMediaId}/medium`} alt={instructor.photoAlt ?? `Fotografia de ${instructor.name}`} width={instructor.photoWidth} height={instructor.photoHeight} loading="lazy" decoding="async" />}
-        <h3>{instructor.name}</h3>
-        {instructor.qualifications && <p>{instructor.qualifications}</p>}
-      </article>)}
-    </div>
-    <a class="button secondary" href="/professores/">Ver perfis</a>
+  {!!data?.instructors.length && <section class:list={['section border',{'faculty-text':data.instructors.length===1&&!data.instructors[0].photoMediaId}]} aria-labelledby="home-instructors">
+    <h2 id="home-instructors">Aprenda com quem vive as artes marciais.</h2>
+    <Faculty data={data} home/>
   </section>}
 
-  {gallery.length > 0 && <section class="section border" aria-labelledby="home-gallery">
-    <h2 id="home-gallery">Galeria</h2>
-    <div class="cards public-gallery-preview">
-      {gallery.map(photo => <a href="/galeria/"><img src={`/media/${photo.id}/medium`} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" /></a>)}
+  {gallery.length > 0 && <section class="section border moments" aria-labelledby="home-gallery">
+    <div class="moments-heading">
+      <h2 id="home-gallery">Momentos da escola</h2>
+      <a href="/galeria/">Ver galeria completa <ArrowRight size={18}/></a>
     </div>
-    <a class="button secondary" href="/galeria/">Ver galeria</a>
+    <PhotoGallery photos={gallery} layout="preview"/>
   </section>}
 
   <VideoGallery videos={homepageVideos} compact />
@@ -115,14 +111,38 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
   </section>}
 
   <CrossPromotion promotion={promotion} />
-  <section class="section school-invitation" aria-labelledby="home-contact">
-    <div>
-      <h2 id="home-contact">Quer conhecer a escola?</h2>
-      <p>Fale com a equipe sobre as turmas, os horários e a matrícula.</p>
-    </div>
-    <div class="public-actions">
-      <a class="invitation-link" href="/contato/">Falar com a escola</a>
-      {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Solicitar aula experimental →</a>}
-    </div>
-  </section>
+  <div class="section invitation-wrap">
+    <section class="trial-banner" aria-labelledby="home-contact">
+      {data?.sectionImages.trialClass && <img src={`/media/${data.sectionImages.trialClass.id}/main`} alt="" loading="lazy" decoding="async"/>}
+      <h2 id="home-contact">Seu primeiro treino começa aqui.</h2>
+      <p>{school?.experimentalEnabled ? 'Conheça nossas modalidades e agende uma aula experimental.' : 'Conheça nossas modalidades e converse com a equipe.'}</p>
+      <div class="trial-links">
+        {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Agendar aula experimental</a>}
+        <a href="/contato/">Falar com a escola <ArrowRight size={18}/></a>
+      </div>
+    </section>
+  </div>
 </Base>
+<style>
+  #home-instructors { text-align:center; margin:0 auto 2rem; }
+  @media(min-width:800px){
+    .faculty-text { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:2rem; }
+    .faculty-text #home-instructors { text-align:left; max-width:19ch; margin:0 auto; }
+    .faculty-text :global(.faculty) { margin:0; }
+    .faculty-text :global(article:not(.portrait)) { text-align:left; }
+    .faculty-text :global(article:not(.portrait) .discipline) { justify-content:start; }
+  }
+  .moments-heading,.trial-links,.moments-heading a,.trial-links a { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
+  .moments-heading { justify-content:space-between; margin-bottom:1.3rem; }
+  .moments-heading h2 { margin:0; }
+  .moments-heading a,.trial-links a { font-weight:700; text-decoration:none; min-height:44px; }
+  .moments-heading a:hover,.trial-links a:hover { text-decoration:underline; }
+  .trial-banner { border-radius:20px; background:radial-gradient(circle at 88% 110%, #a72b31 0 18%,#811e26 18% 25%,transparent 25%),linear-gradient(110deg,#191717,#54171b); color:white; position:relative; isolation:isolate; overflow:hidden; padding:clamp(1.35rem,4vw,4rem); }
+  .trial-banner img,.trial-banner::before { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 36%; z-index:-2; }
+  .trial-banner::before { content:''; z-index:-1; background:linear-gradient(90deg,#120f10ee,#120f10b8 55%,#120f1044); }
+  .trial-banner h2 { color:white; margin:0; max-width:25ch; }
+  .trial-banner p { color:#fff; margin:.9rem 0 1.4rem; }
+  .trial-links { gap:.65rem 1.5rem; }
+  .trial-links a { color:white; }
+  @media(max-width:760px){ .trial-banner::before { background:#120f10aa; } .trial-links a { justify-content:center; width:100%; } }
+</style>
