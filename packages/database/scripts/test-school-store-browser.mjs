@@ -99,8 +99,8 @@ try {
   await page.getByRole('link', { name: 'Loja', exact: true }).waitFor({ timeout: 40_000 });
   await page.goto(origin + '/martial-arts/store');
   await page.waitForTimeout(1000);
-  await page.getByRole('heading', { name: 'Loja', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Cadastrar produto', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Produtos da loja', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Cadastrar produto', exact: true }).waitFor();
   const open = path => page.goto(origin + '/martial-arts/store/' + path);
   const button = name => page.getByRole('button', { name, exact: true });
   if (process.env.STORE_SETTINGS_ONLY === '1') {
@@ -204,12 +204,16 @@ try {
   await page.getByText('Fotos atualizadas.').waitFor();
   await page.getByRole('heading', { name: 'Fotos do produto', exact: true }).scrollIntoViewIfNeeded();
   await capture(page, 'painel-foto-produto-desktop-claro');
-  await button('Usar tema escuro').click();
-  await page.setViewportSize({ width: 375, height: 900 });
-  await page.getByRole('heading', { name: 'Fotos do produto', exact: true }).scrollIntoViewIfNeeded();
-  await capture(page, 'painel-foto-produto-mobile-escuro');
-  await button('Usar tema claro').click();
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press("Escape");
+  await button("Usar tema escuro").click();
+  await page.setViewportSize({width:375,height:900});
+  await button("Editar").first().click();
+  await page.getByRole("heading",{name:"Fotos do produto",exact:true}).scrollIntoViewIfNeeded();
+  await capture(page,"painel-foto-produto-mobile-escuro");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:900});
+  await button("Usar tema claro").click();
+  await button("Editar").first().click();
   const variantForm = page.getByRole('group', { name: 'Nova combinação' });
   await variantForm.getByLabel('tamanho').fill('G');
   await variantForm.getByLabel('SKU').fill('TESTE-13C-G');
@@ -291,13 +295,17 @@ try {
   }
   await customer.setViewportSize({ width: 1440, height: 950 });
   await customer.goto(publicOrigin + '/loja/produto-sintetico/');
+  await customer.getByRole('button',{name:'Escolher opção e quantidade'}).click();
   await customer.locator('#variation').selectOption(baseId);
   await customer.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+  await customer.waitForURL('**/loja/carrinho/');
   await customer.goto(publicOrigin + '/loja/produto-sintetico/');
+  await customer.getByRole('button',{name:'Escolher opção e quantidade'}).click();
   await customer.locator('#variation').selectOption(secondId);
   await customer.getByLabel('Quantidade', { exact: true }).fill('2');
   await customer.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
   await customer.waitForURL('**/loja/carrinho/');
+  await customer.locator('#cart-items li').nth(1).waitFor();
   assert.equal(await customer.locator('#cart-items li').count(), 2);
 
   for (const width of widths) {
@@ -318,7 +326,15 @@ try {
   await button('Abrir pedido').click();
   await button('Confirmar e reservar').click();
   await page.getByText(/Reserva até/).waitFor();
-  await button('Registrar pagamento e concluir').click();
+  page.once('dialog',dialog=>dialog.accept());
+  await button('Registrar pagamento e liberar retirada').click();
+  await button('Confirmar retirada').waitFor();
+  await use(school,async db=>{
+    const {rows}=await db.query("SELECT status FROM platform.store_orders WHERE organization_id=$1 AND customer_name='Cliente sintético'",[org]);
+    assert.deepEqual(rows,[{status:"ready"}]);
+  });
+  page.once('dialog',dialog=>dialog.accept());
+  await button('Confirmar retirada').click();
   await page.getByRole('cell', { name: 'Concluído', exact: true }).waitFor();
   await use(school, async db=>{
     const {rows}=await db.query(`SELECT i.sku,i.quantity FROM platform.store_order_items i
@@ -327,8 +343,29 @@ try {
     assert.deepEqual(rows,[{sku:'TESTE-13C',quantity:1},{sku:'TESTE-13C-G',quantity:2}]);
   });
 
+  const paidOrder=await use(school,async db=>{
+    const {rows:[order]}=await db.query("SELECT id,revision FROM platform.store_orders WHERE organization_id=$1 AND customer_name='Cliente sintético'",[org]);
+    return order;
+  });
+  const repeats=await page.evaluate(async ({org,paidOrder})=>{
+    const csrf=(await (await fetch('/auth/me')).json()).csrf;
+    return Promise.all(['complete','pickup','pickup'].map(async action=>{
+      const body=action==='complete'?{paymentMethod:'cash',awaitPickup:true,revision:paidOrder.revision-2}:{revision:paidOrder.revision-1};
+      return (await fetch(`/admin/martial-arts/${org}/store/orders/${paidOrder.id}/${action}`,{
+        method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)
+      })).ok;
+    }));
+  },{org,paidOrder});
+  assert.deepEqual(repeats,[true,true,true]);
+  await use(school,async db=>{
+    const {rows}=await db.query(`SELECT 1 FROM platform.store_sales s
+      JOIN platform.store_order_pickups p USING (organization_id,order_id)
+      WHERE s.organization_id=$1 AND s.order_id=$2`,[org,paidOrder.id]);
+    assert.equal(rows.length,1);
+  });
   await capture(page, 'painel-pedido-concluido');
   await customer.goto(publicOrigin + '/loja/produto-sintetico/');
+  await customer.getByRole('button',{name:'Escolher opção e quantidade'}).click();
   await customer.locator('#variation').selectOption(baseId);
   await customer.getByLabel('Quantidade', { exact: true }).fill('1');
   await customer.getByRole('button', { name: 'Solicitar reserva', exact: true }).click();
@@ -358,8 +395,9 @@ try {
   });
   await capture(page, 'painel-pedido-cancelado');
   await customer.goto(publicOrigin + '/loja/produto-sintetico/');
+  await customer.getByRole('button',{name:'Consultar disponibilidade'}).click();
   await customer.locator('#unavailable-variation').selectOption(secondId);
-  await customer.getByRole('button', { name: 'Consultar disponibilidade' }).click();
+  await customer.getByRole('dialog').getByRole('button', { name: 'Consultar disponibilidade' }).click();
   await customer.waitForURL('**/loja/carrinho/?consulta=1');
   await customer.getByLabel('Nome', { exact: true }).fill('Consulta sintética');
   await customer.getByLabel('WhatsApp ou telefone').fill('42999999997');

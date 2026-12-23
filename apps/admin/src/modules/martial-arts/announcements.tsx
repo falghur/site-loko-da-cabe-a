@@ -8,7 +8,7 @@ import { adminRequest, type Identity, type Organization } from "../../lib/auth-a
 import { SchoolStatus, SchoolTabPanel, SchoolTabs, SchoolTable } from "./school-ui";
 
 const rootFor=(org:string)=>`/admin/martial-arts/${org}/portal-access`;
-const settingsSchema=z.object({scheduleChangesEnabled:z.boolean(),examInvitesEnabled:z.boolean(),upcomingTuitionEnabled:z.boolean(),overdueTuitionEnabled:z.boolean(),paymentConfirmedEnabled:z.boolean(),graduationRecordedEnabled:z.boolean(),contractDecisionEnabled:z.boolean(),storePickupEnabled:z.boolean(),tuitionReminderDays:z.number(),revision:z.number()});
+const settingsSchema=z.object({eventNoticesEnabled:z.boolean().default(false),scheduleChangesEnabled:z.boolean(),examInvitesEnabled:z.boolean(),upcomingTuitionEnabled:z.boolean(),overdueTuitionEnabled:z.boolean(),paymentConfirmedEnabled:z.boolean(),graduationRecordedEnabled:z.boolean(),contractDecisionEnabled:z.boolean(),storePickupEnabled:z.boolean(),tuitionReminderDays:z.number(),revision:z.number()});
 const optionsSchema=z.object({enrollments:z.array(z.object({id:z.string(),name:z.string()})),disciplines:z.array(z.object({id:z.string(),name:z.string()})),classes:z.array(z.object({id:z.string(),name:z.string()})),graduations:z.array(z.object({id:z.string(),name:z.string()})),students:z.array(z.object({id:z.string(),name:z.string()}))});
 const announcementSchema=z.object({contacts:z.number().default(0),processed:z.number().default(0),reads:z.number().default(0),survey:z.boolean().default(false),id:z.string(),title:z.string(),message:z.string(),state:z.enum(["draft","published","archived"]),startsAt:z.string(),expiresAt:z.string().nullable(),audience:z.object({template:z.boolean().default(false),enrollmentId:z.string().nullable().default(null),studentIds:z.array(z.string()),disciplineId:z.string().nullable(),classId:z.string().nullable(),graduationId:z.string().nullable(),ageGroup:z.enum(["all","adult","child"]),channelScope:z.string().default("academic"),topic:z.string().default("general"),includeGuardians:z.boolean()}),revision:z.number(),createdAt:z.string(),publishedAt:z.string().nullable()});
 const listSchema=z.object({items:z.array(announcementSchema),settings:settingsSchema});
@@ -65,7 +65,7 @@ export function AnnouncementsPage({org,user}:{org:Organization;user:Identity}){
   if(query.isPending||options.isPending)return <Loading>Carregando anúncios…</Loading>;
   if(query.isError||options.isError)return <Feedback title="Anúncios indisponíveis" error/>;
   const toggles:[[string,keyof typeof settingsSchema.shape],...Array<[string,keyof typeof settingsSchema.shape]>]=[
-    ["Cancelamentos e remarcações de aulas","scheduleChangesEnabled"],["Convites para exames com inscrição registrada","examInvitesEnabled"],
+    ["Eventos publicados para o aluno","eventNoticesEnabled"],["Cancelamentos e remarcações de aulas","scheduleChangesEnabled"],["Convites para exames com inscrição registrada","examInvitesEnabled"],
     ["Lembretes de mensalidade a vencer","upcomingTuitionEnabled"],["Avisos de mensalidade em atraso","overdueTuitionEnabled"],
     ["Confirmação de pagamento","paymentConfirmedEnabled"],["Graduação registrada","graduationRecordedEnabled"],
     ["Decisão de mudança contratual","contractDecisionEnabled"],["Pedido pronto para retirada","storePickupEnabled"]];

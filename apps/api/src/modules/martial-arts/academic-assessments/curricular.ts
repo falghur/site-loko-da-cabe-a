@@ -1,3 +1,4 @@
+import { journeys } from "../progression/journey-data.js";
 import { beltTenure } from "../progression/tenure.js";
 import {
   Body,
@@ -51,7 +52,7 @@ export class CurricularAssessments {
   private get db() {
     return this.database.connections.martialArts.db;
   }
-  private async roster(org: string, enrollment: string | null = null, student: string | null = null) {
+  private async roster(org: string, enrollment: string | null = null, student: string | null = null,includeMissing=false) {
     const { rows } = await this.db
       .execute<Student>(sql`SELECT e.id,s.id AS student,s.full_name AS name,d.id AS "disciplineId",
    level.id AS "levelId",s.date_of_birth<=(today-interval '18 years')::date AS adult,today::text,
@@ -60,18 +61,18 @@ export class CurricularAssessments {
     AND ec.started_at<=now() AND (ec.ended_at IS NULL OR ec.ended_at>now())) AS classes
    FROM platform.enrollments e JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id AND s.status='active'
    JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id AND d.active
-   JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=s.id AND pc.discipline_id=d.id
-   JOIN platform.progression_levels level ON level.organization_id=e.organization_id AND level.id=pc.level_id AND level.active
+   LEFT JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=s.id AND pc.discipline_id=d.id
+   LEFT JOIN platform.progression_levels level ON level.organization_id=e.organization_id AND level.discipline_id=d.id AND level.id=pc.level_id AND level.active
    JOIN platform.school_settings school ON school.organization_id=e.organization_id
    CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE school.timezone)::date AS today) dates
    WHERE e.organization_id=${org} AND e.status='active' AND e.start_date<=today AND (e.end_date IS NULL OR e.end_date>=today)
-   AND (${enrollment}::uuid IS NULL OR e.id=${enrollment}) AND (${student}::uuid IS NULL OR s.id=${student})
+   AND (${includeMissing} OR level.id IS NOT NULL) AND (${enrollment}::uuid IS NULL OR e.id=${enrollment}) AND (${student}::uuid IS NULL OR s.id=${student})
    ORDER BY s.full_name,e.id`);
     return rows;
   }
-  async board(org: string, scope: Scope, live?:Plan[]) {
+  async board(org: string, scope: Scope, live?:Plan[],includeMissing=false) {
     const plans = (live??await this.curricula.plans(org, true)).filter((p) => scope.permits(destinations(p)));
-    const people = (await this.roster(org))
+    const people = (await this.roster(org,null,null,includeMissing))
       .map((s) => ({
         ...s,
         classes: s.classes.filter((c) => scope.global || scope.assigned.some((a) => a.classId === c)),
@@ -160,8 +161,15 @@ export class CurricularAssessments {
       return [{ disciplineId: p.disciplineId, id: p.id, items }];
     });
   }
+  async attention(org:string,scope:Scope){
+    const roster=(await this.roster(org,null,null,true)).filter(p=>scope.global||p.classes.some(id=>scope.assigned.some(a=>a.classId===id)));
+    const paths=await journeys(this.db,org,roster.map(s=>s.student));
+    const active=paths.filter(p=>roster.some(r=>r.student===p.student && r.disciplineId===p.discipline));
+    return {met:active.filter(p=>p.objective.state==="met").length,unknown:active.filter(p=>p.objective.state==="unknown").length};
+  }
   async prepare(org: string, scope: Scope) {
-    const board = await this.board(org, scope);
+    const board = await this.board(org, scope,undefined,true);
+    const paths=await journeys(this.db,org,board.people.map(s=>s.student));
     const { rows } = await this.db.execute<{
       id: string;
     }>(sql`SELECT e.id,pc.event_id AS event,level.name AS level,d.name AS discipline,
@@ -171,9 +179,9 @@ export class CurricularAssessments {
       WHERE a.organization_id=e.organization_id AND a.student_id=e.student_id AND x.discipline_id=d.id
       AND x.exam_date>=event.promotion_date ORDER BY x.exam_date DESC) AS exams
     FROM platform.enrollments e JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id
-    JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=e.student_id AND pc.discipline_id=d.id
-    JOIN platform.progression_levels level ON level.organization_id=e.organization_id AND level.id=pc.level_id
-    JOIN platform.progression_events event ON event.organization_id=e.organization_id AND event.id=pc.event_id
+    LEFT JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=e.student_id AND pc.discipline_id=d.id
+    LEFT JOIN platform.progression_levels level ON level.organization_id=e.organization_id AND level.id=pc.level_id AND level.discipline_id=d.id
+    LEFT JOIN platform.progression_events event ON event.organization_id=e.organization_id AND event.id=pc.event_id
     LEFT JOIN LATERAL (SELECT revision,released FROM platform.exam_clearances WHERE organization_id=e.organization_id
       AND enrollment_id=e.id AND event_id=pc.event_id ORDER BY revision DESC LIMIT 1) decision ON true
     ${beltTenure}
@@ -182,7 +190,8 @@ export class CurricularAssessments {
       ...board,
       people: board.people.flatMap((s) => {
         const entry = rows.find((r) => r.id === s.id);
-        return entry ? [{ ...s, ...entry }] : [];
+        const objective=paths.find(p=>p.student===s.student && p.discipline===s.disciplineId)?.objective;
+        return entry ? [{ ...s, ...entry, objective }] : [];
       }),
     };
   }
@@ -310,6 +319,12 @@ export class CurriculumAssessmentController {
   async history(@Req() req: AuthRequest, @Param("org") raw: string, @Param("id") id: string) {
     const org = parse(uuid, raw);
     return this.service.history(org, await this.authorize(req, org), parse(uuid, id));
+  }
+  @Get("attention") @Header("Cache-Control","private,no-store")
+  async attention(@Req() req:AuthRequest,@Param("org") raw:string){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.exams.read");
+    return this.service.attention(org,await this.authorize(req,org));
   }
   @Get("preparation")
   @Header("Cache-Control", "private,no-store")

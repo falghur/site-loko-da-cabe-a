@@ -1,3 +1,5 @@
+import {AttendancePolicy} from "./attendance-policy";
+import { useScope } from "./context";
 import {schoolLinks} from './navigation';
 import {Link} from 'react-router-dom';
 import { useStudentSearch } from "./student-search";
@@ -12,7 +14,7 @@ import {adminRequest,type Identity,type Organization} from '../../lib/auth-api';
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const classes=z.object({items:z.array(z.object({id:z.string(),name:z.string(),active:z.boolean(),revision:z.number()})),hasNext:z.boolean(),page:z.number()});
 const scheduleOptions=z.object({sessions:z.array(z.object({id:z.string(),weekday:z.number(),startsAt:z.string(),endsAt:z.string()})),instructors:z.array(z.object({id:z.string(),name:z.string()}))});
-export const sessionPage=z.object({items:z.array(z.object({disciplineName:z.string().optional(),id:z.string(),classId:z.string(),className:z.string(),date:z.string(),startsAt:z.string(),endsAt:z.string(),status:z.enum(['scheduled','cancelled','rescheduled']),revision:z.number(),markedCount:z.number()})),limited:z.boolean()});
+export const sessionPage=z.object({planned:z.array(z.object({classId:z.string(),className:z.string(),date:z.string(),startsAt:z.string(),endsAt:z.string()})).optional(),items:z.array(z.object({windowState:z.enum(['open','closed','closing','review']).nullish(),disciplineName:z.string().optional(),id:z.string(),classId:z.string(),className:z.string(),date:z.string(),startsAt:z.string(),endsAt:z.string(),status:z.enum(['scheduled','cancelled','rescheduled']),revision:z.number(),markedCount:z.number()})),limited:z.boolean()});
 const classHistory=z.object({items:z.array(z.object({id:z.string(),classId:z.string(),className:z.string(),date:z.string(),startsAt:z.string(),endsAt:z.string(),status:z.enum(['scheduled','cancelled','rescheduled']),eligible:z.number(),missed:z.array(z.object({id:z.string(),name:z.string()})),extra:z.number(),replacements:z.number(),unmarked:z.number(),present:z.number(),late:z.number(),absent:z.number(),excused:z.number()})),limited:z.boolean(),summary:z.object({present:z.number(),late:z.number(),absent:z.number(),excused:z.number(),unmarked:z.number(),counted:z.number(),percentage:z.number().nullable()})});
 const rosterSchema=z.object({session:z.object({id:z.string(),classId:z.string(),disciplineId:z.string(),date:z.string(),startsAt:z.string(),endsAt:z.string(),status:z.enum(['scheduled','cancelled','rescheduled']),revision:z.number(),substituteInstructorId:z.string().nullable(),note:z.string().nullable(),sourceWeeklySessionId:z.string().nullable(),occurrenceDate:z.string().nullable(),occurrenceWeekday:z.number().nullable(),occurrenceStartsAt:z.string().nullable(),occurrenceEndsAt:z.string().nullable()}),students:z.array(z.object({id:z.string(),fullName:z.string(),preferredName:z.string().nullable(),expected:z.boolean(),status:z.enum(['present','absent','excused','late']).nullable(),revision:z.number().nullable(),creditKind:z.enum(['regular','extra','replacement']),replacesSessionId:z.string().nullable(),replacementOptions:z.array(z.object({sessionId:z.string(),date:z.string(),startsAt:z.string(),className:z.string()}))}))});
 const emergencyContactSchema=z.object({value:z.string().nullable(),revision:z.number()});
@@ -34,6 +36,11 @@ function AbsenceReview({items}:{items:z.infer<typeof classHistory>["items"]}){
 }
 
 type SessionList=z.infer<typeof sessionPage>;
+function sessionLabel(item:SessionList["items"][number]){
+ if(item.status==="cancelled")return "Cancelada";
+ const state=item.windowState&&({open:"Chamada aberta",closing:"Em encerramento",closed:"Encerrada",review:"Conferência manual"})[item.windowState];
+ return [item.status==="rescheduled"?"Remarcada":null,state].filter(Boolean).join(" · ")||"Programada";
+}
 function FrequencyMap({sessions,root,scope,from,to}:{sessions:SessionList;root:string;scope:string[];from:string;to:string}){
  const [open,toggle]=useState(false),[dimension,group]=useState("className");
  const classes=[...new Set(sessions.items.map(s=>s.classId))];
@@ -44,7 +51,7 @@ function FrequencyMap({sessions,root,scope,from,to}:{sessions:SessionList;root:s
  }))});
  const groups=new Map<string,number[]>();
  for(const query of history)for(const session of query.data?.items??[]){
-   if(session.status!=="scheduled")continue;
+   if(session.status==="cancelled")continue;
    const label=dimension==="date"?session.date.slice(0,10).split("-").reverse().join("/"):dimension==="time"?session.startsAt:dimension==="discipline"?names.get(session.classId)??"Sem modalidade":session.className;
    const row=groups.get(label)??[0,0,0,0,0];
    groups.set(label,[session.eligible,session.present+session.late,session.absent,session.extra,session.replacements].map((v,i)=>v+row[i]));
@@ -70,13 +77,13 @@ function TeacherDesk({org,user,sessions,open}:{org:Organization;user:Identity;se
  }).parse(await(await adminRequest(root+"/curricula/assessment/teaching",{signal})).json())});
  const groups=[...new Set(sessions.map(s=>s.classId))];
  const summaries=useQueries({queries:groups.map(id=>({
-  queryKey:["school",user.id,org.id,"class-attendance-history",id,today,today],staleTime:30000,
+  queryKey:["school",user.id,org.id,"class-attendance-history",id,today,today],staleTime:30000,refetchInterval:30000,
   queryFn:async({signal}:{signal:AbortSignal})=>classHistory.parse(await(await adminRequest(root+"/classes/"+id+"/attendance/history?"+new URLSearchParams({from:today,to:today}),{signal})).json())
  }))});
  return <>
  <div className="stock-actions">{sessions.map(s=>{
-  const expected=summaries[groups.indexOf(s.classId)]?.data?.items.find(item=>item.id===s.id)?.eligible;
-  return <button key={s.id} onClick={()=>open(s.id)}>{s.startsAt} · {s.className} · {expected!==undefined&&expected+" esperados · "}{s.markedCount} registros →</button>
+  const totals=summaries[groups.indexOf(s.classId)]?.data?.items.find(item=>item.id===s.id);
+  return <button key={s.id} onClick={()=>open(s.id)}>{s.startsAt} · {s.className} · {sessionLabel(s)} · {totals?`${totals.eligible} esperados · ${totals.present+totals.late} presentes · ${totals.unmarked} aguardando · ${totals.absent} faltas · ${totals.excused} justificadas`:s.markedCount+" registros"} →</button>
  })}</div>
  {enabled&&(data.isError?<p role="alert">Resumo de treinamento indisponível.</p>:data.isPending?<p role="status">Consultando treinamento…</p>:<>
   <p>Itens técnicos nas trilhas atuais · {data.data.pending} sem avaliação · {data.data.developing} em desenvolvimento</p>
@@ -87,9 +94,9 @@ function TeacherDesk({org,user,sessions,open}:{org:Organization;user:Identity;se
 }
 
 export function AttendancePage({org,user}:{org:Organization;user:Identity}){
- const root=`/admin/martial-arts/${org.id}`,client=useQueryClient(),[from,setFrom]=useState(today.slice(0,7)+'-01'),[to,setTo]=useState(today),[selected,setSelected]=useState<string|null>(null),[historyClass,setHistoryClass]=useState(''),[notice,setNotice]=useState('');
- const listKey=['school',user.id,org.id,'sessions',from,to],q=useQuery({queryKey:listKey,queryFn:async({signal})=>sessionPage.parse(await(await adminRequest(`${root}/sessions?${new URLSearchParams({from,to})}`,{signal})).json())});
- const roster=useQuery({queryKey:['school',user.id,org.id,'attendance-roster',selected],enabled:!!selected,queryFn:async({signal})=>rosterSchema.parse(await(await adminRequest(`${root}/sessions/${selected}/attendance`,{signal})).json())});
+ const root=`/admin/martial-arts/${org.id}`,client=useQueryClient(),[view,setView]=useState('Aulas do dia'),[from,setFrom]=useState(today),[to,setTo]=useState(today),[selected,setSelected]=useState<string|null>(null),[historyClass,setHistoryClass]=useState(useScope().classId),[notice,setNotice]=useState('');
+ const listKey=['school',user.id,org.id,'sessions',from,to],q=useQuery({queryKey:listKey,refetchInterval:view==="Aulas do dia"?30000:false,queryFn:async({signal})=>sessionPage.parse(await(await adminRequest(`${root}/sessions?${new URLSearchParams({from,to})}`,{signal})).json())});
+ const roster=useQuery({queryKey:['school',user.id,org.id,'attendance-roster',selected],enabled:!!selected,refetchInterval:30000,queryFn:async({signal})=>rosterSchema.parse(await(await adminRequest(`${root}/sessions/${selected}/attendance`,{signal})).json())});
  const history=useQuery({queryKey:['school',user.id,org.id,'class-attendance-history',historyClass,from,to],enabled:!!historyClass,queryFn:async({signal})=>classHistory.parse(await(await adminRequest(`${root}/classes/${historyClass}/attendance/history?${new URLSearchParams({from,to})}`,{signal})).json())});
  const editable=org.permissions.includes('martial_arts.attendance.manage')||org.permissions.includes('martial_arts.attendance.assigned.manage'),fullEditable=org.permissions.includes('martial_arts.attendance.manage');
  const canReadEmergency=(org.permissions.includes('martial_arts.students.read')&&org.permissions.includes('martial_arts.guardians.read'))||org.permissions.includes('martial_arts.attendance.assigned.read');
@@ -97,16 +104,22 @@ export function AttendancePage({org,user}:{org:Organization;user:Identity}){
  if(q.isPending)return <Loading>Carregando sessões…</Loading>;if(q.isError)return <Feedback title="Sessões indisponíveis" error/>;
  const visibleSessions=historyClass?q.data.items.filter(item=>item.classId===historyClass):q.data.items;
  const classesInRange=[...new Map(q.data.items.map(item=>[item.classId,{id:item.classId,name:item.className}])).values()];
- return <div className="school-page stock-page attendance-reference"><PageHeading title="Presenças" description="Consulte as sessões e registre a chamada por turma."/><p role="status">{notice}</p><div className="school-panel school-form-grid"><label>De<input type="date" value={from} onChange={event=>{if(event.target.value)setFrom(event.target.value);}}/></label><label>Até<input type="date" value={to} onChange={event=>{if(event.target.value)setTo(event.target.value);}}/></label><label>Turma no período<select value={historyClass} onChange={event=>{setSelected(null);setHistoryClass(event.target.value);}}><option value="">Todas as turmas</option>{classesInRange.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
- <section className="school-panel"><h2>Central do professor</h2>
- <div className="stock-actions"><button onClick={()=>{setFrom(today);setTo(today);setSelected(null)}}>Hoje</button>
+ return <div className="school-page stock-page attendance-reference"><PageHeading title="Presenças" description="Consulte as sessões e registre a chamada por turma."/><p role="status">{notice}</p>
+ <div className="stock-actions">{["Aulas do dia","Histórico","Frequência"].map(name=><button type="button" className={view===name?"button primary":"button"} key={name} aria-pressed={view===name} onClick={()=>{
+ setSelected(null);setView(name);setFrom(name==="Aulas do dia"?today:today.slice(0,7)+"-01");setTo(today)
+ }}>{name}</button>)}</div>
+ {fullEditable&&org.permissions.includes("martial_arts.classes.manage")&&<AttendancePolicy org={org} user={user}/>}
+ {view!=="Aulas do dia"&&<div className="school-panel school-form-grid"><label>De<input type="date" value={from} onChange={event=>{if(event.target.value)setFrom(event.target.value);}}/></label><label>Até<input type="date" value={to} onChange={event=>{if(event.target.value)setTo(event.target.value);}}/></label><label>Turma no período<select value={historyClass} onChange={event=>{setSelected(null);setHistoryClass(event.target.value);}}><option value="">Todas as turmas</option>{classesInRange.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>}
+ {view==="Aulas do dia"&&<section className="school-panel"><h2>Central do professor</h2>
+ {q.data.planned?.filter(s=>!historyClass||historyClass===s.classId).map(s=><p key={s.classId+s.startsAt}>{s.startsAt}–{s.endsAt} · {s.className} · Sem chamada aberta</p>)}
+ <div className="stock-actions">
  {schoolLinks(org).filter(l=>["curricula","academic-assessments","exams","inquiries","training-library"].includes(l.path.split("/").pop()??"")).map(l=><Link key={l.path} to={l.path}>{l.name}</Link>)}</div>
- <TeacherDesk org={org} user={user} sessions={visibleSessions.filter(s=>s.date===today&&s.status==="scheduled")} open={setSelected}/>
- {!historyClass&&<p>Selecione uma turma para conferir as faltas recorrentes.</p>}</section>
- {!historyClass&&<FrequencyMap sessions={q.data} root={root} scope={[user.id,org.id]} from={from} to={to}/>}
- {historyClass && <details className="school-panel"><summary>Histórico da turma selecionada · Mapa de frequência</summary>{historyClass&&(history.isPending?<Loading>Carregando histórico da turma…</Loading>:history.isError?<Feedback title="Histórico da turma indisponível" error/>:history.data.items.length?<><AbsenceReview items={history.data.items}/><p>Presenças registradas: {history.data.summary.percentage===null?'—':`${history.data.summary.percentage}%`} · presentes {history.data.summary.present} · atrasos {history.data.summary.late} · ausências {history.data.summary.absent} · justificadas {history.data.summary.excused} · sem registro {history.data.summary.unmarked}</p><ul>{history.data.items.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}>{item.date} · {item.startsAt} · {item.status==='scheduled'?'Realizada/programada':item.status==='cancelled'?'Cancelada':'Remarcada'}</button>{item.status==='scheduled'&&<span> · esperados {item.eligible}, extras {item.extra}, reposições realizadas {item.replacements}, presenças creditadas {item.present}, atrasos {item.late}, ausências {item.absent}, justificadas {item.excused}, sem registro {item.unmarked}</span>}</li>)}</ul>{history.data.limited&&<p>Exibindo até 200 sessões; reduza o intervalo para consultar as demais.</p>}</>:<p>Nenhuma sessão desta turma no período.</p>)}</details>}
+ <TeacherDesk org={org} user={user} sessions={visibleSessions.filter(s=>s.date===today&&s.status!=="cancelled")} open={setSelected}/>
+ </section>}
+ {view==="Frequência"&&!historyClass&&<FrequencyMap sessions={q.data} root={root} scope={[user.id,org.id]} from={from} to={to}/>}
+ {view==="Frequência"&&historyClass && <details open className="school-panel"><summary>Histórico da turma selecionada · Mapa de frequência</summary>{historyClass&&(history.isPending?<Loading>Carregando histórico da turma…</Loading>:history.isError?<Feedback title="Histórico da turma indisponível" error/>:history.data.items.length?<><AbsenceReview items={history.data.items}/><p>Presenças registradas: {history.data.summary.percentage===null?'—':`${history.data.summary.percentage}%`} · presentes {history.data.summary.present} · atrasos {history.data.summary.late} · ausências {history.data.summary.absent} · justificadas {history.data.summary.excused} · sem registro {history.data.summary.unmarked}</p><ul>{history.data.items.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}>{item.date} · {item.startsAt} · {item.status==='scheduled'?'Realizada/programada':item.status==='cancelled'?'Cancelada':'Remarcada'}</button>{item.status!=='cancelled'&&<span> · esperados {item.eligible}, extras {item.extra}, reposições realizadas {item.replacements}, presenças creditadas {item.present}, atrasos {item.late}, ausências {item.absent}, justificadas {item.excused}, sem registro {item.unmarked}</span>}</li>)}</ul>{history.data.limited&&<p>Exibindo até 200 sessões; reduza o intervalo para consultar as demais.</p>}</>:<p>Nenhuma sessão desta turma no período.</p>)}</details>}
  {!selected&&org.permissions.includes('martial_arts.classes.manage')&&<NewSession org={org} user={user} refresh={()=>client.invalidateQueries({queryKey:['school',user.id,org.id,'sessions']})} onCreated={id=>setSelected(id)}/>}
- {selected&&<SchoolBack onClick={()=>setSelected(null)}>Voltar às sessões</SchoolBack>}{selected?(roster.isPending?<Loading>Carregando lista da turma…</Loading>:roster.isError?<Feedback title="Lista de presença indisponível" error/>:<><h2>{roster.data.session.date} · {roster.data.session.startsAt} · {roster.data.session.status==='scheduled'?'Sessão programada':roster.data.session.status==='cancelled'?'Sessão cancelada':'Sessão remarcada'}</h2>{org.permissions.includes('martial_arts.classes.manage')&&<EditSession key={`${roster.data.session.id}:${roster.data.session.revision}`} org={org} user={user} session={roster.data.session} refresh={async()=>{await client.invalidateQueries({queryKey:['school',user.id,org.id,'attendance-roster',selected]});await client.invalidateQueries({queryKey:['school',user.id,org.id,'sessions']});setNotice('Sessão atualizada.');}}/>}<AttendanceRoster org={org} user={user} canReadEmergency={canReadEmergency} students={roster.data.students} editable={editable && roster.data.session.status==='scheduled'} fullEditable={fullEditable} onSave={mark}/></>):visibleSessions.length?<SchoolTable label="Sessões de presença" columns={["Data","Início","Turma","Marcações","Situação","Ações"]}>{visibleSessions.map(item=><tr key={item.id}><td>{item.date.split("-").reverse().join("/")}</td><td>{item.startsAt}</td><td>{item.className}</td><td>{item.markedCount}</td><td>{item.status==='scheduled'?'Programada':item.status==='cancelled'?'Cancelada':'Remarcada'}</td><td><button className="button" type="button" onClick={()=>setSelected(item.id)}>Abrir sessão</button></td></tr>)}</SchoolTable>:<p>Nenhuma sessão no período. Crie uma sessão a partir do horário efetivamente realizado.</p>}
+ {selected&&<SchoolBack onClick={()=>setSelected(null)}>Voltar às sessões</SchoolBack>}{selected?(roster.isPending?<Loading>Carregando lista da turma…</Loading>:roster.isError?<Feedback title="Lista de presença indisponível" error/>:<><h2>{roster.data.session.date} · {roster.data.session.startsAt} · {roster.data.session.status==='scheduled'?'Sessão programada':roster.data.session.status==='cancelled'?'Sessão cancelada':'Sessão remarcada'}</h2>{org.permissions.includes('martial_arts.classes.manage')&&<EditSession key={`${roster.data.session.id}:${roster.data.session.revision}`} org={org} user={user} session={roster.data.session} refresh={async()=>{await client.invalidateQueries({queryKey:['school',user.id,org.id,'attendance-roster',selected]});await client.invalidateQueries({queryKey:['school',user.id,org.id,'sessions']});setNotice('Sessão atualizada.');}}/>}<AttendanceRoster org={org} user={user} canReadEmergency={canReadEmergency} students={roster.data.students} editable={editable && roster.data.session.status!=='cancelled'} fullEditable={fullEditable} onSave={mark}/></>):visibleSessions.length?<SchoolTable label="Sessões de presença" columns={["Data","Início","Turma","Marcações","Situação","Ações"]}>{visibleSessions.map(item=><tr key={item.id}><td>{item.date.split("-").reverse().join("/")}</td><td>{item.startsAt}</td><td>{item.className}</td><td>{item.markedCount}</td><td>{sessionLabel(item)}</td><td><button className="button" type="button" onClick={()=>setSelected(item.id)}>Abrir sessão</button></td></tr>)}</SchoolTable>:<p>Nenhuma sessão registrada no período.</p>}
  {q.data.limited&&<p>Exibindo as 200 sessões mais recentes do período. Reduza o intervalo para consultar as demais.</p>}</div>;
 }
 

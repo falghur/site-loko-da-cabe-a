@@ -1,3 +1,4 @@
+import { useScope } from "./context";
 import { Modal } from "../../components/modal";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export function AcademicAssessmentsPage({ org, user }: { org: Organization; user: Identity }) {
   const root = `/admin/martial-arts/${org.id}/academic-assessments`;
   const client = useQueryClient();
-  const [activeTab, setActiveTab] = useState("templates");
+  const [activeTab, setActiveTab] = useState(useScope().studentId?"individual":"templates");
   const [showModel, setShowModel] = useState(false);
   const [draft, setDraft] = useState(blank);
   const [discipline, setDiscipline] = useState("");
@@ -137,7 +138,7 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [studentId, setStudentId] = useState("");
+  const [studentId, setStudentId] = useState(useScope().studentId);
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [showAssessment, setShowAssessment] = useState(false);
   const [editing, setEditing] = useState<Assessment | null>(null);
@@ -170,7 +171,7 @@ function IndividualAssessmentEditor({ root, org, user, templates }: { root: stri
       <h2>Localizar aluno</h2>
       <div className="school-form-grid">
         <label>Buscar pelo nome<Input type="search" value={search} placeholder="Nome do aluno" onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
-        <label>Aluno<Select value={studentId} onChange={event => { setStudentId(event.target.value); reset(); setSelectedTemplate(""); }}><option value="">Selecione</option>{students.data?.items.map(item => <option key={item.id} value={item.id}>{item.fullName}</option>)}</Select></label>
+        <label>Aluno<Select value={studentId} onChange={event => { setStudentId(event.target.value); reset(); setSelectedTemplate(""); }}><option value="">Selecione</option>{studentId&&!students.data?.items.some(s=>s.id===studentId)&&<option value={studentId}>Aluno selecionado</option>}{students.data?.items.map(item => <option key={item.id} value={item.id}>{item.fullName}</option>)}</Select></label>
       </div>
       {students.isPending && <Loading>Carregando alunos…</Loading>}
       {students.isError && <p role="alert">Não foi possível consultar alunos.</p>}

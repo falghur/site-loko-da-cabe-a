@@ -15,7 +15,7 @@ type Options={people:{id:string;name:string}[];events:{id:string;name:string}[];
 type Props={org:Organization;user:Identity};
 const blank=():Article=>({id:crypto.randomUUID(),revision:0,state:"draft",content:{kind:"article",title:"",body:"",category:"",audience:"",order:0,discipline:null,photo:null,video:null,plan:null,planRevision:null,day:null,starts:null,ends:null}});
 export function EditorialDesk({org,user}:Props){
- const [opened,open]=useState(false);
+ const [opened,open]=useState(true);
  const [item,edit]=useState<Article>();
  const [mobile,resize]=useState(false),[notice,say]=useState(""),[busy,lock]=useState(false);
  const root="/admin/martial-arts/"+org.id;
@@ -38,7 +38,7 @@ export function EditorialDesk({org,user}:Props){
      await query.refetch();edit(undefined);say(state==="published"?"Publicação registrada.":state==="draft"?"Rascunho salvo.":"Publicação arquivada.");
    }catch(error){say(error instanceof Error?error.message:"Não foi possível salvar.")}finally{lock(false)}
  }
- return <details className="school-panel" onToggle={e=>open(e.currentTarget.open)}>
+ return <details open={opened} className="school-panel" onToggle={e=>open(e.currentTarget.open)}>
  <summary>Editor do site e revista</summary>
  <p>Um rascunho preserva a última publicação. A ordem menor aparece primeiro em cada seção.</p>
  <Button onClick={()=>{say("");edit(blank())}}>Nova publicação</Button>

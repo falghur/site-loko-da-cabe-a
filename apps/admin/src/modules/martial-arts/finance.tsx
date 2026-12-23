@@ -418,7 +418,7 @@ function FinancialInsights({org,user,compact=false}:{org:Organization;user:Ident
             <h2>Detalhes das cobranças</h2>
             <dl>
               <div><dt>Mensalidades recebidas</dt><dd>{money(data.receivedTuitionCents)}</dd></div>
-              <div><dt>Compras na loja vinculadas a alunos</dt><dd>{money(data.receivedStoreCents)}</dd></div>
+              <div><dt>{org.permissions.includes("martial_arts.store.sales.read")?"Recebimentos da loja":"Loja · apenas cobranças de alunos"}</dt><dd>{money(data.receivedStoreCents)}</dd></div>
               <div><dt>Canceladas em todas as datas</dt><dd>{data.cancelledCharges}</dd></div>
             </dl>
           </section>
@@ -509,7 +509,7 @@ function Cash({org,user}:FinanceProps){
  </details>
  <p>No período · {d.newcomers} primeiras matrículas · {d.ended} encerramentos</p>
  <div className="school-form-grid">{[["Entradas",d.incoming],["Saídas",String(outgoing)],["Resultado de caixa",String(BigInt(d.incoming)-outgoing)]].map(([label,value])=><article className="school-panel" key={label}>{label}<h3>{money(value)}</h3></article>)}</div>
- <p>Loja nas entradas · {money(d.store)}. Saídas incluem {money(d.expenses)} em despesas e {money(d.reversals)} em estornos.</p>
+ <p>Loja nas entradas{!org.permissions.includes("martial_arts.store.sales.read")&&" (apenas cobranças de alunos)"} · {money(d.store)}. Saídas incluem {money(d.expenses)} em despesas e {money(d.reversals)} em estornos.</p>
  <p>Por vencimento no período · Mensalidades emitidas líquidas {money(d.issued)} · Descontos {money(d.discounts)} · Saldo atual {money(d.pending)}, dos quais {money(d.overdue)} vencidos. {d.partial} cobranças parcialmente pagas.</p>
  <details><summary>Lotes registrados · {d.batches.length}</summary>{d.batches.map(b=><p key={b.id}>{localDate.format(new Date(b.recorded))} · {b.count} pagamentos · {money(b.total)} · {b.id}</p>)}</details>
  <h3>Despesas pagas</h3>

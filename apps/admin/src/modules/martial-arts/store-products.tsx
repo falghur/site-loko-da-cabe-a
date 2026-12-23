@@ -1,3 +1,4 @@
+import { Actions } from "./context";
 import { Modal } from "../../components/modal";
 import { StorePhotos } from "./store-photos";
 import { useState } from 'react';
@@ -6,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
+import { SchoolStatus, SchoolTable } from './school-ui';
 import { parseStoreMoney, StoreMoneyInput } from './store-money';
 
 const product = z.object({
@@ -94,7 +95,7 @@ export function StoreProducts({ org, user }: { org: Organization; user: Identity
   }
   return <section className="school-page stock-page school-store-page">
     <PageHeading title="Produtos da loja" description="O cadastro salva primeiro como rascunho. Adicione fotos e estoque antes de publicar na vitrine." actions={manage ? <button className="button primary" onClick={() => { closeEditor(); setOpen(true); }}>Cadastrar produto</button> : undefined} />
-    <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
+    <Actions org={org}/>
     {manageSettings && <section aria-label="Configuração da vitrine">
       {settings.isPending && <p role="status">Carregando configuração da vitrine…</p>}
       {settings.isError && <p role="alert">Configuração da vitrine indisponível.</p>}

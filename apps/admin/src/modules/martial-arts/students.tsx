@@ -1,3 +1,5 @@
+import {StudentJourney} from "./journey";
+import { Actions, Filters, StudentAttendance } from "./context";
 import { CircleCheck, X } from "lucide-react";
 import { Modal } from "../../components/modal";
 import { useState } from "react";
@@ -239,12 +241,13 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
   const [created, setCreated] = useState<CreatedStudent | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [filters,setFilters]=useState<Record<string,string>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const client = useQueryClient();
   const root = `/admin/martial-arts/${org.id}`;
   const list = useQuery({
-    queryKey: ["school", user.id, org.id, "students", page, search], enabled: !selected,
-    queryFn: async ({ signal }) => pageSchema.parse(await (await adminRequest(`${root}/students?${new URLSearchParams({ page: String(page), ...(search ? { search } : {}) })}`, { signal })).json()),
+    queryKey: ["school", user.id, org.id, "students", page, search,filters], enabled: !selected,
+    queryFn: async ({ signal }) => pageSchema.parse(await (await adminRequest(`${root}/students?${new URLSearchParams({ page: String(page), ...filters, ...(search ? { search } : {}) })}`, { signal })).json()),
   });
   const detail = useQuery({
     queryKey: ["school", user.id, org.id, "student", selected], enabled: z.uuid().safeParse(selected).success,
@@ -290,6 +293,11 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
           {org.permissions.includes("martial_arts.charges.read") && <Link className="button" to={`/martial-arts/finance?aluno=${selected}`}>Cobranças do aluno</Link>}
         </nav>
         {assignedPrecautions && <section id="orientacoes" className="school-panel"><AssignedPrecautions key={selected} org={org} user={user} subject="students" id={selected}/></section>}
+            <Actions org={org} student={selected}/>
+            {org.permissions.includes("martial_arts.graduation.manage")&&
+              (org.permissions.includes("martial_arts.content.manage")||org.permissions.includes("martial_arts.training.assigned.manage"))&&
+              <StudentJourney org={org} user={user} student={selected} key={selected}/>}
+            {org.permissions.includes("martial_arts.attendance.read")&&<StudentAttendance id={selected} root={root} user={user.id}/>}
         <section id="dados-do-aluno" className="school-panel">
           <div className="school-section-heading">
             <h2>Dados pessoais</h2>
@@ -361,10 +369,9 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
           </Modal>}
         </> }
         {org.permissions.includes("martial_arts.students.manage") && <Link className="button" to="/martial-arts/students/import">Importar alunos</Link>}
-        {org.permissions.includes("martial_arts.students.read") && <Link className="button" to="/martial-arts/students/registrations">Inscrições recebidas</Link>}
       </div>
       {org.permissions.includes("martial_arts.students.read") && org.permissions.includes("martial_arts.classes.read") && <Birthdays key={org.id} org={org.id}/>}
-      <SchoolSearch value={search} onChange={(value) => { setSearch(value); setPage(1); }}/>
+      <Filters org={org} user={user.id} value={filters} update={next=>{setFilters(next);setPage(1);setSelectedIds([])}}/><SchoolSearch value={search} onChange={(value) => { setSearch(value); setPage(1); }}/>
       {list.isPending ? <Loading>Carregando alunos…</Loading> : list.isError ? <Feedback title="Alunos indisponíveis" error/> : <>
         {list.data.items.length ? <>
           <SchoolTable label="Alunos cadastrados" columns={["Selecionar", "Nome completo", "Nome preferido", "Situação", "Ações"]}>

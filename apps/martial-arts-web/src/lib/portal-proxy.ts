@@ -42,6 +42,8 @@ function resolveEndpoint(action: string | undefined): Endpoint | undefined {
     if (/^\/sessions\/[0-9a-f-]{36}\/exercises\/[0-9a-f-]{36}\/complete$/i.test(suffix) ||
         /^\/sessions\/[0-9a-f-]{36}\/finish$/i.test(suffix)) return { method: "POST", apiPath: `/portal/${action}`, body: false };
   }
+  const checkIn = /^dependents\/([0-9a-f-]{36})\/check-in(\/confirm)?$/i.exec(action);
+  if (checkIn) return {method:checkIn[2]?"POST":"GET",apiPath:"/portal/"+action,body:!!checkIn[2]};
   const events = /^dependents\/([0-9a-f-]{36})\/events(?:\/([0-9a-f-]{36})\/registrations)?$/i.exec(action);
   if (events) return { method: events[2] ? "POST" : "GET", apiPath: `/portal/${action}`, body: Boolean(events[2]) };
   const certificates = /^dependents\/([0-9a-f-]{36})\/certificates(?:\/([0-9a-f-]{36})\/pdf)?$/i.exec(action);

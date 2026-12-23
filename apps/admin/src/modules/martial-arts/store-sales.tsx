@@ -1,3 +1,4 @@
+import { useScope } from "./context";
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -26,15 +27,15 @@ function money(value: string) {
 
 export function StoreSalesList({ org, user }: Props) {
   const [page, setPage] = useState(1);
+  const scope=useScope();
   const result = useQuery({
-    queryKey: ['store-sales', user.id, org.id, page],
+    queryKey: ['store-sales', user.id, org.id, page, scope.studentId],
     queryFn: async ({ signal }) => listing.parse(await (await adminRequest(
-      `/admin/martial-arts/${org.id}/store/sales?page=${page}`, { signal },
+      `/admin/martial-arts/${org.id}/store/sales?page=${page}${scope.studentId?'&studentId='+scope.studentId:''}`, { signal },
     )).json()),
   });
   return <section className="school-page stock-page school-store-page">
     <PageHeading title="Vendas da loja" description="Consulte os comprovantes e acompanhe as vendas registradas no caixa." />
-    <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     {["sales.manage", "inventory.read", "payments.record"].every(permission => org.permissions.includes("martial_arts.store." + permission)) && <Link className="button" to={path + "/new"}>Nova venda</Link>}
     {result.isPending ? <Loading>Carregando vendas…</Loading> : result.isError
       ? <Feedback title="Vendas indisponíveis" error><button onClick={() => void result.refetch()}>Tentar novamente</button></Feedback>

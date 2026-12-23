@@ -1,3 +1,4 @@
+import { useScope } from "./context";
 import { useStudentSearch } from "./student-search";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,12 +34,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export function AchievementsPage({ org, user }: { org: Organization; user: Identity }) {
   const root = `/admin/martial-arts/${org.id}/achievements`;
   const client = useQueryClient();
-  const [activeTab, setActiveTab] = useState("catalog");
+  const [activeTab, setActiveTab] = useState(useScope().studentId?"recognition":"catalog");
   const [editorOpen, setEditorOpen] = useState(false);
   const [correction, setCorrection] = useState<AwardRecord | null>(null);
   const [draft, setDraft] = useState(blank);
   const studentSearch = useStudentSearch();
-  const [studentId, setStudentId] = useState("");
+  const [studentId, setStudentId] = useState(useScope().studentId);
   const [achievementId, setAchievementId] = useState("");
   const [awardedOn, setAwardedOn] = useState("");
   const [message, setMessage] = useState("");

@@ -67,6 +67,7 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
   const [editorOpen, setEditorOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState("");
+  const [period,changePeriod]=useState("all"),[day,setDay]=useState("");
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
   const [busy, setBusy] = useState(false);
@@ -74,6 +75,9 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
   const options = useQuery({ queryKey: ["school-event-options", org.id], queryFn: () => request<EventOptions>(root + "/options") });
   const regs = useQuery({ queryKey: ["school-event-regs", org.id, selected], enabled: !!selected, queryFn: () => request<Registration[]>(`${root}/${selected}/registrations`) });
   const filteredEvents = (events.data ?? []).filter(item => {
+    const when=(value:string)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(value));
+    if(day&&(when(item.startsAt)>day||when(item.endsAt)<day))return false;
+    if(period!=="all"&&((Date.parse(item.endsAt)<Date.now())!==(period==="past")))return false;
     const query = search.trim().toLocaleLowerCase("pt-BR");
     return (stateFilter === "all" || item.state === stateFilter) && (!query || `${item.name} ${item.description} ${item.eventType} ${item.location}`.toLocaleLowerCase("pt-BR").includes(query));
   });
@@ -184,6 +188,8 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
       <section className="school-panel">
         <div className="school-section-heading"><div><h2>Eventos cadastrados</h2><p>Participantes confirmados e vagas configuradas.</p></div></div>
         <div className="school-filter-bar" aria-label="Filtros de eventos">
+          <label>Período<Select value={period} onChange={e=>changePeriod(e.target.value)}><option value="all">Todos</option><option value="next">Próximos e em andamento</option><option value="past">Histórico</option></Select></label>
+          <label>Calendário<Input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
           <label>Buscar evento<Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome, tipo ou local" /></label>
           <label>Estado<Select value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="all">Todos</option><option value="draft">Rascunho</option><option value="published">Publicado</option><option value="canceled">Cancelado</option><option value="completed">Concluído</option></Select></label>
         </div>

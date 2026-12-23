@@ -1,3 +1,4 @@
+import {useTrainingFilter} from "./context";
 import { Board } from "./curriculum-board";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -145,8 +146,9 @@ export function CurriculaPage({ org, user }: { org: Organization; user: Identity
         org.permissions.includes("martial_arts.exams.read") &&
         org.permissions.includes("martial_arts.graduation.manage")
         ? "exam"
-        : "plans",
+        : new URLSearchParams(location.search).has("turma") && org.permissions.includes("martial_arts.graduation.manage") ? "technical":"plans",
     );
+  const filter=useTrainingFilter();
   const data = query.data;
   if (!data)
     return (
@@ -179,14 +181,14 @@ export function CurriculaPage({ org, user }: { org: Organization; user: Identity
     }
   }
   const tabs = [
-    { id: "plans", label: "Currículos" },
+    { id: new URLSearchParams(location.search).has("turma") && org.permissions.includes("martial_arts.graduation.manage") ? "technical":"plans", label: "Currículos" },
     { id: "history", label: "Versões anteriores" },
   ];
   if (org.permissions.includes("martial_arts.graduation.manage"))
     tabs.push({ id: "technical", label: "Avaliação técnica" });
   if (tabs.length > 2 && org.permissions.includes("martial_arts.exams.read"))
     tabs.push({ id: "exam", label: "Preparação para exames" });
-  const plans = data.plans.filter((p) => (tab === "history") === ["archived", "withdrawn"].includes(p.state));
+  const plans = data.plans.filter((p) => filter.match(p.disciplineId,p.levelId) && (tab === "history") === ["archived", "withdrawn"].includes(p.state));
   return (
     <main className="school-page curr-flow">
       <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
@@ -213,7 +215,7 @@ export function CurriculaPage({ org, user }: { org: Organization; user: Identity
           )
         }
       />
-      <SchoolTabs
+      {(tab==="plans"||tab==="history")&&filter.controls(data.disciplines,data.levels)}<SchoolTabs
         label="Currículos e acompanhamento"
         idPrefix="curricula"
         items={tabs}
@@ -225,6 +227,7 @@ export function CurriculaPage({ org, user }: { org: Organization; user: Identity
           <Board
             key={tab}
             user={user.id}
+            canOpen={org.permissions.includes("martial_arts.students.read")}
             canRelease={org.permissions.includes("martial_arts.exams.manage")}
             data={data}
             url={url}

@@ -79,7 +79,7 @@ export function StoreOverview({ org, user }: { org: Organization; user: Identity
     <PageHeading title="Loja" description="Resumo operacional de vendas, estoque, pedidos e produtos." />
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     {links.length ? <nav className="stock-actions" aria-label="Seções da loja">
-      {links.map(link => <Link className="button" key={link.path} to={link.path}>{link.name}</Link>)}{(can('products.read')||can('products.manage'))&&<Link className="button primary" to="/martial-arts/store/products#novo-produto">Cadastrar produto</Link>}
+      {links.filter(l=>l.path.endsWith("/categories")||l.path.endsWith("/inventory")).map(link => <Link className="button" key={link.path} to={link.path}>{link.name}</Link>)}{(can('products.read')||can('products.manage'))&&<Link className="button primary" to="/martial-arts/store/products#novo-produto">Cadastrar produto</Link>}
     </nav> : <Feedback title="Acesso negado" error/>}
     <div className="stock-grid">
       {can('sales.read') && <section className="stock-card school-panel">

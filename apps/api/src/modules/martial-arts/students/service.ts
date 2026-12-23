@@ -69,9 +69,15 @@ export class Students {
     return rows;
   }
 
-  async list(org:string,query:Listing){
+  async list(org:string,query:z.infer<typeof import("./contracts.js").studentFilters>){
     const pattern=`%${(query.search??'').replace(/[\\%_]/g,'\\$&')}%`;
-    const {rows}=await this.db.execute(sql`SELECT id,full_name AS "fullName",preferred_name AS "preferredName",status,revision,created_at AS "createdAt" FROM platform.students WHERE organization_id=${org} AND (${!query.search} OR full_name ILIKE ${pattern} ESCAPE '\\') AND (${query.status??null}::text IS NULL OR status=${query.status??null}) ORDER BY full_name,id LIMIT 21 OFFSET ${(query.page-1)*20}`);
+    const {rows}=await this.db.execute(sql`SELECT id,full_name AS "fullName",preferred_name AS "preferredName",status,revision,created_at AS "createdAt" FROM platform.students s WHERE organization_id=${org}
+      AND (${!query.disciplineId&&!query.classId} OR EXISTS(
+        SELECT 1 FROM platform.enrollments e WHERE e.organization_id=s.organization_id AND e.student_id=s.id
+        AND e.status IN ('active','suspended') AND (${query.disciplineId??null}::uuid IS NULL OR e.discipline_id=${query.disciplineId??null})
+        AND (${query.classId??null}::uuid IS NULL OR EXISTS(SELECT 1 FROM platform.enrollment_classes ec
+          WHERE ec.organization_id=e.organization_id AND ec.enrollment_id=e.id AND ec.class_id=${query.classId??null} AND ec.ended_at IS NULL))))
+      AND (${!query.search} OR full_name ILIKE ${pattern} ESCAPE '\\') AND (${query.status??null}::text IS NULL OR status=${query.status??null}) ORDER BY full_name,id LIMIT 21 OFFSET ${(query.page-1)*20}`);
     return {items:rows.slice(0,20),hasNext:rows.length>20,page:query.page};
   }
   async detail(org:string,id:string){

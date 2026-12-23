@@ -1,28 +1,28 @@
 import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {DatabaseService} from '../src/core/database/database.service.ts';import {SchoolContent} from '../src/modules/martial-arts/content/service.ts';import {Students} from '../src/modules/martial-arts/students/service.ts';import {Classes} from '../src/modules/martial-arts/classes/service.ts';import {Enrollments} from '../src/modules/martial-arts/enrollments/service.ts';import {Attendance} from '../src/modules/martial-arts/attendance/service.ts';
 if(process.env.NODE_ENV!=='test'||process.env.PLATFORM_DB_CLUSTER!=='test')throw Error('Somente bancos _test.');
-const db=new DatabaseService(),content=new SchoolContent(db),students=new Students(db),classes=new Classes(db),enrollments=new Enrollments(db),attendance=new Attendance(db),org=randomUUID(),other=randomUUID(),actor=randomUUID(),today=new Date().toISOString().slice(0,10);
+const db=new DatabaseService(),content=new SchoolContent(db),students=new Students(db),classes=new Classes(db),enrollments=new Enrollments(db),attendance=new Attendance(db),org=randomUUID(),other=randomUUID(),actor=randomUUID(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
 try{
  const d=await content.createDiscipline(org,actor,{revision:0,slug:'teste',name:'Teste',summary:'',description:'',history:'',benefits:'',audience:'',displayOrder:0,active:true,published:true});
  const student=await students.save(org,null,actor,{revision:0,fullName:'Aluno teste',preferredName:null,dateOfBirth:'2000-01-01',phone:null,email:null,enrollmentDate:null,emergencyContact:null,observations:null,status:'active'});
  const unmarkedStudent=await students.save(org,null,actor,{revision:0,fullName:'Aluno sem marcação',preferredName:null,dateOfBirth:'2000-01-01',phone:null,email:null,enrollmentDate:null,emergencyContact:null,observations:null,status:'active'});
- const c=await classes.save(org,null,actor,{revision:0,disciplineId:String(d.id),name:'Turma',minAge:null,maxAge:null,experienceLevel:null,capacity:10,location:null,active:true,publicSchedule:true,instructorIds:[],sessions:[{weekday:new Date(`${today}T00:00:00Z`).getUTCDay(),startsAt:'10:00',endsAt:'11:00'}]});
+ const c=await classes.save(org,null,actor,{revision:0,disciplineId:String(d.id),name:'Turma',minAge:null,maxAge:null,experienceLevel:null,capacity:10,location:null,active:true,publicSchedule:true,instructorIds:[],sessions:[{weekday:new Date(`${today}T00:00:00Z`).getUTCDay(),startsAt:'00:00',endsAt:'01:00'}]});
  await enrollments.save(org,null,actor,{revision:0,studentId:student.id,disciplineId:String(d.id),startDate:today,endDate:null,status:'active',observations:null,classIds:[c.id]});
  await enrollments.save(org,null,actor,{revision:0,studentId:unmarkedStudent.id,disciplineId:String(d.id),startDate:today,endDate:null,status:'active',observations:null,classIds:[c.id]});
- const s=await attendance.saveSession(org,null,actor,{revision:0,classId:c.id,date:today,startsAt:'10:00',endsAt:'11:00',status:'scheduled',substituteInstructorId:null,note:null});
+ const s=await attendance.saveSession(org,null,actor,{revision:0,classId:c.id,date:today,startsAt:'00:00',endsAt:'01:00',status:'scheduled',substituteInstructorId:null,note:null});
  assert.equal((await attendance.sessions(org,today,today)).items[0].markedCount,0);
  assert.equal((await attendance.sessions(org,today,today,other)).items.length,0);
  assert.equal((await attendance.roster(org,s.id)).students.length,2);
  assert.equal((await attendance.roster(org,s.id)).students.every(item=>item.status===null),true);
- await attendance.mark(org,s.id,actor,{studentId:student.id,status:'present',revision:0});
+ await attendance.mark(org,s.id,actor,{creditKind:'regular',replacesSessionId:null,studentId:student.id,status:'present',revision:0});
  assert.equal((await attendance.sessions(org,today,today)).items[0].markedCount,1);
- await assert.rejects(()=>attendance.mark(org,s.id,actor,{studentId:student.id,status:'absent',revision:0}),/alterada/);
- await attendance.mark(org,s.id,actor,{studentId:student.id,status:'late',revision:1});
+ await assert.rejects(()=>attendance.mark(org,s.id,actor,{creditKind:'regular',replacesSessionId:null,studentId:student.id,status:'absent',revision:0}),/alterada/);
+ await attendance.mark(org,s.id,actor,{creditKind:'regular',replacesSessionId:null,studentId:student.id,status:'late',revision:1});
  assert.equal((await attendance.history(org,student.id,today,today)).summary.percentage,100);
  const classReport=await attendance.classHistory(org,c.id,today,today);assert.equal(classReport.items.length,1);assert.equal(classReport.summary.late,1);assert.equal(classReport.summary.unmarked,1);assert.equal(classReport.summary.percentage,100);
  await assert.rejects(()=>attendance.roster(other,s.id));
  const weekly=(await classes.detail(org,c.id)).sessions[0];
- await attendance.saveSession(org,s.id,actor,{revision:1,classId:c.id,date:today,startsAt:'10:00',endsAt:'11:00',status:'cancelled',substituteInstructorId:null,note:null,sourceWeeklySessionId:weekly.id,occurrenceDate:today});
+ await attendance.saveSession(org,s.id,actor,{revision:1,classId:c.id,date:today,startsAt:'00:00',endsAt:'01:00',status:'cancelled',substituteInstructorId:null,note:null,sourceWeeklySessionId:weekly.id,occurrenceDate:today});
  const exception=(await content.publicScheduleExceptions(org))[0];assert.equal(exception.kind,'cancelled');assert.equal(exception.classId,c.id);
  const beforeEdit=await classes.detail(org,c.id);
  await classes.save(org,c.id,actor,{revision:beforeEdit.revision,disciplineId:String(d.id),name:'Turma atualizada',minAge:null,maxAge:null,experienceLevel:null,capacity:10,location:null,active:true,publicSchedule:true,instructorIds:[],sessions:beforeEdit.sessions});
@@ -30,6 +30,6 @@ try{
  assert.equal((await content.publicScheduleExceptions(org)).length,1);
  assert.equal((await attendance.history(org,student.id,today,today)).summary.counted,0);
  assert.equal((await attendance.classHistory(org,c.id,today,today)).summary.counted,0);
- await assert.rejects(()=>attendance.mark(org,s.id,actor,{studentId:student.id,status:'absent',revision:2}),/cancelada/);
+ await assert.rejects(()=>attendance.mark(org,s.id,actor,{creditKind:'regular',replacesSessionId:null,studentId:student.id,status:'absent',revision:2}),/cancelada/);
  console.log('Presenças: marcação, correção, cancelamento e isolamento verificados em PostgreSQL de teste.');
 }finally{await db.onApplicationShutdown()}

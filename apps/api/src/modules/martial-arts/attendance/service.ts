@@ -7,26 +7,50 @@ import type { closureInput,sessionInput,markInput } from './contracts.js';
 import { attendanceSummaryQuery } from './credit-query.js';
 type Session=z.infer<typeof sessionInput>;type Mark=z.infer<typeof markInput>;
 // The enclosing query scopes e, ec and cs to the same enrollment and class.
-const attendanceExpectation = sql`(
-  SELECT COALESCE(bool_or(
-    slot.weekly_session_id=cs.source_weekly_session_id OR
-    (cs.source_weekly_session_id IS NULL AND cs.occurrence_date IS NOT NULL
-      AND slot.weekday=cs.occurrence_weekday AND slot.starts_at=cs.occurrence_starts_at
-      AND slot.ends_at=cs.occurrence_ends_at)
-  ) FILTER (WHERE slot.class_id=cs.class_id), count(*)=0)
-  FROM platform.student_plan_enrollments link
-  JOIN platform.student_plans plan ON (plan.organization_id,plan.id)=(link.organization_id,link.student_plan_id)
-  JOIN platform.student_plan_class_slots slot
-    ON (slot.organization_id,slot.student_plan_id,slot.discipline_id)=(plan.organization_id,plan.id,e.discipline_id)
-  WHERE (link.organization_id,link.enrollment_id)=(e.organization_id,e.id)
-    AND COALESCE(cs.occurrence_date,cs.session_date) BETWEEN plan.starts_on AND COALESCE(plan.ends_on,'infinity'::date)
+export const attendanceExpectation = sql`(
+  NOT EXISTS (SELECT 1 FROM platform.student_plan_enrollments existing
+    WHERE (existing.organization_id,existing.enrollment_id)=(e.organization_id,e.id))
+  OR EXISTS (
+    SELECT 1 FROM platform.student_plan_enrollments link
+    JOIN platform.student_plans plan ON (plan.organization_id,plan.id)=(link.organization_id,link.student_plan_id)
+    JOIN platform.student_plan_class_slots slot
+      ON (slot.organization_id,slot.student_plan_id,slot.discipline_id)=(plan.organization_id,plan.id,e.discipline_id)
+    WHERE (link.organization_id,link.enrollment_id)=(e.organization_id,e.id)
+      AND plan.active AND slot.class_id=cs.class_id
+      AND COALESCE(cs.occurrence_date,cs.session_date) BETWEEN plan.starts_on AND COALESCE(plan.ends_on,'infinity'::date)
+      AND (slot.weekly_session_id=cs.source_weekly_session_id OR
+        (cs.source_weekly_session_id IS NULL AND cs.occurrence_date IS NOT NULL
+         AND slot.weekday=cs.occurrence_weekday AND slot.starts_at=cs.occurrence_starts_at
+         AND slot.ends_at=cs.occurrence_ends_at))
+  )
 )`;
 
 @Injectable()
 export class Attendance {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
  private get db(){return this.database.connections.martialArts.db;}
- async sessions(org:string,from:string,to:string,assignedUserId?:string){const {rows}=await this.db.execute(sql`SELECT d.name AS "disciplineName",cs.id,cs.class_id AS "classId",c.name AS "className",cs.session_date AS date,to_char(cs.starts_at,'HH24:MI') AS "startsAt",to_char(cs.ends_at,'HH24:MI') AS "endsAt",cs.status,cs.revision,(SELECT count(*)::int FROM platform.attendance a WHERE a.organization_id=cs.organization_id AND a.session_id=cs.id) AS "markedCount" FROM platform.class_sessions cs JOIN platform.classes c ON c.organization_id=cs.organization_id AND c.id=cs.class_id JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE cs.organization_id=${org} AND cs.session_date BETWEEN ${from} AND ${to} AND (${assignedUserId??null}::uuid IS NULL OR EXISTS (SELECT 1 FROM platform.class_instructors ci JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE ci.organization_id=cs.organization_id AND ci.class_id=cs.class_id AND i.platform_user_id=${assignedUserId??null} AND i.active)) ORDER BY cs.session_date DESC,cs.starts_at,cs.id LIMIT 200`);return {items:rows,limited:rows.length===200};}
+ async sessions(org:string,from:string,to:string,assignedUserId?:string){
+   const {rows:[migration]}=await this.db.execute(sql`SELECT to_regclass('platform.attendance_windows') IS NOT NULL AS ready`);
+   const phase=migration?.ready?sql`(SELECT CASE
+     WHEN w.closed_at IS NOT NULL THEN 'closed'
+     WHEN p.revision<>w.policy_revision OR NOT p.enabled THEN 'review'
+     WHEN w.closes_at<=now() THEN 'closing' ELSE 'open' END
+     FROM platform.attendance_windows w JOIN platform.attendance_policies p USING (organization_id)
+     WHERE (w.organization_id,w.session_id,w.session_revision)=(cs.organization_id,cs.id,cs.revision))`:sql`NULL`;
+   const {rows}=await this.db.execute(sql`SELECT ${phase} AS "windowState",d.name AS "disciplineName",cs.id,cs.class_id AS "classId",c.name AS "className",cs.session_date AS date,to_char(cs.starts_at,'HH24:MI') AS "startsAt",to_char(cs.ends_at,'HH24:MI') AS "endsAt",cs.status,cs.revision,(SELECT count(*)::int FROM platform.attendance a WHERE a.organization_id=cs.organization_id AND a.session_id=cs.id) AS "markedCount" FROM platform.class_sessions cs JOIN platform.classes c ON c.organization_id=cs.organization_id AND c.id=cs.class_id JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE cs.organization_id=${org} AND cs.session_date BETWEEN ${from} AND ${to} AND (${assignedUserId??null}::uuid IS NULL OR EXISTS (SELECT 1 FROM platform.class_instructors ci JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE ci.organization_id=cs.organization_id AND ci.class_id=cs.class_id AND i.platform_user_id=${assignedUserId??null} AND i.active)) ORDER BY cs.session_date DESC,cs.starts_at,cs.id LIMIT 200`);const {rows:planned}=await this.db.execute(sql`
+    SELECT c.id AS "classId",c.name AS "className",day::date AS date,
+      to_char(w.starts_at,'HH24:MI') AS "startsAt",to_char(w.ends_at,'HH24:MI') AS "endsAt"
+    FROM platform.classes c JOIN platform.class_weekly_sessions w ON w.organization_id=c.organization_id AND w.class_id=c.id
+    CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))::date AS day) t
+    WHERE c.organization_id=${org} AND c.active AND day BETWEEN ${from}::date AND ${to}::date AND w.weekday=extract(dow FROM day)
+     AND (${assignedUserId??null}::uuid IS NULL OR EXISTS(SELECT 1 FROM platform.class_instructors ci
+      JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id
+      WHERE ci.organization_id=c.organization_id AND ci.class_id=c.id AND i.platform_user_id=${assignedUserId??null} AND i.active))
+     AND NOT EXISTS(SELECT 1 FROM platform.class_sessions x WHERE x.organization_id=c.organization_id AND x.class_id=c.id
+       AND ((x.session_date=day AND x.starts_at=w.starts_at) OR
+         (x.occurrence_date=day AND (x.source_weekly_session_id=w.id OR x.occurrence_starts_at=w.starts_at))))
+    ORDER BY w.starts_at,c.name LIMIT 200`);
+    return {items:rows,limited:rows.length===200,planned};}
  async closePeriod(org:string,actor:string,input:z.infer<typeof closureInput>){
    return this.db.transaction(async tx=>{
      const {rows:[group]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${input.classId} AND active FOR UPDATE`);
@@ -224,7 +248,7 @@ export class Attendance {
     GROUP BY obligation.session_id
    )
    SELECT ss.*,
-    CASE WHEN ss.status='scheduled' AND (ss.date+ss."startsAt"::time) <= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))
+    CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time) <= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))
       THEN coalesce(c.missed,'[]'::jsonb) ELSE '[]'::jsonb END AS missed,
     additions.extra,additions.replacements,
     coalesce(e.eligible_count,0)::int AS eligible,
@@ -237,7 +261,7 @@ export class Attendance {
    CROSS JOIN LATERAL (
      SELECT count(*) FILTER(WHERE credit_kind='extra')::int AS extra,
             count(*) FILTER(WHERE credit_kind='replacement')::int AS replacements
-     FROM platform.attendance WHERE organization_id=${org} AND session_id=ss.id AND ss.status='scheduled' AND status IN ('present','late')
+     FROM platform.attendance WHERE organization_id=${org} AND session_id=ss.id AND ss.status<>'cancelled' AND status IN ('present','late')
    ) additions
    ORDER BY ss.date DESC,ss."startsAt",ss.id LIMIT 200`);
   const totals={present:0,late:0,absent:0,excused:0,unmarked:0};

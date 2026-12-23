@@ -15,6 +15,8 @@ const filters = z.strictObject({
     return this.dashboard.notifications(org, permissions);
   }
 
-  @Get() @Header('Cache-Control','no-store, private') async operational(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(r,org,'martial_arts.dashboard.read');return this.dashboard.operational(org,parse(filters,query));}
- @Get('finance') @Header('Cache-Control','no-store, private') async financial(@Req() r:AuthRequest,@Param('organizationId') raw:string){const org=parse(uuid,raw);await this.access.authorize(r,org,'martial_arts.reports.read');return this.dashboard.financial(org);}
+  @Get() @Header('Cache-Control','no-store, private') async operational(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(r,org,'martial_arts.dashboard.read');const permissions=await this.access.notificationPermissions(r,org);
+    return this.dashboard.operational(org,parse(filters,query),permissions);
+  }
+ @Get('finance') @Header('Cache-Control','no-store, private') async financial(@Req() r:AuthRequest,@Param('organizationId') raw:string){const org=parse(uuid,raw);await this.access.authorize(r,org,'martial_arts.reports.read');return this.dashboard.financial(org,(await this.access.notificationPermissions(r,org)).includes("martial_arts.store.sales.read"));}
 }

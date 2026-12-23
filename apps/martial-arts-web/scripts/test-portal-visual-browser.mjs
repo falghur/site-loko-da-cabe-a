@@ -197,10 +197,10 @@ try {
   const paidDependents = await dependents();
   const paidStudent = paidDependents.find(item => item.academicAccess);
   assert.ok(paidStudent, "Paid adult account has no authorized academic profile");
-  await page.locator(".portal-overview-grid").waitFor({ timeout: 15000 });
+  await page.locator(".j-stats").waitFor({ timeout: 15000 });
   await capture("student-home", ["light", "dark"], [1440, 768, 390]);
   await page.locator(".portal-more-mobile summary").click();
-  const mobileLink = page.locator(".portal-more-mobile a[href='/portal/financeiro/']");
+  const mobileLink = page.locator(".portal-more-mobile a[href$='/horarios/']");
   await mobileLink.waitFor();
   assert.ok(await mobileLink.evaluate(link => {
     const box = link.getBoundingClientRect();
@@ -211,14 +211,11 @@ try {
   assert.equal(await page.locator(".portal-more-mobile").getAttribute("open"), null);
   await page.setViewportSize(sizes[0]);
   assert.ok(await page.locator(".portal-desktop-nav a[aria-current=page]").isVisible());
-  const gradeFilter = page.getByLabel("Modalidade da graduação");
-  if (await gradeFilter.count()) {
-    await gradeFilter.selectOption({ index: 1 });
-    const selected = await gradeFilter.locator("option:checked").textContent();
-    await page.locator(".portal-journey a").click();
-    await page.locator(".portal-grade").waitFor();
-    assert.equal(await page.locator(".portal-filter option:checked").first().textContent(), selected);
-  }
+  const modality = page.locator(".j-sport").first();
+  const selected = await modality.locator("h3").textContent();
+  await modality.click();
+  await page.locator(".j-level").waitFor();
+  assert.equal(await page.locator(".j-filters option:checked").first().textContent(), selected);
   await page.locator(".portal-notification-link").click();
   const unread = page.getByRole("switch", {name:"Somente não lidas"});
   await unread.waitFor();
@@ -235,14 +232,14 @@ try {
   checks.push({name:"portal-navigation-and-unread-switch", reload:false});
   const paidFinance = await portalGet("financial");
   assert.equal(paidFinance.status, 200, "Authorized adult could not load financial overview");
-  await openPath("/portal/financeiro/", "Financeiro da família");
+  await openPath("/portal/financeiro/", paidFinance.body.students.length === 1 ? "Meu financeiro" : "Financeiro da família");
   await capture("financial-overview", ["light"], [1440, 768, 390]);
   await capture("financial-overview-dark", ["dark"], [1440, 390]);
   const paidLibrary = await portalGet(`training-library/${encodeURIComponent(paidStudent.id)}`);
   const paidRoutines = await portalGet(`training-routines/${encodeURIComponent(paidStudent.id)}`);
   assert.equal(paidLibrary.status, 200, "Authorized adult training eligibility did not load");
   assert.equal(paidRoutines.status, 200, "Authorized adult routine eligibility did not load");
-  await openPath(`/portal/alunos/${encodeURIComponent(paidStudent.id)}/biblioteca/`, "Minha biblioteca");
+  await openPath(`/portal/alunos/${encodeURIComponent(paidStudent.id)}/biblioteca/`, "Minha graduação");
   await capture("training-library", ["light"], [1440, 768, 390]);
   await capture("training-library-dark", ["dark"], [1440, 390]);
   if (paidRoutines.body.routines?.length) {

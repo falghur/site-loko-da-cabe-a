@@ -8,7 +8,18 @@ type Input=z.infer<typeof classInput>;
 export class Classes {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
  private get db(){return this.database.connections.martialArts.db;}
- async list(org:string,page:number,search=''){const {rows}=await this.db.execute(sql`SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,c.capacity,c.location,c.active,c.public_schedule AS "publicSchedule",c.revision FROM platform.classes c JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE c.organization_id=${org} AND strpos(lower(c.name),lower(${search}))>0 ORDER BY c.name,c.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async list(org:string,page:number,search=''){const {rows}=await this.db.execute(sql`SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,c.capacity,c.location,c.active,c.public_schedule AS "publicSchedule",c.revision,
+    (SELECT count(*)::int FROM platform.enrollment_classes ec JOIN platform.enrollments e
+      ON e.organization_id=ec.organization_id AND e.id=ec.enrollment_id
+      WHERE ec.organization_id=c.organization_id AND ec.class_id=c.id AND ec.ended_at IS NULL
+      AND e.status IN ('active','suspended')) AS "studentCount",
+    (SELECT coalesce(json_agg(i.name ORDER BY i.name),'[]') FROM platform.class_instructors ci
+      JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id
+      WHERE ci.organization_id=c.organization_id AND ci.class_id=c.id) AS teachers,
+    (SELECT coalesce(json_agg(json_build_object('weekday',w.weekday,'time',to_char(w.starts_at,'HH24:MI'),'end',to_char(w.ends_at,'HH24:MI'))
+      ORDER BY w.weekday,w.starts_at),'[]') FROM platform.class_weekly_sessions w
+      WHERE w.organization_id=c.organization_id AND w.class_id=c.id) AS times
+    FROM platform.classes c JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE c.organization_id=${org} AND strpos(lower(c.name),lower(${search}))>0 ORDER BY c.name,c.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
  async detail(org: string, id: string) {
   const { rows: [item] } = await this.db.execute<{ capacity: number | null; studentCount: number }>(sql`
     SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,

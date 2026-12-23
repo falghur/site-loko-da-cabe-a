@@ -148,6 +148,7 @@ export function PortalAccessPage({ org, user }: { org: Organization; user: Ident
 
   return <div className="school-page stock-page school-portal-access">
     <PageHeading title="Acesso ao portal do aluno" description="Gerencie convites, contas e escopos do portal. Confirme a identidade e o vínculo escolar antes de emitir um convite; nenhum e-mail é enviado automaticamente." />
+    <div className="stock-actions"><a className="button" href={new URL('/portal/',import.meta.env.VITE_MARTIAL_ARTS_ORIGIN||'http://localhost:4322').href} target="_blank" rel="noopener noreferrer">Abrir Portal com login próprio</a></div>
     <SchoolTabs label="Administração do portal" idPrefix="portal-access" active={activeTab} onChange={setActiveTab}
       items={[{id:"invites",label:"Gerar convite"},{id:"accounts",label:"Contas e convites",count:query.data.accounts.length + query.data.invitations.length},{id:"requests",label:"Solicitações contratuais"}]}/>
     <SchoolTabPanel id="portal-access-panel-invites" tabId="portal-access-tab-invites" active={activeTab==="invites"}>

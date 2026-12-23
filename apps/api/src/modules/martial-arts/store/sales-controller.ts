@@ -34,11 +34,11 @@ export class AdminStoreSalesController {
 
   @Get()
   @Header('Cache-Control', 'no-store, private')
-  async list(@Req() request: AuthRequest, @Param('organizationId') raw: string, @Query('page') rawPage: unknown) {
+  async list(@Req() request: AuthRequest, @Param('organizationId') raw: string, @Query('page') rawPage: unknown, @Query('studentId') student:unknown) {
     const org = parse(uuid, raw);
     await this.access.authorize(request, org, 'martial_arts.store.sales.read');
     const page = parse(z.coerce.number().int().min(1).max(10000).default(1), rawPage);
-    return this.sales.list(org, page);
+    return this.sales.list(org, page,parse(z.uuid().optional(),student));
   }
 
   @Get('summary')

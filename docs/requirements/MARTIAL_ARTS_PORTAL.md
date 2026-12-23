@@ -1,10 +1,28 @@
 # Portal do aluno — operação (GOAL 15B.1)
 
+## Como se orientar no Portal
+
+No computador, use a coluna lateral. No celular, a barra inferior reúne **Início**, **Frequência**, **Evolução**, **Financeiro** e **Avisos**, conforme as permissões. Abra **Mais** no topo para acessar agenda, técnicas e rotinas, carteirinha, conquistas, eventos, certificados, perfil do aluno, loja, compras e conta quando disponíveis. O avatar abre a conta e a saída da sessão. Responsáveis podem selecionar um dependente no cabeçalho e consultar os vínculos na seção **Acessos escolares** do Início.
+
+Em **Frequência**, o anel representa o mês corrente. O segundo seletor muda o histórico e o calendário. Um traço indica ausência de chamadas computadas. Um dia vazio indica somente que não há registro nessa consulta. Use **Mostrar mais** para consultar os registros anteriores.
+
+Em **Evolução**, escolha a modalidade para conferir a graduação, a permanência, a sequência cadastrada e as avaliações compartilhadas. Um nível sem correspondência na sequência não recebe a cor de uma faixa oficial. As abas preservam currículo, biblioteca e histórico. Os resultados dependem da avaliação do professor.
+
+Em **Financeiro**, abra uma cobrança para conferir os valores, pagamentos, eventuais descontos e estornos. **Minhas compras** leva ao histórico vinculado. Em **Avisos**, abra a informação pelo título. O filtro de não lidas e as ações de leitura são independentes do acesso ao destino.
+
+Consulte o [relatório e as capturas do redesign](../PORTAL_JORNADA.md).
+
+## Presença pelo Portal
+
+O QR fixo leva a `/portal/?presenca=1`. Entre com a conta do próprio aluno, confira turma, dia e horário e confirme a aula. Responsáveis não podem confirmar em nome do dependente. A confirmação exige matrícula e vínculo ativos, aula elegível, janela aberta, sessão do Portal e CSRF. Abrir o link sozinho não registra presença. Se não aparecer a aula esperada, consulte o professor. O sistema não pede localização.
+
+A Loja, quando disponível, usa o fluxo público de solicitação com retirada na escola. Acesso à conta e gerenciamento administrativo permanecem separados. Veja a [operação integrada](../SHEN_ADMIN.md).
+
 ## Jornada e comunidade no GOAL 20
 
 O início usa o perfil selecionado. A apresentação opcional guarda apenas a etapa no navegador, separada por conta e dependente. Nos perfis com escopo financeiro, o resumo considera a mensalidade em aberto de vencimento mais antigo do aluno. Os demais débitos ficam em Financeiro.
 
-Em **Minha graduação**, abra uma faixa e consulte os materiais disponíveis. Em **Técnicas e rotinas**, selecione modalidade, categoria e lista. O servidor revalida a autorização antes da operação. Salvar, consultar ou repetir um trecho não comprova domínio. O vídeo continua usando a reprodução privada. A leitura confirmada registra a revisão apresentada e não substitui assinatura ou autorização legal.
+Em **Evolução**, abra uma faixa e consulte os materiais disponíveis. Em **Técnicas e rotinas**, selecione modalidade, categoria e lista. O servidor revalida a autorização antes da operação. Salvar, consultar ou repetir um trecho não comprova domínio. O vídeo continua usando a reprodução privada. A leitura confirmada registra a revisão apresentada e não substitui assinatura ou autorização legal.
 
 Os convites pessoais podem ser revogados na biblioteca. A indicação, as perguntas e as pesquisas dependem de acesso pessoal adulto e matrícula ativa. O questionário de satisfação registra a identificação e não deve coletar dados médicos. Desafios mostram o total coletivo. Exportação da retrospectiva para menores permanece indisponível. Veja o [guia de comunicação](MARTIAL_ARTS_COMMUNICATION.md).
 

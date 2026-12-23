@@ -1,5 +1,9 @@
 # Financeiro escolar · GOAL 20
 
+## Recebimentos da Loja no painel integrado
+
+Acesse **Financeiro → Relatórios**. Pagamentos vinculados a cobrança entram pelos registros de pagamentos. Para quem também possui `martial_arts.store.sales.read`, entram ainda as vendas com método registrado e sem cobrança, pela data da venda. A reversão da venda direta usa a data do estorno. Os totais de recebimentos válidos excluem estornos. O caixa separa entradas e estornos. Esse cálculo inclui o histórico registrado e não gera lançamentos retroativos. Reservas e retiradas não são entradas. Nenhuma forma de pagamento externo é processada pelo painel.
+
 ## Leitura dos indicadores
 
 A visão executiva em Relatórios requer leitura de relatórios e pagamentos. O total de pessoas deduplica as matrículas ativas de hoje. A distribuição por modalidade pode incluir a mesma pessoa em duas modalidades. A distribuição por plano conta acordos. A mensalidade contratada soma uma vez cada acordo mensal vigente. Esses números atuais não simulam posições históricas.

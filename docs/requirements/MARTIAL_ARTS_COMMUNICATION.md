@@ -1,5 +1,7 @@
 # Comunicação e atendimento · GOAL 20
 
+No painel, abra **Comunicação**. Ative os avisos internos de eventos nas preferências se a escola desejar. O Portal usa os eventos publicados vigentes que o perfil pode consultar. A consulta revalida a elegibilidade e deduplica notificações por aluno e evento. A opção exige a migration 085 e começa desligada. Permanecem as preferências de alteração de aula e de participação em exame. A sincronização interna não envia WhatsApp ou e-mail.
+
 Use **Avisos e notificações do portal**. Escolha finalidade, título, mensagem e período. Para reutilizar um texto, selecione outro aviso da mesma audiência. O texto aceita as substituições literais `{{titulo}}` e `{{inicio}}`. Revise o público e o texto antes de publicar. A seleção por turma, graduação e modalidade exige vínculo acadêmico compatível. O servidor recalcula os destinatários na publicação. A contagem inclui vínculos por dependente. Agendamento controla quando o comunicado ficará visível. Processamento interno não comprova entrega externa.
 
 Responsáveis acadêmicos precisam de contato autorizado. O público financeiro exige acesso de cobrança do operador e pagadores com acesso financeiro válido. Use somente orientações gerais, sem valores individuais ou informações médicas. A leitura é do destinatário autenticado. A abertura de WhatsApp em um atendimento é uma ação manual e não confirma envio nem leitura.

@@ -1,3 +1,4 @@
+import {useTrainingFilter} from "./context";
 import { Modal } from "../../components/modal";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,6 +44,7 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
   const [discipline, setDiscipline] = useState("");
   const [graduation, setGraduation] = useState("");
   const [classId, setClassId] = useState("");
+  const filter=useTrainingFilter();
   const [stateFilter, setStateFilter] = useState("");
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,6 +55,7 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
   const graduations = (options.data?.graduations ?? []).filter(item => item.disciplineId === discipline);
   const classes = (options.data?.classes ?? []).filter(item => item.disciplineId === discipline);
   const filtered = (list.data?.items ?? []).filter(item => {
+    if(filter.active&&!item.targets.some(t=>filter.match(t.disciplineId,t.graduationId)))return false;
     const query = search.trim().toLocaleLowerCase("pt-BR");
     return !query || [item.title, item.description, ...item.targets.map(target => `${target.disciplineName ?? ""} ${target.graduationName ?? ""} ${target.className ?? ""}`)]
       .some(value => value.toLocaleLowerCase("pt-BR").includes(query));
@@ -127,10 +130,11 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
 
   return <main className="school-page routine-reference">
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
-    <PageHeading title="Rotinas de treino" description="Organize exercícios ordenados e o público autorizado. A conclusão de treinos no portal continua autorrelatada e não substitui registros oficiais."
+    <PageHeading title="Rotinas marciais" description="Organize exercícios ordenados e o público autorizado. A conclusão de treinos no portal continua autorrelatada e não substitui registros oficiais."
       actions={<Button className="primary" onClick={createNew}>Nova rotina</Button>} />
     {notice && <p role="status" aria-live="polite">{notice}</p>}
 
+    {options.data&&filter.controls(options.data.disciplines,options.data.graduations)}
     <div className="school-tab-panel">
       {preview && <section className="school-panel">
         <div className="school-section-heading"><div><h2>Prévia de acesso</h2><p>{preview.studentCount} aluno(s) atendem hoje aos critérios de <strong>{preview.title}</strong>.</p></div><Button onClick={() => setPreview(null)}>Fechar</Button></div>
@@ -142,7 +146,7 @@ export function TrainingRoutinesPage({ org, user }: { org: Organization; user: I
           <label>Buscar rotina<Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Título, descrição ou público" /></label>
           <label>Estado<Select value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="">Todas</option><option value="draft">Rascunhos</option><option value="published">Publicadas</option><option value="archived">Arquivadas</option></Select></label>
         </div>
-        {filtered.length ? <SchoolTable label="Rotinas de treino" columns={["Rotina", "Estado", "Público autorizado", "Etapas", "Ações"]}>
+        {filtered.length ? <SchoolTable label="Rotinas marciais" columns={["Rotina", "Estado", "Público autorizado", "Etapas", "Ações"]}>
           {filtered.map((item, index) => <tr key={item.id}>
             <td><strong>{item.title}</strong><small>{item.estimatedMinutes ? `${item.estimatedMinutes} min · ` : ""}{item.weeklyFrequency ? `${item.weeklyFrequency}× por semana` : "Frequência não definida"}</small></td>
             <td><SchoolStatus tone={tone(item.state)}>{routineStates[item.state]}</SchoolStatus></td>

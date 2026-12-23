@@ -1,3 +1,4 @@
+import {creditObligations} from "../attendance/credit-query.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { sql } from "@platform/database";
 import type { z } from "zod";
@@ -194,17 +195,15 @@ export class Achievements {
         AND p.promotion_date<=${student.today}::date
       ORDER BY p.promotion_date DESC,p.created_at DESC LIMIT 100`);
     const {rows:years}=await this.db.execute(sql`
-      WITH milestones AS (
-        SELECT s.session_date AS day,'classes' AS kind FROM platform.attendance a
-        JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id
-        WHERE a.organization_id=${org} AND a.student_id=${studentId} AND a.status IN ('present','late') AND s.status='scheduled'
+      ${creditObligations(org,studentId)}, milestones AS (
+        SELECT "creditDate" AS day,'classes' AS kind FROM obligations WHERE status IN ('present','late')
         UNION ALL SELECT promotion_date,'promotions' FROM platform.progression_events
         WHERE organization_id=${org} AND student_id=${studentId} AND event_type NOT IN ('initial','correction')
         UNION ALL SELECT start_date,'starts' FROM platform.enrollments WHERE organization_id=${org} AND student_id=${studentId}
         UNION ALL SELECT (e.starts_at AT TIME ZONE coalesce(settings.timezone,'America/Sao_Paulo'))::date,'events'
         FROM platform.school_event_registrations r JOIN platform.school_events e ON e.organization_id=r.organization_id AND e.id=r.event_id
         LEFT JOIN platform.school_settings settings ON settings.organization_id=e.organization_id
-        WHERE r.organization_id=${org} AND r.student_id=${studentId} AND r.attendance_status='present' AND e.state IN ('published','completed')
+        WHERE r.organization_id=${org} AND r.student_id=${studentId} AND r.status='confirmed' AND r.attendance_status='present' AND e.starts_at<=now() AND e.state IN ('published','completed')
         UNION ALL SELECT a.assessed_on,'techniques' FROM platform.student_assessments a
         WHERE a.organization_id=${org} AND a.student_id=${studentId} AND a.published AND a.curriculum_id IS NOT NULL
         AND a.results->>a.item_id::text='Domínio confirmado'

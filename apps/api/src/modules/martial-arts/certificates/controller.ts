@@ -8,7 +8,7 @@ import { SchoolErrors } from "../content/controller.js";
 import { uuid } from "../content/contracts.js";
 import { PortalAuth } from "../portal/auth.service.js";
 import { PortalErrors } from "../portal/controller.js";
-import { issuanceInput, revocationInput, templateInput } from "./contracts.js";
+import { receiptInput, revocationInput, templateInput } from "./contracts.js";
 import { SchoolCertificates } from "./service.js";
 
 function portalOrigin(request: AuthRequest) {
@@ -78,10 +78,36 @@ export class AdminSchoolCertificatesController {
     const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.certificates.manage", true);
     return this.certificates.saveTemplate(org, actor, parse(uuid, rawId), parse(templateInput, body));
   }
+  @Get("receipts") @Header("Cache-Control","private, no-store")
+  async receipts(@Req() req:AuthRequest,@Param("organizationId") raw:string,@Query() query:unknown){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.certificates.read");
+    const {studentId,term,page}=parse(z.strictObject({studentId:uuid.optional(),term:z.string().trim().max(100).default(""),page:z.coerce.number().int().min(1).max(10000).default(1)}),query);
+    const exams=await this.access.authorize(req,org,"martial_arts.exams.read").then(()=>true).catch((e:unknown)=>{
+      if(e instanceof ForbiddenException)return false;
+      throw e;
+    });
+    const levels=exams&&await this.access.authorize(req,org,"martial_arts.graduation.read").then(()=>true).catch((e:unknown)=>{
+      if(e instanceof ForbiddenException)return false;
+      throw e;
+    });
+    return this.certificates.receipts(org,studentId,term,page,exams,levels);
+  }
+
+  @Post("receipts")
+  async receipt(@Req() req:AuthRequest,@Param("organizationId") raw:string,@Body() body:unknown){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.certificates.read");
+    const actor=await this.access.authorize(req,org,"martial_arts.certificates.manage",true);
+    const input=parse(receiptInput,body);
+    if(input.kind==="exam")await this.access.authorize(req,org,"martial_arts.exams.read");
+    return this.certificates.recordReceipt(org,actor,input);
+  }
+
   @Post("issue")
-  async issue(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
-    const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.certificates.manage", true);
-    return this.certificates.issue(org, actor, parse(issuanceInput, body));
+  async issue(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
+    await this.access.authorize(request,parse(uuid,raw),"martial_arts.certificates.manage",true);
+    throw new ForbiddenException("Emissão desativada. Registre apenas o recebimento.");
   }
   @Put(":id/revoke")
   async revoke(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("id") rawId: string, @Body() body: unknown) {

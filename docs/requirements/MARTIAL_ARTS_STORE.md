@@ -1,8 +1,14 @@
 # Loja Martial Arts
 
+## Operação integrada
+
+Loja abre em Produtos. Acesse Categorias e Estoque pelo catálogo. Em Pedidos, confira a reserva, registre manualmente o pagamento externo e confirme a retirada quando ela ocorrer. Com a migration 086, registrar pagamento usa `awaitPickup=true`. A venda baixa o estoque na transação e o pedido fica pronto. A retirada grava autoria e horário e conclui o pedido. Não crie uma segunda venda no balcão. Para desfazer pagamento de pedido pronto, use o estorno autorizado da venda.
+
+O método anterior sem `awaitPickup` continua disponível para conclusão conjunta. Antes da atualização do banco, a interface apresenta a operação conjunta. A identidade de um comprador público não é deduzida de seu telefone.
+
 ## Integração com o caixa no GOAL 20
 
-O indicador da loja é a parcela das entradas registradas em cobranças do tipo loja. Não some novamente pedidos, vendas ou reservas. Confira a data de pagamento e a data de estorno separadamente. O pedido mantém o fluxo de retirada e as notificações já configuradas. Consulte [limites de cobertura do caixa](MARTIAL_ARTS_FINANCE.md).
+O indicador inclui pagamentos de cobranças do tipo loja. Para quem pode consultar vendas, também inclui vendas pagas sem cobrança vinculada e com método registrado. Não some novamente pedidos, vendas ou reservas. Confira a data de pagamento e a data de estorno separadamente. O pedido mantém o fluxo de retirada e as notificações já configuradas. Consulte [limites de cobertura do caixa](MARTIAL_ARTS_FINANCE.md).
 
 Acesse [a loja no painel local](http://admin.localhost:5173/martial-arts/store) e [a vitrine local](http://localhost:4322/loja/). A vitrine usa `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` e começa fechada. A escola precisa estar publicada para a vitrine abrir.
 

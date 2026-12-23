@@ -1,4 +1,5 @@
 import { videoChapters } from "../lib/video-chapters";
+import bukanShield from "./bukan/shield.webp";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import "../styles/training-shelf.css";
 
@@ -125,7 +126,7 @@ export function TrainingShelf({data,student,csrf,canRecord,finance,markdown,rout
   return <section className="training-shelf" aria-label="Técnicas e rotinas">
     {requested&&!initial&&!current&&!data.items.some(i=>i.id===requested)&&<p role="status">Conteúdo indisponível para este acesso.</p>}
     <header className="study-identity">
-      {/krav|bukan/i.test(active.name)?<img src="/branding/krav-maga-bukan-vertical.webp" alt="" width="54" height="62"/>:
+      {/krav|bukan/i.test(active.name)?<img src={bukanShield.src} alt="" width="54" height="62"/>:
        /shen.?zhen|kung.?fu/i.test(active.name)&&<><img className="portal-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" width="54" height="54" alt=""/><img className="portal-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" width="54" height="54" alt=""/></>}
       <div><strong>{active.name}</strong><small>{data.levels.find(l=>l.disciplineId===discipline&&l.current)?.name}</small></div>
     </header>

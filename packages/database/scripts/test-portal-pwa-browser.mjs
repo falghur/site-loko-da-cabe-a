@@ -51,9 +51,16 @@ try {
     fetch("/api/portal/financial").then(() => true, () => false));
   assert.equal(offlineAPI, false);
   await context.setOffline(false);
-  await page.goto(origin + "/");
-  assert.equal(await page.locator('link[rel="manifest"]').count(), 0);
-  assert.equal(await page.evaluate(() => navigator.serviceWorker.controller === null), true);
+  // The school now has a separate public PWA. Neither manifest nor worker may leak across scopes.
+  const home = await page.goto(origin + "/");
+  assert.equal(home.status(), 200);
+  const publicManifest = await page.locator('link[rel="manifest"]').getAttribute("href");
+  assert.equal(publicManifest, "/escola.webmanifest");
+  assert.notEqual(publicManifest, manifestLink);
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/escola-sw.js");
+  await page.goto(origin + "/portal/login/");
+  assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), scope);
+  assert.equal(await page.evaluate(() => new URL(navigator.serviceWorker.controller.scriptURL).pathname.startsWith("/portal/")), true);
   console.log("PWA Chromium: manifest, icon dimensions, portal scope, allowlisted cache and generic offline fallback passed.");
 } finally {
   await browser?.close();

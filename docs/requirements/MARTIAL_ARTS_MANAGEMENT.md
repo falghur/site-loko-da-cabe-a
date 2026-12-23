@@ -1,5 +1,13 @@
 # Martial Arts — estado da gestão escolar
 
+## Painel integrado
+
+A [matriz administrativa](../SHEN_ADMIN.md) substitui os caminhos de navegação das seções históricas abaixo. Por padrão, a escola mostra apenas destinos autorizados. Alunos reúne fichas, solicitações de cadastro e interessados. A importação fica na lista. Para agendar aula experimental, informe turma ativa e o início de uma aula válida. Comparecimento e conversão continuam sendo ações distintas. Turmas agrupa os horários de cada turma e permite abrir matrículas, presenças e acompanhamento técnico.
+
+Treinamento preserva modalidade e faixa entre Currículos, Conteúdos e Rotinas marciais. Configurações reúne Equipe, Modalidades e graduações. A ficha concentra o acesso ao histórico do aluno. Em Eventos, use Exames e Recebimentos. Registre o recebimento somente após confirmação, sem emitir ou enviar documentos. As referências anteriores a emissão pertencem ao histórico do sistema.
+
+Em Presenças, configure a chamada automática e os minutos anteriores ao início e posteriores ao fim. A ativação vale para novas aulas. Confira exceções da agenda, sessões remarcadas, justificativas e correções na própria central. A marcação manual continua disponível. O código fixo pode ser compartilhado e exige conferência da equipe em caso de dúvida.
+
 ## Operação escolar no GOAL 20
 
 - Em **Presenças**, use Hoje, selecione a sessão e confira os alunos previstos. O mapa agrupa as chamadas do período. Reposições dão crédito na obrigação original e têm contagem operacional própria. Evite somar esses totais. Selecione a turma para conferir as ausências efetivamente marcadas sem reposição e ajustar o limite. Uma chamada em branco não cria falta.

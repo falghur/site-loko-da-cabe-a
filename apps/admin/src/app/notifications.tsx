@@ -85,3 +85,24 @@ export function Notifications({ org, userId }: { org: Organization; userId: stri
     </Modal>}
   </>;
 }
+
+export function SchoolPending({org,userId}:{org:Organization;userId:string}){
+ const root="/admin/martial-arts/"+org.id;
+ const q=useQuery({queryKey:["admin-notifications",userId,org.id],staleTime:30000,
+  queryFn:async({signal})=>feed.parse(await(await adminRequest(root+"/dashboard/notifications",{signal})).json())});
+ const stock=useQuery({queryKey:["school",userId,org.id,"attention-stock"],enabled:org.permissions.includes("martial_arts.store.inventory.read"),
+  queryFn:async({signal})=>z.object({lowStock:z.number(),outOfStock:z.number()}).parse(await(await adminRequest(root+"/store/inventory/summary",{signal})).json())});
+ const canMonitor=org.permissions.includes("martial_arts.graduation.manage")&&org.permissions.includes("martial_arts.exams.read")&&
+  (org.permissions.includes("martial_arts.content.manage")||org.permissions.includes("martial_arts.training.assigned.manage"));
+ const monitor=useQuery({queryKey:["exam-notices",userId,org.id],enabled:canMonitor,gcTime:0,retry:false,
+  queryFn:async({signal})=>z.object({met:z.number(),unknown:z.number()}).parse(await(await adminRequest(root+"/curricula/assessment/attention",{signal})).json())});
+ const missing=stock.data?.outOfStock??0,low=stock.data?.lowStock??0;
+ if(!monitor.data?.met&&!monitor.data?.unknown&&!q.data?.length&&!missing&&!low&&!q.isError&&!stock.isError)return null;
+ return <section className="school-panel"><h2>Pendências da escola</h2>
+ {(q.isError||stock.isError)&&<p role="alert">Algumas pendências não puderam ser consultadas.</p>}
+ <div className="stock-actions">{q.data?.map(item=><Link key={item.source} className="button" to={destinations[item.source][1]}>{destinations[item.source][0]} · {item.total}</Link>)}
+ {!!monitor.data?.met&&<Link className="button" to="/martial-arts/curricula?aba=exames&criterios=met">Critérios objetivos cumpridos · {monitor.data.met}</Link>}
+ {!!monitor.data?.unknown&&<Link className="button" to="/martial-arts/curricula?aba=exames&criterios=unknown">Conferir dados para exames · {monitor.data.unknown}</Link>}
+ {(missing>0||low>0)&&<Link className="button" to="/martial-arts/store/inventory">Estoque baixo · {low} · Indisponíveis · {missing}</Link>}</div>
+ </section>
+}

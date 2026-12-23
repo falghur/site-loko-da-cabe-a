@@ -5,7 +5,6 @@ import PhotoGallery from '../components/PhotoGallery.astro';
 import ArrowRight from '@lucide/astro/icons/arrow-right';
 import Base from '../layouts/Base.astro';
 import ContentState from '../components/ContentState.astro';
-import CrossPromotion from '../components/CrossPromotion.astro';
 import PublicSchedule from '../components/PublicSchedule.astro';
 import VideoGallery from '../components/VideoGallery.astro';
 import { loadContent, loadCrossPromotion, loadVideos } from '../lib/live';
@@ -119,7 +118,6 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId &&
   </section>}
 
   </>)}
-  <CrossPromotion promotion={promotion} />
   <div class="section invitation-wrap">
     <section class="trial-banner" aria-labelledby="home-contact">
       {data?.sectionImages.trialClass && <img src={`/media/${data.sectionImages.trialClass.id}/main`} alt="" loading="lazy" decoding="async"/>}

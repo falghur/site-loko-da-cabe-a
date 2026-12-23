@@ -95,6 +95,9 @@ export class StoreSales {
         WHERE organization_id = ${org} AND id = ${id}
       `);
       if (!sale) throw new NotFoundException('Venda não encontrada.');
+      await tx.execute(sql`UPDATE platform.store_orders SET status='cancelled',revision=revision+1
+        WHERE organization_id=${org} AND status='ready' AND reservation_expires_at IS NULL
+        AND id=(SELECT order_id FROM platform.store_sales WHERE organization_id=${org} AND id=${id})`);
       const { rows: [reversal] } = await tx.execute(sql`
         INSERT INTO platform.store_sale_reversals (organization_id, sale_id, actor_id, reason)
         VALUES (${org}, ${id}, ${actor}, ${reason})
@@ -137,11 +140,11 @@ export class StoreSales {
     });
   }
 
-  async list(org: string, page: number) {
+  async list(org: string, page: number, studentId?:string) {
     const { rows } = await this.database.connections.martialArts.db.execute(sql`
       SELECT id, order_id AS "orderId", student_id AS "studentId", charge_id AS "chargeId",
         net_cents AS "netCents", created_at AS "createdAt"
-      FROM platform.store_sales WHERE organization_id = ${org}
+      FROM platform.store_sales WHERE organization_id = ${org} AND (${studentId??null}::uuid IS NULL OR student_id=${studentId??null})
       ORDER BY created_at DESC, id LIMIT 21 OFFSET ${(page - 1) * 20}
     `);
     return { items: rows.slice(0, 20), page, hasNext: rows.length > 20 };
@@ -166,14 +169,31 @@ export class StoreSales {
     return sale;
   }
 
-  async convertPaidOrder(org: string, orderId: string, actor: string, revision: number, paymentMethod: string) {
+  async pickup(org:string,orderId:string,actor:string,revision:number){
+    return this.database.connections.martialArts.db.transaction(async tx=>{
+      const {rows:[row]}=await tx.execute(sql`SELECT o.status,o.revision FROM platform.store_orders o
+       JOIN platform.store_sales s ON s.organization_id=o.organization_id AND s.order_id=o.id
+       WHERE o.organization_id=${org} AND o.id=${orderId} AND o.reservation_expires_at IS NULL FOR UPDATE OF o`);
+      if(row?.status==='completed')return {completed:true};
+      if(row?.status!=='ready'||row.revision!==revision)throw new ConflictException("Pedido alterado ou indisponível.");
+      await tx.execute(sql`INSERT INTO platform.store_order_pickups(organization_id,order_id,actor_id)
+        VALUES (${org},${orderId},${actor})`);
+      await tx.execute(sql`UPDATE platform.store_orders SET status='completed',revision=revision+1
+       WHERE organization_id=${org} AND id=${orderId}`);
+      return {completed:true};
+    });
+  }
+
+  async convertPaidOrder(org: string, orderId: string, actor: string, revision: number, paymentMethod: string,awaitPickup=false) {
     const db = this.database.connections.martialArts.db;
     return db.transaction(async tx => {
-      const { rows: [order] } = await tx.execute<{ revision: number; status: string; valid: boolean }>(sql`
-        SELECT revision, status, coalesce(reservation_expires_at > now(), false) AS valid
+      const { rows: [order] } = await tx.execute<{ revision: number; status: string; valid: boolean; supported:boolean }>(sql`
+        SELECT revision, status, coalesce(reservation_expires_at > now(), false) AS valid,
+          to_regclass('platform.store_order_pickups') IS NOT NULL AS supported
         FROM platform.store_orders WHERE organization_id = ${org} AND id = ${orderId} FOR UPDATE
       `);
-      if (order?.status === 'completed') {
+      if (order && awaitPickup && !order.supported) throw new ConflictException('A retirada em duas etapas requer a atualização do sistema.');
+      if (order?.status === 'completed'||order?.status==='ready') {
         const { rows: [existing] } = await tx.execute(sql`
           SELECT id, net_cents AS "netCents" FROM platform.store_sales WHERE organization_id = ${org} AND order_id = ${orderId}
         `);
@@ -200,7 +220,7 @@ export class StoreSales {
       `);
       await this.recordItems(tx, org, sale.id, actor, items, true);
       await tx.execute(sql`
-        UPDATE platform.store_orders SET status = 'completed', reservation_expires_at = NULL, revision = revision + 1
+        UPDATE platform.store_orders SET status = ${awaitPickup?'ready':'completed'}, reservation_expires_at = NULL, revision = revision + 1
         WHERE organization_id = ${org} AND id = ${orderId}
       `);
       return sale;

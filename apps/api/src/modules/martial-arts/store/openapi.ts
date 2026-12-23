@@ -114,7 +114,10 @@ export const storeOpenApi = {
     post: operation('Confirmar, cancelar ou liberar reserva vencida', 'martial_arts.store.orders.manage', { mutation: true, body: true, parameters: [id('id')] }),
   },
   [`${admin}/orders/{id}/complete`]: {
-    post: operation('Concluir pedido e registrar venda', ['martial_arts.store.orders.manage', 'martial_arts.store.sales.manage', 'martial_arts.store.payments.record'], { mutation: true, body: true, parameters: [id('id')] }),
+    post: operation('Registrar venda e pagamento do pedido. Com awaitPickup, aguardar a retirada', ['martial_arts.store.orders.manage', 'martial_arts.store.sales.manage', 'martial_arts.store.payments.record'], { mutation: true, created:true, body: true, parameters: [id('id')] }),
+  },
+  [`${admin}/orders/{id}/pickup`]: {
+    post: operation('Confirmar retirada presencial do pedido pago', 'martial_arts.store.orders.manage', { mutation:true, created:true, body:true, parameters:[id('id')] }),
   },
   [`${admin}/sales`]: {
     get: operation('Listar vendas da loja', 'martial_arts.store.sales.read', { parameters: [page] }),

@@ -1,3 +1,4 @@
+import {schoolReceipts} from "./receipts.js";
 import type {batchInput,expenseInput,cashPeriod} from './contracts.js';
 import {ConflictException,Inject,Injectable} from '@nestjs/common';import {sql} from '@platform/database';import type {z} from 'zod';import {DatabaseService} from '../../../core/database/database.service.js';import type {planInput,planLifecycleInput,assignmentInput,chargeInput,chargeCorrectionInput,generateInput,paymentInput,reversalInput,familyGroupInput,familyMembersInput} from './contracts.js';import {planQuery} from './contracts.js';
 import type { MartialTransaction } from '../database-types.js';
@@ -183,7 +184,7 @@ type Plan=z.infer<typeof planInput>;type PlanQuery=z.infer<typeof planQuery>;typ
    if(!result)throw new ConflictException("Data futura ou revisão desatualizada.");
    return result;
  }
- async cash(org:string,period:z.infer<typeof cashPeriod>){
+ async cash(org:string,period:z.infer<typeof cashPeriod>,includeDirectSales=false){
    const {from,to}=period;
    const {rows:[summary]}=await this.db.execute(sql`
      WITH clock AS (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS today), versions AS (
@@ -193,10 +194,9 @@ type Plan=z.infer<typeof planInput>;type PlanQuery=z.infer<typeof planQuery>;typ
        FROM platform.expense_versions WHERE organization_id=${org}
      ), paid AS (SELECT * FROM versions WHERE rank=1 AND date::date BETWEEN ${from} AND ${to}),
      receipts AS (
-       SELECT p.payment_date,(p.reversed_at AT TIME ZONE 'America/Sao_Paulo')::date AS reversed_on,p.amount_cents,c.kind,p.payment_date BETWEEN ${from} AND ${to} AS entered,
+       SELECT p.payment_date,(p.reversed_at AT TIME ZONE 'America/Sao_Paulo')::date AS reversed_on,p.amount_cents,p.kind,p.payment_date BETWEEN ${from} AND ${to} AS entered,
          (p.reversed_at AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${from} AND ${to} AS reversed
-       FROM platform.payments p JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id
-       WHERE p.organization_id=${org}
+       FROM (${schoolReceipts(org,includeDirectSales)}) p
      ), balances AS (
        SELECT c.*,c.original_cents-c.discount_cents-coalesce((SELECT sum(amount_cents) FROM platform.payments
        WHERE organization_id=${org} AND charge_id=c.id AND reversed_at IS NULL),0) AS remaining
@@ -451,15 +451,14 @@ type Plan=z.infer<typeof planInput>;type PlanQuery=z.infer<typeof planQuery>;typ
   });
  }
  async cancel(org:string,id:string,actor:string,v:Reversal){return this.db.transaction(async tx=>{const {rows:[charge]}=await tx.execute(sql`SELECT revision,cancelled_at,kind FROM platform.charges WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(!charge||charge.cancelled_at||Number(charge.revision)!==v.revision)throw new ConflictException('Cobrança ausente, cancelada ou alterada.');if(charge.kind==='store')throw new ConflictException('Cancele a compra pelo fluxo de vendas da loja.');const {rows:[paid]}=await tx.execute(sql`SELECT 1 FROM platform.payments WHERE organization_id=${org} AND charge_id=${id} AND reversed_at IS NULL LIMIT 1`);if(paid)throw new ConflictException('Estorne os pagamentos antes de cancelar a cobrança.');await tx.execute(sql`UPDATE platform.charges SET cancelled_at=now(),cancellation_reason=${v.reason},revision=revision+1 WHERE organization_id=${org} AND id=${id}`);await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type) VALUES (${org},${actor},'charge',${id},'cancelled')`);return {revision:v.revision+1};});}
- async report(org:string,from:string,to:string,asOf:string,kind?:string){
+ async report(org:string,from:string,to:string,asOf:string,kind?:string,includeDirectSales=false){
   const {rows:[totals]}=await this.db.execute(sql`WITH paid AS (SELECT charge_id,sum(amount_cents) FILTER (WHERE reversed_at IS NULL) AS amount FROM platform.payments WHERE organization_id=${org} GROUP BY charge_id),balances AS (SELECT c.original_cents-c.discount_cents-COALESCE(p.amount,0) AS balance,c.due_date,c.cancelled_at,c.created_at FROM platform.charges c LEFT JOIN paid p ON p.charge_id=c.id WHERE c.organization_id=${org} AND (${kind??null}::text IS NULL OR c.kind=${kind??null})) SELECT COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL),0)::text AS outstanding,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date<${asOf}::date),0)::text AS overdue,COALESCE(sum(balance) FILTER (WHERE cancelled_at IS NULL AND due_date>=${asOf}::date),0)::text AS "expectedReceivables",count(*) FILTER (WHERE cancelled_at IS NOT NULL)::int AS "cancelledCharges" FROM balances`);
   const {rows:[received]}=await this.db.execute(sql`
     WITH filtered AS (
-      SELECT p.payment_date,c.kind,p.amount_cents
-      FROM platform.payments p
-      JOIN platform.charges c ON c.organization_id=p.organization_id AND c.id=p.charge_id
-      WHERE p.organization_id=${org} AND p.reversed_at IS NULL AND p.payment_date BETWEEN ${from}::date AND ${to}::date
-        AND (${kind??null}::text IS NULL OR c.kind=${kind??null})
+      SELECT p.payment_date,p.kind,p.amount_cents
+      FROM (${schoolReceipts(org,includeDirectSales)}) p
+      WHERE p.reversed_at IS NULL AND p.payment_date BETWEEN ${from}::date AND ${to}::date
+        AND (${kind??null}::text IS NULL OR p.kind=${kind??null})
     ), monthly AS (
       SELECT to_char(payment_date,'YYYY-MM') AS month,sum(amount_cents)::text AS "receivedCents"
       FROM filtered GROUP BY 1

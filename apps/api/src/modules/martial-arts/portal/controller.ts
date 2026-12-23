@@ -1,3 +1,5 @@
+import {StoreCatalog} from "../store/catalog.js";
+import {AttendanceWindows} from '../attendance/windows.js';
 import {studentInput} from "../training-library/community.js";
 import {CurricularAssessments} from "../academic-assessments/curricular.js";
 import {Curricula} from "../training-library/curricula.js";
@@ -278,7 +280,7 @@ export class PublicStudentCardController {
 @Controller("portal")
 @UseFilters(PortalErrors)
 export class PortalController {
-  constructor(@Inject(PortalAuth) private readonly auth: PortalAuth, @Inject(PortalAnnouncements) private readonly announcements: PortalAnnouncements,
+  constructor(@Inject(StoreCatalog) private readonly store:StoreCatalog,@Inject(AttendanceWindows) private readonly windows:AttendanceWindows,@Inject(PortalAuth) private readonly auth: PortalAuth, @Inject(PortalAnnouncements) private readonly announcements: PortalAnnouncements,
     @Inject(CurricularAssessments) private readonly curricularAssessments: CurricularAssessments,
     @Inject(Curricula) private readonly curricula: Curricula,
     @Inject(TrainingLibrary) private readonly trainingLibrary: TrainingLibrary,
@@ -475,7 +477,8 @@ export class PortalController {
   async me(@Req() request: AuthRequest) {
     const secure = bridge(request);
     const { row, csrf: token } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
-    return { user: { id: row.userId, name: row.name, email: row.email, username: row.username }, csrf: token };
+    const {enabled}=await this.store.settings(await this.auth.organizationId());
+    return { user: { id: row.userId, name: row.name, email: row.email, username: row.username }, csrf: token,storeEnabled:enabled===true };
   }
 
   @Post("auth/logout") @Header("Cache-Control", "no-store, private") @HttpCode(204)
@@ -573,6 +576,23 @@ export class PortalController {
   async academic(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
     const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
     return this.auth.academic(row.userId, parse(uuid, rawId));
+  }
+
+  @Get("dependents/:studentId/check-in") @Header("Cache-Control","no-store, private")
+  async choices(@Req() request:AuthRequest,@Param("studentId") raw:string){
+    const secure=bridge(request),student=parse(uuid,raw);
+    const {row}=await this.auth.session(cookie(request,portalCookie(secure,"session")));
+    const org=await this.auth.checkInStudent(row.userId,student);
+    return this.windows.options(org,student);
+  }
+
+  @Post("dependents/:studentId/check-in/confirm") @Header("Cache-Control","no-store, private")
+  async checkIn(@Req() request:AuthRequest,@Param("studentId") raw:string,@Body() body:unknown){
+    const secure=bridge(request,true),student=parse(uuid,raw);
+    const {row,csrf:token}=await this.auth.session(cookie(request,portalCookie(secure,"session")));
+    csrf(request,token);
+    const org=await this.auth.checkInStudent(row.userId,student);
+    return this.windows.checkIn(org,student,row.userId,parse(z.strictObject({sessionId:uuid}),body).sessionId);
   }
 
   @Get("dependents/:studentId/attendance") @Header("Cache-Control", "no-store, private")

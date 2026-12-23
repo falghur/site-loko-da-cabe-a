@@ -3,11 +3,12 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { z } from 'zod';
 import { PageHeading } from '../../components/ui';
 import { adminRequest, type Identity, type Organization } from '../../lib/auth-api';
-import { SchoolBack, SchoolStatus, SchoolTable } from './school-ui';
+import { SchoolStatus, SchoolTable } from './school-ui';
 
 const order = z.object({ id: z.uuid(), availabilityInquiry: z.boolean(), customerName: z.string(), phone: z.string(), status: z.string(), revision: z.number(), reservationExpiresAt: z.string().nullable() });
 const listing = z.object({ items: z.array(order), hasNext: z.boolean() });
 const detail = order.extend({
+  linkedSale:z.boolean(), pickupSupported:z.boolean(),
   email: z.string().nullable(), message: z.string().nullable(), notes: z.string(),
   items: z.array(z.object({ id: z.uuid(), name: z.string(), quantity: z.number().int().positive(), unitCents: z.string().regex(/^\d+$/), attributes: z.record(z.string(), z.string()) })),
 });
@@ -38,7 +39,9 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
       adminRequest(root + '/' + id + path, {
         method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': user.csrf }, body: JSON.stringify(body),
       }),
-    onSettled: () => cache.invalidateQueries({ queryKey: key }),
+    onSettled: () => Promise.all([cache.invalidateQueries({queryKey:key}),
+      ...['store-sales','store-overview','store-inventory'].map(k=>cache.invalidateQueries({queryKey:[k,user.id,org.id]})),
+      cache.invalidateQueries({queryKey:['admin-notifications',user.id,org.id]})]),
   });
   const active = current.data;
   const expires = active?.reservationExpiresAt;
@@ -46,7 +49,6 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
   const total = active?.items.reduce((sum, item) => sum + BigInt(item.unitCents) * BigInt(item.quantity), 0n) ?? 0n;
   return <section className="school-page stock-page school-store-page">
     <PageHeading title="Pedidos da loja" description="Consulte solicitações de retirada e disponibilidade, acompanhe o estado e acesse as ações permitidas." />
-    <SchoolBack to="/martial-arts/store">Voltar à loja</SchoolBack>
     <div className="school-panel stock-actions">
       <label>Buscar pedido<input value={search} maxLength={160} placeholder="Nome, telefone ou referência" onChange={event => { setSearch(event.target.value); setPage(1); }}/></label>
       <label>Situação<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
@@ -80,7 +82,10 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
         {can('orders.manage') && <fieldset disabled={change.isPending}>
           <legend>Gerenciar pedido</legend>
           {['new', 'in_progress'].includes(active.status) && <button onClick={() => change.mutate({ id: active.id, path: '/reservation', method: 'POST', body: { revision: active.revision, action: 'confirm' } })}>{active.availabilityInquiry ? 'Converter em pedido e reservar' : 'Confirmar e reservar'}</button>}
-          {!['completed', 'cancelled'].includes(active.status) && <button onClick={() => {
+          {active.status==="ready"&&active.linkedSale&&<button type="button" onClick={()=>{
+            if(confirm("Confirmar retirada presencial do pedido pago?"))change.mutate({id:active.id,path:"/pickup",method:"POST",body:{revision:active.revision}})
+          }}>Confirmar retirada</button>}
+          {!active.linkedSale&&!['completed', 'cancelled'].includes(active.status) && <button onClick={() => {
             if (window.confirm('Cancelar o pedido e liberar a reserva?')) change.mutate({ id: active.id, path: '/reservation', method: 'POST', body: { revision: active.revision, action: 'cancel' } });
           }}>Cancelar pedido</button>}
           {expired && <button type="button" onClick={() => change.mutate({
@@ -97,18 +102,19 @@ export function StoreOrders({ org, user }: { org: Organization; user: Identity }
               {active.status === 'new' && <option value="in_progress">Em atendimento</option>}
               {expires && !expired && <>
                 <option value="awaiting_payment">Aguardando pagamento</option>
-                <option value="ready">Pronto para retirada</option>
+                {active.status==="ready"&&<option value="ready">Pronto para retirada</option>}
               </>}
             </select></label>
             <button>Salvar pedido</button>
           </form>
           {expires && !expired && can('sales.manage') && can('payments.record') && <form className="stock-form" onSubmit={event => {
             event.preventDefault();
+            if(!confirm("Confirmar pagamento externo, registrar a venda e baixar o estoque?"))return;
             const paymentMethod = new FormData(event.currentTarget).get('paymentMethod');
-            change.mutate({ id: active.id, path: '/complete', method: 'POST', body: { revision: active.revision, paymentMethod } });
+            change.mutate({ id: active.id, path: '/complete', method: 'POST', body: { revision: active.revision, paymentMethod,awaitPickup:active.pickupSupported } });
           }}>
             <label>Forma de pagamento<select name="paymentMethod">{Object.entries(methods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <button>Registrar pagamento e concluir</button>
+            <button>{active.pickupSupported?'Registrar pagamento e liberar retirada':'Registrar pagamento e concluir retirada'}</button>
           </form>}
         </fieldset>}
         {change.isError && <p role="alert">{change.error instanceof Error ? change.error.message : 'Não foi possível atualizar.'}</p>}

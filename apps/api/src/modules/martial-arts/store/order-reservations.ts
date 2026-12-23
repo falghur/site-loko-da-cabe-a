@@ -10,7 +10,7 @@ export class OrderReservations {
     const { rows: [summary] } = await this.database.connections.martialArts.db.execute(sql`
       SELECT count(*) FILTER (WHERE status IN ('new', 'in_progress') AND NOT availability_inquiry)::int AS pending,
         count(*) FILTER (WHERE status IN ('new', 'in_progress') AND availability_inquiry)::int AS "availabilityInquiries",
-        count(*) FILTER (WHERE status = 'ready' AND reservation_expires_at > now())::int AS ready,
+        count(*) FILTER (WHERE status = 'ready' AND (reservation_expires_at IS NULL OR reservation_expires_at > now()))::int AS ready,
         count(*) FILTER (WHERE reservation_expires_at <= now())::int AS expired
       FROM platform.store_orders WHERE organization_id = ${organizationId}
     `);
@@ -33,6 +33,8 @@ export class OrderReservations {
   async detail(organizationId: string, orderId: string) {
     const { rows: [order] } = await this.database.connections.martialArts.db.execute(sql`
       SELECT o.id, o.availability_inquiry AS "availabilityInquiry", o.customer_name AS "customerName", o.phone, o.email, o.message, o.notes,
+        EXISTS(SELECT 1 FROM platform.store_sales s WHERE s.organization_id=o.organization_id AND s.order_id=o.id) AS "linkedSale",
+        to_regclass('platform.store_order_pickups') IS NOT NULL AS "pickupSupported",
         o.status, o.revision, o.created_at AS "createdAt", o.reservation_expires_at AS "reservationExpiresAt",
         coalesce((
           SELECT jsonb_agg(jsonb_build_object('id', i.sellable_id, 'name', i.name, 'sku', i.sku,
@@ -52,7 +54,7 @@ export class OrderReservations {
       WHERE organization_id = ${organizationId} AND id = ${orderId} AND revision = ${revision}
         AND (${status ?? null}::text IS NULL
           OR (${status ?? null} = 'in_progress' AND status IN ('new', 'in_progress'))
-          OR (${status ?? null} IN ('awaiting_payment', 'ready') AND status IN ('confirmed', 'awaiting_payment', 'ready')
+          OR ((${status ?? null}='awaiting_payment' OR (${status ?? null}='ready' AND status='ready')) AND status IN ('confirmed', 'awaiting_payment', 'ready')
             AND reservation_expires_at > now()))
       RETURNING id, status, revision, notes
     `);
@@ -69,7 +71,7 @@ export class OrderReservations {
         WHERE organization_id = ${organizationId} AND id = ${orderId} AND revision = ${revision}
         FOR UPDATE
       `);
-      if (!order || ['completed', 'cancelled'].includes(order.status)
+      if (!order || ['completed', 'cancelled'].includes(order.status) || (order.status==='ready'&&!order.reserved)
         || (action === 'expire' && !order.expired)
         || (action === 'confirm' && !['new', 'in_progress'].includes(order.status))) {
         throw new ConflictException('Pedido indisponível, já processado ou alterado.');

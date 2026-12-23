@@ -3,7 +3,8 @@ import { Notifications } from "./notifications";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LayoutDashboard, LogOut, Menu, Moon, Search, PanelLeft, Sun, Users, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { SchoolMenu, SchoolTabs } from "../modules/martial-arts/areas";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { mobileShortcuts, navigationGroups, searchKey } from "./navigation-groups";
 import { Button } from "../components/ui";
 import type { Identity, Organization } from "../lib/auth-api";
@@ -69,7 +70,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
   const groups = selected ? navigationGroups(selected.module.path, pages) : [];
   const links = [
     ...(selected ? [{ name: "Início", path: selected.module.path, Icon: LayoutDashboard }] : []),
-    ...(user.platformAdmin ? [{ name: "Usuários e acessos", path: "/usuarios", Icon: Users }] : []),
+    ...(user.platformAdmin && business !== "martial_arts" ? [{ name: "Usuários e acessos", path: "/usuarios", Icon: Users }] : []),
   ];
   const results = filter ? [
     ...links.filter(item => searchKey(item.name).includes(filter)),
@@ -92,13 +93,15 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
         <input type="search" value={query} placeholder="Buscar no menu" aria-label="Buscar no menu"
           onChange={event => setQuery(event.target.value)}/>
       </label>}
+      {selected && business === "martial_arts" ?
+        <SchoolMenu pages={school} filter={filter} close={()=>{setQuery("");close?.()}}/> : <>
       {filter && !results.length && <p className="menu-empty" role="status">Nenhuma página encontrada.</p>}
       {(filter ? results : links).map(({ name, path, Icon }) =>
         <NavLink key={path} to={path} end onClick={() => { setQuery(""); close?.(); }} title={name}>
           <Icon size={19} aria-hidden="true"/><span>{name}</span>
         </NavLink>)}
       {selected && !filter && <>
-        {groups.length > 0 && <span className="menu-heading">{business === "automotive" ? "Gestão de veículos" : "Gestão da escola"}</span>}
+        {groups.length > 0 && <span className="menu-heading">Gestão de veículos</span>}
         {groups.map(({ name, Icon, entries }) => {
           const key = selected.company.id + ":" + name;
           const containsRoute = entries.some(({ path }) => location.pathname === path || location.pathname.startsWith(path + "/"));
@@ -114,6 +117,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
             </div>}
           </div>;
         })}
+      </>}
       </>}
     </nav>
   );
@@ -194,6 +198,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
                 <Dropdown.Content className="account-menu" align="end" sideOffset={8}>
                   <Dropdown.Label className="account-label"><strong>{user.name}</strong><span>{user.email}</span></Dropdown.Label>
                   <Dropdown.Separator className="menu-separator" />
+                  {business==="martial_arts"&&user.platformAdmin&&<Dropdown.Item asChild><Link to="/usuarios" className="menu-item"><Users size={16}/>Usuários e acessos</Link></Dropdown.Item>}
                   <Dropdown.Item className="menu-item" disabled={busy} onSelect={onLogout}><LogOut size={16} /> Sair</Dropdown.Item>
                 </Dropdown.Content>
               </Dropdown.Portal>
@@ -207,6 +212,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
                 ? <NavLink to={activePage.path}>{activePage.name}</NavLink> : <span aria-current="page">{activePage.name}</span>}</>}
               {inventoryLeaf && activePage?.name !== inventoryLeaf && <><span aria-hidden="true">/</span><span aria-current="page">{inventoryLeaf}</span></>}
             </nav>}
+          {!busy&&activeModule?.path==="/martial-arts"&&business==="martial_arts"&&<SchoolTabs pages={school}/>}
           {children}
         </main>
       </div>

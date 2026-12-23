@@ -1,0 +1,19 @@
+.school-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--border);margin-bottom:1.25rem}
+.school-tabs a{display:inline-flex;align-items:center;text-decoration:none;padding:.55rem .8rem;min-height:44px;border-bottom:2px solid transparent;color:var(--muted-foreground);font-weight:600;font-size:.9rem}
+.school-tabs a:hover,.school-tabs a[aria-current]{color:var(--primary);border-color:currentColor}
+.school-return{margin-bottom:1rem}
+.school-tiles{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+.school-tiles a.stock-section{display:block;margin:0;color:inherit;text-decoration:none}
+.school-tiles a.stock-section:hover{border-color:var(--primary)}
+.school-tiles h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.65rem;overflow-wrap:anywhere}
+.school-tiles p{margin:.5rem 0;color:var(--muted-foreground);overflow-wrap:anywhere}
+@media(max-width:480px){.school-tabs a{font-size:.82rem;padding:.4rem .46rem}}
+
+.jm-results {display:grid;gap:.5rem;min-width:0;overflow-wrap:anywhere;padding-block:.65rem}
+.jm-results :is(select,textarea){max-width:100%;width:100%}
+.jm-results label,.jm-file summary {font-weight:600}
+.jm-file summary {cursor:pointer;padding-block:.7rem}
+.jm-results details {border-top:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+.stock-form .jm-check {display:flex;align-items:center;gap:.65rem;min-height:44px}
+.stock-form .jm-check input {width:1.1rem;height:1.1rem;flex:none}
+

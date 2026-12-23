@@ -112,6 +112,13 @@ export function Curriculum({ student, csrf, discipline }: { student: string; csr
   const study = (
     <section className="portal-card">
       <h3>Estudo dos materiais</h3>
+      {discipline&&error&&<p role="alert">{error}</p>}
+      {discipline&&next&&!next.ref&&<details><summary>{next.title}</summary><p>{next.notes}</p>
+        {plan&&data.canRecord&&<button className="j-link" onClick={()=>void open(plan,next)}>Registrar consulta</button>}
+      </details>}
+      {discipline&&next?.ref&&plan&&<button type="button" className="j-link" onClick={()=>void open(plan,next)}>
+        {next.kind==="routine"?"Ver rotina":"Continuar estudo"} · {next.title} →
+      </button>}
       {required.length ? (
         <>
           <p>

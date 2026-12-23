@@ -1,5 +1,23 @@
 # Estado do projeto
 
+## Shen Zhen Tao · Jornada Marcial Integrada · 23/12/2026
+
+Implementada e validada localmente em bases de teste. Minha evolução reúne requisitos, feedback compartilhado, marcos e períodos encerrados por modalidade. O Admin utiliza a ficha, a configuração de graduações, a preparação acessível por Exames e as pendências existentes. Sem promoção automática ou classificação técnica adicional. A revisão de critérios e o feedback usam a migration aditiva 087, aplicada somente em `martial_arts_test`.
+
+Passaram 31 testes unitários da API, 18 do Admin, oito roteiros PostgreSQL, dois fluxos Chromium, checks e builds dos três workspaces. Validadas oito larguras, concorrência de regras e avisos, reinício da API, revogação de acesso e exportação restrita. As projeções são consultadas sob demanda. A escola deve revisar os critérios e os históricos incompletos antes de autorizar a implantação. Homologação humana e ativação operacional pendentes. [Relatório, matriz individual, comandos e 21 imagens](JORNADA_MARCIAL.md).
+
+## Shen Zhen Tao · jornada do aluno
+
+Redesign local das cinco áreas do Portal, navegação responsiva, troca de perfil e organização da conta. A graduação só usa cor quando o nível está ligado à sequência oficial. O calendário exibe chamadas recebidas e o indicador continua mensal. Preservados os fluxos administrativos e os contratos de API. Nenhuma migration desta etapa.
+
+Astro check e build aprovados, 24 testes unitários da API e três roteiros Chromium aprovados, incluindo QR autenticado e separação de cache PWA. Inspeção das oito larguras nas páginas principais e capturas comparativas com dados sintéticos. Aprovação visual, dispositivos físicos e cobertura histórica integral pendentes. [Relatório, matriz e capturas](PORTAL_JORNADA.md).
+
+## Shen Zhen Tao · reorganização administrativa
+
+Painel escolar com doze entradas no perfil completo, gestão contextual, frequência automatizada opcional, QR fixo autenticado, recebimento textual de certificados, notificações internas de eventos e retirada presencial separada do pagamento. O caixa distingue vendas diretas de pagamentos de cobranças. As alterações escolares 083 a 086 estão validadas e aplicadas apenas em `martial_arts_test`. Não houve mudança de dados ou permissões operacionais.
+
+Checks e builds de API, Admin e site escolar passaram, além de 42 testes unitários, oito scripts PostgreSQL e cinco fluxos Chromium, incluindo 34 destinos em seis larguras. Aprovação visual e ativação operacional pendentes. O ClamAV local estava indisponível. Cobertura Automotive limitada ao código compartilhado e resposta HTTP da homepage. Consulte [matriz, contratos e limites da validação](SHEN_ADMIN.md).
+
 ## GOAL 21 · Guara Motors
 
 Expansão local de descoberta, estoque presencial, Radar, visitas, CRM, troca, propostas, fechamento, custos e publicação editorial. Core 023 e Automotive 020–021 aplicadas após validação isolada. Operação depende de permissões e curadoria. Homologação visual humana e implantação pendentes. GM-19 a GM-22 excluídas.

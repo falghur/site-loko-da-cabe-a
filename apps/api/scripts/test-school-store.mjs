@@ -67,6 +67,9 @@ try {
   assert.equal(charge.payments[0].amountCents, '4000');
   assert.equal((await sales.summary(org)).outstandingCents, '5000');
   assert.equal((await finance.report(org, '2000-01-01', '2099-01-01', '2099-01-01')).receivedStoreCents, '4000');
+  const interval={from:'2000-01-01',to:'2099-01-01'};
+  const received=async (allowed,kind='store')=>(await finance.report(org,interval.from,interval.to,interval.to,kind,allowed)).receivedCents;
+  assert.equal(await received(true),'4000');
   const reverse = () => sales.reverse(org, sale.id, actor, 'Devolução de teste');
   const outcomes = await Promise.allSettled([reverse(), reverse()]);
   assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
@@ -135,6 +138,12 @@ try {
   await orders.transition(org, remaining, actor, 1, 'confirm');
   const conversions = await Promise.all([1, 2].map(() => sales.convertPaidOrder(org, remaining, actor, 2, 'pix')));
   assert.equal(conversions[0].id, conversions[1].id);
+  assert.equal(await received(false),'0');
+  assert.equal(await received(true),conversions[0].netCents);
+  assert.equal(await received(true,'recurring'),'0');
+  const ledger=await finance.cash(org,interval,true);
+  assert.equal(BigInt(ledger.store),BigInt(conversions[0].netCents)+4000n);
+  assert.equal(ledger.reversals,'4000');
   const finalStock = (await inventory.list(org, '', 1)).items.find(item => item.sku === 'TESTE');
   assert.equal(finalStock.physical, 0);
   assert.equal(finalStock.reserved, 0);
@@ -152,6 +161,9 @@ try {
   const converted = await orders.transition(org, reference, actor, 1, 'confirm');
   assert.equal(converted.status, 'confirmed');
   assert.equal((await inventory.list(org, '', 1)).items.find(item => item.sku === 'TESTE').reserved, 1);
+  await sales.reverse(org,conversions[0].id,actor,'Estorno de teste');
+  assert.equal(await received(true),'0');
+  assert.equal((await finance.cash(org,interval,true)).reversals,ledger.store);
   console.log('Loja: venda idempotente, desconto, cobrança, pagamento parcial e estorno, pedidos idempotentes, concorrência de reservas, cancelamento e conversão verificados.');
 } finally {
   await database.onApplicationShutdown();

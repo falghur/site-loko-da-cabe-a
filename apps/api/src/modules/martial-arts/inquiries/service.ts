@@ -45,7 +45,22 @@ type Submission=z.infer<typeof submission>;type Update=z.infer<typeof updateInqu
     WHERE organization_id=${org} AND id=${id} RETURNING id`);
   if(!row)throw new NotFoundException();
   return row;}
- async update(org:string,id:string,actor:string,v:Update){return this.db.transaction(async tx=>{if(v.classId){const {rows:[c]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${v.classId} AND (${v.disciplineId}::uuid IS NULL OR discipline_id=${v.disciplineId}::uuid) FOR SHARE`);if(!c)throw new ConflictException('Turma incompatível.');}const {rows:[r]}=await tx.execute(sql`UPDATE platform.experimental_inquiries SET status=${v.status},discipline_id=${v.disciplineId},class_id=${v.classId},scheduled_at=${v.scheduledAt},observations=${v.observations},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${v.revision} AND student_id IS NULL RETURNING revision`);if(!r)throw new ConflictException('Solicitação ausente, convertida ou alterada.');await tx.execute(sql`INSERT INTO platform.experimental_inquiry_events (organization_id,inquiry_id,actor_id,event_type,revision) VALUES (${org},${id},${actor},'updated',${v.revision+1})`);return r;});}
+ async update(org:string,id:string,actor:string,v:Update){return this.db.transaction(async tx=>{
+  if(v.status==='scheduled'){
+    if(!v.classId||!v.scheduledAt)throw new ConflictException("Selecione turma e horário.");
+    const {rows:[slot]}=await tx.execute(sql`WITH local_time AS (
+      SELECT ${v.scheduledAt}::timestamptz AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo') AS instant
+    ) SELECT 1 FROM platform.classes c CROSS JOIN local_time t WHERE c.organization_id=${org} AND c.id=${v.classId} AND c.active AND (
+       EXISTS(SELECT 1 FROM platform.class_sessions cs WHERE cs.organization_id=c.organization_id AND cs.class_id=c.id
+         AND cs.status<>'cancelled' AND cs.session_date+cs.starts_at=t.instant)
+       OR EXISTS(SELECT 1 FROM platform.class_weekly_sessions w WHERE w.organization_id=c.organization_id AND w.class_id=c.id
+         AND w.weekday=extract(dow FROM t.instant) AND w.starts_at=t.instant::time AND NOT EXISTS(
+          SELECT 1 FROM platform.class_sessions cs WHERE cs.organization_id=c.organization_id AND cs.class_id=c.id
+           AND cs.occurrence_date=t.instant::date AND (cs.source_weekly_session_id=w.id OR cs.occurrence_starts_at=w.starts_at)))
+    ) FOR SHARE OF c`);
+    if(!slot)throw new ConflictException("Use o início de uma aula programada e não cancelada.");
+  }
+  if(v.classId){const {rows:[c]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${v.classId} AND (${v.disciplineId}::uuid IS NULL OR discipline_id=${v.disciplineId}::uuid) FOR SHARE`);if(!c)throw new ConflictException('Turma incompatível.');}const {rows:[r]}=await tx.execute(sql`UPDATE platform.experimental_inquiries SET status=${v.status},discipline_id=${v.disciplineId},class_id=${v.classId},scheduled_at=${v.scheduledAt},observations=${v.observations},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${v.revision} AND student_id IS NULL RETURNING revision`);if(!r)throw new ConflictException('Solicitação ausente, convertida ou alterada.');await tx.execute(sql`INSERT INTO platform.experimental_inquiry_events (organization_id,inquiry_id,actor_id,event_type,revision) VALUES (${org},${id},${actor},'updated',${v.revision+1})`);return r;});}
  async convert(org:string,id:string,actor:string,v:Conversion){return this.db.transaction(async tx=>{
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1012))`);
   const {rows:[inquiry]}=await tx.execute(sql`SELECT name,phone,email,guardian_name AS "guardianName",guardian_phone AS "guardianPhone",student_id AS "studentId",enrollment_id AS "enrollmentId",revision FROM platform.experimental_inquiries WHERE organization_id=${org} AND id=${id} FOR UPDATE`);if(!inquiry)throw new NotFoundException('Solicitação não encontrada.');

@@ -52,9 +52,9 @@ const page=z.strictObject({page:z.coerce.number().int().min(1).max(10000).defaul
    const o=parse(uuid,raw);
    await this.access.authorize(r,o,'martial_arts.reports.read');
    await this.access.authorize(r,o,'martial_arts.payments.read');
-   return this.finance.cash(o,parse(cashPeriod,query));
+   return this.finance.cash(o,parse(cashPeriod,query),(await this.access.notificationPermissions(r,o)).includes("martial_arts.store.sales.read"));
  }
  @Post('charges/:id/payments') @Header('Cache-Control','no-store, private') async pay(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Param('id') id:string,@Body() b:unknown){const o=parse(uuid,raw),a=await this.access.authorize(r,o,'martial_arts.payments.manage',true);return this.finance.pay(o,parse(uuid,id),a,parse(paymentInput,b));}
  @Put('payments/:id/reverse') @Header('Cache-Control','no-store, private') async reverse(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Param('id') id:string,@Body() b:unknown){const o=parse(uuid,raw),payment=parse(uuid,id),kind=await this.finance.paymentKind(o,payment),permission=kind==='store'?'martial_arts.store.financial.correct':'martial_arts.payments.manage',a=await this.access.authorize(r,o,permission,true);return this.finance.reverse(o,payment,a,parse(reversalInput,b));}
- @Get('financial-report') @Header('Cache-Control','no-store, private') async report(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Query() q:unknown){const o=parse(uuid,raw);await this.access.authorize(r,o,'martial_arts.reports.read');const v=parse(dates,q);return this.finance.report(o,v.from,v.to,v.asOf,v.kind);}
+ @Get('financial-report') @Header('Cache-Control','no-store, private') async report(@Req() r:AuthRequest,@Param('organizationId') raw:string,@Query() q:unknown){const o=parse(uuid,raw);await this.access.authorize(r,o,'martial_arts.reports.read');const v=parse(dates,q);return this.finance.report(o,v.from,v.to,v.asOf,v.kind,(await this.access.notificationPermissions(r,o)).includes("martial_arts.store.sales.read"));}
 }

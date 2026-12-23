@@ -72,6 +72,14 @@ export class AdminStoreOrdersController {
     return this.orders.update(organizationId, parse(uuid, id), value.revision, value.notes, value.status);
   }
 
+  @Post(':id/pickup')
+  @Header('Cache-Control','no-store, private')
+  async pickup(@Req() request:AuthRequest,@Param('organizationId') raw:string,@Param('id') id:string,@Body() body:unknown){
+    const org=parse(uuid,raw);
+    const actor=await this.access.authorize(request,org,'martial_arts.store.orders.manage',true);
+    return this.sales.pickup(org,parse(uuid,id),actor,parse(z.strictObject({revision:z.number().int().positive()}),body).revision);
+  }
+
   @Post(':id/complete')
   @Header('Cache-Control', 'no-store, private')
   async complete(
@@ -86,9 +94,10 @@ export class AdminStoreOrdersController {
     await this.access.authorize(request, organizationId, 'martial_arts.store.payments.record', true);
     const value = parse(z.strictObject({
       revision: z.number().int().positive(),
+      awaitPickup:z.boolean().default(false),
       paymentMethod: z.enum(['cash', 'pix', 'debit_card', 'credit_card', 'bank_transfer', 'other']),
     }), body);
-    return this.sales.convertPaidOrder(organizationId, parse(uuid, id), actor, value.revision, value.paymentMethod);
+    return this.sales.convertPaidOrder(organizationId, parse(uuid, id), actor, value.revision, value.paymentMethod,value.awaitPickup);
   }
 
   @Post(':id/reservation')

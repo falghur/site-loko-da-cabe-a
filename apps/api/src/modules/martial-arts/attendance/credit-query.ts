@@ -1,6 +1,10 @@
 import { sql } from '@platform/database';
 
-export function attendanceSummaryQuery(organizationId:string,studentId:string){
+export function percentage(attended:number,recorded:number) {
+ return recorded ? Math.round(attended * 10_000 / recorded) / 100 : null;
+}
+
+export function creditObligations(organizationId:string,studentId:string|string[]){
  return sql`
   WITH school_clock AS (
    SELECT COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${organizationId}),'America/Sao_Paulo') AS timezone
@@ -20,7 +24,8 @@ export function attendanceSummaryQuery(organizationId:string,studentId:string){
    LEFT JOIN platform.classes targetClass ON targetClass.organization_id=target.organization_id AND targetClass.id=target.class_id
    LEFT JOIN platform.disciplines targetDiscipline ON targetDiscipline.organization_id=targetClass.organization_id AND targetDiscipline.id=targetClass.discipline_id
    CROSS JOIN school_clock clock
-   WHERE a.organization_id=${organizationId} AND a.student_id=${studentId}
+   WHERE a.organization_id=${organizationId} AND ${typeof studentId==='string'?sql`a.student_id=${studentId}`:
+     sql`a.student_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(studentId)}::jsonb)::uuid)`}
     AND actual.status<>'cancelled' AND (actual.session_date+actual.starts_at)<=(now() AT TIME ZONE clock.timezone)
     AND a.status IN ('present','late','absent')
     AND (
@@ -80,7 +85,7 @@ export function attendanceSummaryQuery(organizationId:string,studentId:string){
      )
     )
   ), obligations AS (
-   SELECT DISTINCT ON ("obligationSessionId") student_id,discipline_id,"disciplineName","creditDate",status
+   SELECT DISTINCT ON (student_id,"obligationSessionId") "obligationSessionId",student_id,discipline_id,"disciplineName","creditDate",status
    FROM candidates c
    WHERE NOT (c."creditKind"='regular' AND EXISTS (
     SELECT 1 FROM platform.attendance replacement JOIN platform.class_sessions replacementSession
@@ -90,8 +95,13 @@ export function attendanceSummaryQuery(organizationId:string,studentId:string){
       AND replacement.status IN ('present','late','absent') AND replacementSession.status<>'cancelled'
       AND (replacementSession.session_date+replacementSession.starts_at)<=(now() AT TIME ZONE (SELECT timezone FROM school_clock))
    ))
-   ORDER BY "obligationSessionId",CASE WHEN "creditKind"='replacement' THEN 0 ELSE 1 END
+   ORDER BY student_id,"obligationSessionId",CASE WHEN "creditKind"='replacement' THEN 0 ELSE 1 END
   )
+ `;
+}
+
+export function attendanceSummaryQuery(organizationId:string,studentId:string){
+ return sql`${creditObligations(organizationId,studentId)}
   SELECT discipline_id AS "disciplineId","disciplineName",count(*)::int AS recorded,
    count(*) FILTER (WHERE status IN ('present','late'))::int AS attended,
    count(*) FILTER (WHERE "creditDate">=date_trunc('month',now() AT TIME ZONE (SELECT timezone FROM school_clock))::date)::int AS "monthlyRecorded",

@@ -30,6 +30,7 @@ await use(core, async (db) => {
     const permissions = ["classes.read", "students.read", "guardians.read", "enrollments.read",
       ...(index ? [] : ["classes.manage", "enrollments.manage", "disciplines.read", "instructors.read"])].map((key) => `martial_arts.${key}`);
     await db.query("INSERT INTO platform.role_permissions SELECT $1, unnest($2::text[])", [roles[index], permissions]);
+    if(!index&&process.env.SCHOOL_AREAS==="1")await db.query("INSERT INTO platform.role_permissions SELECT $1,key FROM platform.permissions WHERE key LIKE 'martial_art%.%' ON CONFLICT DO NOTHING",[roles[index]]);
     await db.query("INSERT INTO platform.users(id,name,email,password_hash) VALUES ($1,'Operador de teste',$2,$3)", [id, `${id}@example.test`, hash]);
     await db.query("INSERT INTO platform.memberships(user_id,organization_id,role_key) VALUES ($1,$2,$3)", [id, org, roles[index]]);
   }
@@ -55,12 +56,38 @@ await use(school, async (db) => {
   await db.query("INSERT INTO platform.charges(organization_id,student_id,kind,description,original_cents,due_date,created_by) VALUES ($1,$2,'other','Cobrança de teste',100,'2025-05-01',$3)", [org, student, manager]);
 });
 
+const publicOrigin="http://localhost:4322";
+const portalTest=process.env.SCHOOL_CHECKIN==="1";
+const account=randomUUID();
+if(portalTest){
+ Object.assign(browserOrigin,{AUTH_BRIDGE_KEY:randomBytes(32).toString("base64url"),MARTIAL_ARTS_APP_ORIGIN:publicOrigin,
+ MARTIAL_ARTS_PUBLIC_API_ORIGIN:api,MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID:org});
+ await use(core,async db=>{
+   await db.query("INSERT INTO platform.users(id,name,email,password_hash) VALUES ($1,'Teste portal',$2,$3)",[account,account+"@example.test",hash]);
+   await db.query("INSERT INTO platform.portal_accounts(organization_id,user_id,created_by,updated_by) VALUES ($1,$2,$3,$3)",[org,account,manager]);
+   await db.query(`INSERT INTO platform.portal_access(organization_id,user_id,access_kind,student_id,personal_access,academic_access,verified_by,verified_at,created_by,updated_by)
+    VALUES ($1,$2,'student',$3,true,true,$4,now(),$4,$4)`,[org,account,student,manager]);
+ });
+ await use(school,async db=>{
+   await db.query("INSERT INTO platform.school_settings(organization_id,name,published,updated_by) VALUES ($1,'Teste portal',true,$2)",[org,manager]);
+   await db.query("INSERT INTO platform.enrollment_classes(organization_id,enrollment_id,class_id) VALUES ($1,$2,$3)",[org,enrollment,klass]);
+   await db.query("INSERT INTO platform.enrollment_status_history(organization_id,enrollment_id,status,actor_id) VALUES ($1,$2,'active',$3)",[org,enrollment,manager]);
+   await db.query("INSERT INTO platform.class_weekly_sessions(organization_id,class_id,weekday,starts_at,ends_at) SELECT $1,$2,extract(dow FROM now() AT TIME ZONE 'America/Sao_Paulo'),'11:00','12:00'",[org,klass]);
+   await db.query("INSERT INTO platform.portal_announcement_settings(organization_id,event_notices_enabled) VALUES($1,true)",[org]);
+   await db.query(`INSERT INTO platform.school_events(organization_id,name,event_type,starts_at,ends_at,registration_opens_at,registration_closes_at,created_by,state,class_id)
+     SELECT $1,'Evento sintético','Teste',now()+interval '1 day',now()+interval '2 days',now(),now()+interval '1 day',$2,'published',id
+     FROM platform.classes WHERE organization_id=$1`,[org,manager]);
+   await db.query("INSERT INTO platform.attendance_policies(organization_id,enabled,minutes_before,minutes_after,actor_id,effective_at) VALUES($1,true,1440,1440,$2,now()-interval '1 day')",[org,manager]);
+ });
+}
 const children = [
+ ...(portalTest?[spawn(process.execPath,['node_modules/astro/bin/astro.mjs','dev','--host','127.0.0.1','--port','4322'],
+ {cwd:'/workspace/apps/martial-arts-web',env:{...process.env,...browserOrigin},stdio:'ignore'})]:[]),
   spawn(process.execPath, ["--import","tsx","src/main.ts"], { cwd: "/workspace/apps/api", env: {...process.env,...browserOrigin,NODE_ENV:"test"}, stdio:"ignore" }),
   spawn(process.execPath, ["node_modules/vite/bin/vite.js"], { cwd: "/workspace/apps/admin", env:{...process.env,...browserOrigin,ADMIN_AUTH_API_TARGET:api},stdio:"ignore" }),
 ];
 async function ready(url) {
-  for (let attempt = 0; attempt < 80; attempt++) {
+  for (let attempt = 0; attempt < 180; attempt++) {
     if ((await fetch(url,{signal:AbortSignal.timeout(1500)}).catch(()=>null))?.ok) return;
     await new Promise((resolve)=>setTimeout(resolve,125));
   }
@@ -97,7 +124,78 @@ try {
       {method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify({assigned:true})});
     return {status:response.status, body:await response.json()};
   },{org,klass,target});
-  if (process.env.CLASS_CAPACITY_ONLY === "1") {
+  if(portalTest){
+    const portal=await browser.newPage({viewport:{width:390,height:844}});
+    await ready(publicOrigin+"/portal/login/");
+    await portal.goto(publicOrigin+"/portal/?presenca=1");
+    assert.equal(new URL(portal.url()).search,"?presenca=1");
+    await portal.locator("astro-island:not([ssr]) .portal-login-panel").waitFor();
+    await portal.getByLabel("E-mail ou usuário").fill(account+"@example.test");
+    await portal.getByLabel("Senha",{exact:true}).fill(password);
+    await portal.getByRole("button",{name:"Entrar",exact:true}).click();
+    const check=portal.getByRole("button",{name:/Confirmar · Turma de teste .*11:00/});
+    await check.waitFor({timeout:20000});
+    await capture(portal,"portal-checkin");
+    const path="/api/portal/dependents/"+student+"/check-in";
+    assert.equal(await portal.evaluate(async p=>(await fetch(p)).status,path.replace(student,other)),403);
+    const id=await portal.evaluate(async p=>(await(await fetch(p)).json()).find(s=>s.time==="11:00").id,path);
+    const again=csrf=>portal.evaluate(async ({path,id,csrf})=>{
+       const me=await(await fetch("/api/portal/auth/me")).json();
+       return (await fetch(path+"/confirm",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf?me.csrf:""},body:JSON.stringify({sessionId:id})})).status;
+    },{path,id,csrf});
+    assert.equal(await again(false),403);
+    await check.click();await portal.getByText("Presença registrada.",{exact:true}).waitFor();
+    assert.equal(await again(true),409);
+    for(let i=0;i<2;i++)assert.equal(await portal.evaluate(async ()=>(await fetch("/api/portal/notifications")).status),200);
+    await use(school,async db=>{
+      const notices=await db.query("SELECT id FROM platform.portal_notifications WHERE organization_id=$1 AND source_key LIKE 'academic:event:%'",[org]);
+      assert.equal(notices.rowCount,1);
+      const count=await db.query("SELECT 1 FROM platform.attendance_events WHERE organization_id=$1 AND source='portal'",[org]);
+      assert.equal(count.rowCount,1);
+    });
+    await use(core,async db=>{await db.query("UPDATE platform.portal_access SET revoked_at=now(),revoked_by=$3 WHERE organization_id=$1 AND user_id=$2",[org,account,manager]);});
+    const revoked=await portal.evaluate(async p=>(await fetch(p)).status,path);
+    assert.ok([401,403,404].includes(revoked));
+    console.log("OK · login, QR, escopo, CSRF, confirmação, duplicidade, evento elegível único e revogação");
+  } else if(process.env.SCHOOL_AREAS==="1"){
+    const nav=page.getByRole("navigation",{name:"Navegação principal"});
+    const labels=await nav.getByRole("link").allTextContents();
+    assert.deepEqual(labels.map(x=>x.trim()),["Início","Alunos","Turmas","Presenças","Treinamento","Eventos","Financeiro","Loja","Comunicação","Site institucional","Portal do aluno","Configurações"]);
+    const errors=[];
+    page.on("pageerror",()=>errors.push("erro JS"));
+    page.on("response",r=>{if(r.status()>=400&&r.url().includes("/admin/martial-arts/"))errors.push(r.status()+" "+r.url().split(org).pop().split("?")[0])});
+    page.setDefaultTimeout(25000);
+    for(const [i,path] of ["classes","attendance","configuration","students","store/products","announcements","certificates","curricula","inquiries","events","enrollments","finance","training-library","training-routines","store/sales","portal-access","gallery","videos","graduation","academic-assessments","achievements","students/registrations","exams","settings","plans","instructors","disciplines","reports","store/inventory","store/categories","store/orders","store/overview","editorial",""].entries()){
+      console.log("Testando",path||"início");
+      await page.goto(origin+"/martial-arts/"+path,{waitUntil:"domcontentloaded"});
+      await page.locator("main h1,main h2,main [role=alert]").first().waitFor();
+      await page.waitForTimeout(280);
+      const h=await page.locator("main h1,main h2,main [role=alert]").first().textContent();
+      console.log("Título",h.slice(0,60));
+      if(/indisponível|indisponíveis|acesso negado/i.test(h))errors.push(path);
+      if(path==="attendance"){
+        await page.locator("summary").filter({hasText:"Chamada automática"}).click();
+        await page.getByLabel("Minutos antes do início").fill("10");
+        await page.getByLabel("Minutos após o fim").fill("0");
+        await page.getByRole("switch",{name:"Ativar chamada automática"}).check();
+        page.once("dialog",dialog=>dialog.accept());
+        await page.getByRole("button",{name:"Salvar configuração"}).click();
+        await page.getByRole("link",{name:"Baixar QR Code"}).waitFor();
+      }
+      for(const width of [360,390,768,1024,1440,1920]){
+        await page.setViewportSize({width,height:900});
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))errors.push(path+" "+width);
+        if((width===390||width===1440)&&(i<7||!path)){
+         await page.waitForTimeout(120);
+         await capture(page,(path||"inicio").replace("/","-")+"-"+width);
+        }
+      }
+      if(i===0)await page.getByRole("button",{name:"Usar tema escuro"}).click();
+      if(i===2)await page.getByRole("button",{name:"Usar tema claro"}).click();
+    }
+    assert.deepEqual(errors,[]);
+    console.log("OK · navegação e seis larguras");
+  } else if (process.env.CLASS_CAPACITY_ONLY === "1") {
     await page.goto(`${origin}/martial-arts/classes/${klass}`);
     assert.equal((await assign(page,student)).status,200);
     assert.equal((await assign(page,other)).status,409);

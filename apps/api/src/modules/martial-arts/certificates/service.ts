@@ -48,6 +48,55 @@ export class SchoolCertificates {
       return {items,revision:revision+1,progression:change.progression};
     });
   }
+  private async requireReceiptLedger(){
+    const {rows:[row]}=await this.db.execute(sql`SELECT to_regclass('platform.certificate_receipts') IS NOT NULL AS ready`);
+    if(!row?.ready)throw new ConflictException('Atualize o sistema para registrar recebimentos.');
+  }
+  async receipts(org:string,student:string|undefined,term:string,page:number,exams:boolean,levels=false){
+    await this.requireReceiptLedger();
+    const {rows}=await this.db.execute(sql`WITH participants AS (
+      SELECT r.student_id,r.event_id AS id,'event' AS kind,e.name AS title,e.starts_at AS date,r.attendance_status AS result,
+       null::text AS belt FROM platform.school_event_registrations r
+       JOIN platform.school_events e ON (e.organization_id,e.id)=(r.organization_id,r.event_id)
+       WHERE r.organization_id=${org} AND r.status='confirmed' AND r.attendance_status='present' AND r.participation_confirmed_at IS NOT NULL
+      UNION ALL
+      SELECT x.student_id,x.exam_id,'exam','Exame · '||d.name,e.exam_date::timestamp AT TIME ZONE 'America/Sao_Paulo',x.result,CASE WHEN ${levels} THEN l.name END
+       FROM platform.exam_participants x JOIN platform.graduation_exams e ON (e.organization_id,e.id)=(x.organization_id,x.exam_id)
+       JOIN platform.disciplines d ON (d.organization_id,d.id)=(e.organization_id,e.discipline_id)
+       LEFT JOIN platform.progression_events g ON (g.organization_id,g.exam_id,g.exam_student_id)=(x.organization_id,x.exam_id,x.student_id)
+       LEFT JOIN platform.progression_levels l ON (l.organization_id,l.id)=(g.organization_id,g.new_level_id)
+       WHERE x.organization_id=${org} AND ${exams}
+    )
+    SELECT p.id,p.kind,p.title,p.date,p.result,p.belt,s.id AS "studentId",s.full_name AS name,
+      h.received,h.issuer,coalesce(h.revision,0) AS revision,h.recorded_at AS "recordedAt"
+     FROM participants p JOIN platform.students s ON s.organization_id=${org} AND s.id=p.student_id
+     LEFT JOIN LATERAL (SELECT * FROM platform.certificate_receipts h WHERE h.organization_id=s.organization_id AND h.student_id=s.id
+      AND ((p.kind='exam' AND h.exam_id=p.id) OR (p.kind='event' AND h.event_id=p.id)) ORDER BY revision DESC LIMIT 1) h ON true
+     WHERE (${student??null}::uuid IS NULL OR s.id=${student??null}) AND strpos(lower(s.full_name),lower(${term}))>0
+     ORDER BY p.date DESC,p.kind,p.id,s.id LIMIT 21 OFFSET ${(page-1)*20}`);
+    return {items:rows.slice(0,20),hasNext:rows.length>20};
+  }
+  async recordReceipt(org:string,actor:string,input:{studentId:string;id:string;kind:string;issuer:string;received:boolean;revision:number}){
+    await this.requireReceiptLedger();
+    return this.db.transaction(async tx=>{
+      const exam=input.kind==="exam";
+      const {rows:[allowed]}=await tx.execute(exam?sql`SELECT 1 FROM platform.exam_participants WHERE organization_id=${org}
+        AND student_id=${input.studentId} AND exam_id=${input.id} AND result IN ('approved','not_approved') FOR SHARE`:
+        sql`SELECT 1 FROM platform.school_event_registrations WHERE organization_id=${org} AND student_id=${input.studentId}
+        AND event_id=${input.id} AND status='confirmed' AND attendance_status='present' AND participation_confirmed_at IS NOT NULL FOR SHARE`);
+      if(!allowed)throw new ConflictException('Participação ainda não confirmada.');
+      const {rows:[saved]}=await tx.execute(sql`INSERT INTO platform.certificate_receipts
+       (organization_id,student_id,exam_id,event_id,actor_id,received,issuer,revision)
+       SELECT ${org}::uuid,${input.studentId}::uuid,${exam?input.id:null}::uuid,${exam?null:input.id}::uuid,${actor}::uuid,
+        ${input.received}::boolean,${input.issuer||null}::text,${input.revision+1}::integer
+       WHERE ${input.revision}=coalesce((SELECT max(revision) FROM platform.certificate_receipts WHERE organization_id=${org}
+        AND student_id=${input.studentId} AND ${exam?sql`exam_id`:sql`event_id`}=${input.id}),0)
+       ON CONFLICT DO NOTHING RETURNING revision`);
+      if(!saved)throw new ConflictException('O registro foi alterado. Atualize a lista.');
+      return saved;
+    });
+  }
+
   private get core() { return this.database.connections.core.db; }
 
   async templates(org: string) {

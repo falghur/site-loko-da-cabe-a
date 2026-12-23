@@ -1,0 +1,209 @@
+.journey .mj {
+  display: grid;
+  gap: 16px;
+  margin-block: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.journey .mj :is(p, h3, ul) {
+  margin: 0;
+}
+.journey .mj small,
+.journey .mj time {
+  display: block;
+  color: var(--portal-muted);
+  font-size: 0.88em;
+}
+.journey .mj :is(button, a, summary) {
+  cursor: pointer;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+}
+.journey .mj :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  text-decoration: none;
+}
+.journey .mj button {
+  background: var(--quiet);
+  padding: 8px 13px;
+  color: inherit;
+  border-radius: 12px;
+}
+.journey .mj button:hover:not(:disabled) {
+  background: var(--stroke);
+}
+.journey .mj button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.journey .mj a {
+  color: var(--portal-accent);
+  margin-right: 16px;
+  text-align: start;
+}
+.journey .mj summary {
+  line-height: 44px;
+}
+.journey .mj-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.journey .mj-tabs button[aria-pressed="true"] {
+  color: var(--portal-accent);
+  background: color-mix(in srgb, var(--portal-accent) 14%, transparent);
+  box-shadow: inset 0 -2px currentColor;
+}
+.journey .mj-heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.journey .mj label {
+  display: grid;
+  gap: 5px;
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 0.9em;
+}
+.journey .mj select {
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--portal-surface);
+  color: inherit;
+  padding: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  min-height: 44px;
+}
+.journey .mj-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(174px, 100%), 1fr));
+  gap: 12px;
+}
+.journey .mj-metrics:empty {
+  display: none;
+}
+.journey .mj-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  background: var(--quiet);
+  border-radius: 14px;
+}
+.journey .mj-metrics strong {
+  font-size: 1.12rem;
+}
+.journey .mj progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--portal-accent);
+}
+.journey .mj-next {
+  border-inline-start: 3px solid var(--gold);
+  padding-inline-start: 15px;
+}
+.journey .mj-note {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+  white-space: pre-line;
+}
+.journey .mj-facts {
+  list-style: none;
+  display: grid;
+  padding: 0 0 0 8px;
+  margin: 0;
+}
+.journey .mj-facts li {
+  border-left: 1px solid var(--stroke);
+  padding: 0 0 18px 18px;
+  position: relative;
+  display: flex;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+}
+.journey .mj-facts li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.journey .mj-story {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 4vw, 32px);
+  border-radius: 16px;
+  background: #1c191b;
+  color: #fcf6ec;
+  border-top: 4px solid #c93942;
+}
+.journey .mj-story img {
+  mix-blend-mode: screen;
+}
+.journey :is(.mj, #estudo-atual) {
+  scroll-margin-top: 100px;
+}
+.journey .mj-story .mj-heading {
+  flex-wrap: nowrap;
+}
+.journey .mj-story [aria-live] {
+  display: grid;
+  text-align: center;
+  padding: 14px 0;
+  font-size: 1.1em;
+}
+.journey .mj-story strong {
+  font-size: clamp(54px, 11vw, 110px);
+  letter-spacing: -0.065em;
+  color: #ffc98a;
+  line-height: 1.2;
+}
+.journey .mj-story button {
+  background: #41393b;
+  padding: 7px 10px;
+}
+.journey .mj-story button:hover:not(:disabled) {
+  background: #654951;
+}
+.journey .mj-export {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.journey .mj-export img {
+  width: min(100%, 304px);
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .journey .mj-story [aria-live] {
+    animation: mj-in 0.28s ease-out;
+  }
+}
+@keyframes mj-in {
+  from {
+    opacity: 0.3;
+    transform: translateY(5px);
+  }
+}
+@media (max-width: 680px) {
+  .journey .mj-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .journey .mj button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}

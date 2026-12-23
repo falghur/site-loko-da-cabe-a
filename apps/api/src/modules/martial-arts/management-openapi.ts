@@ -1,3 +1,6 @@
+import {ruleInput,feedbackInput as journeyFeedback} from "./progression/journey-management.js";
+import {policyInput} from "./attendance/windows.js";
+import {receiptInput} from "./certificates/contracts.js";
 import {closureInput} from "./attendance/contracts.js";
 import {challengeInput} from "./achievements/contracts.js";
 import {experienceInput} from "./portal/announcements.service.js";
@@ -67,6 +70,21 @@ function personalAction(summary:string,body:z.ZodType,material=false){
 }
 
 export const schoolManagementOpenApi = {
+  [root+'/attendance-policy']:{
+    get:operation('Consultar a configuração da chamada automática',['attendance.manage']),
+    put:operation('Configurar as próximas chamadas',['attendance.manage','classes.manage'],{mutation:true,body:input(policyInput)})
+  },
+  [root+'/certificates/receipts']:{
+    get:operation('Consultar participação e recebimento de certificado',['certificates.read'],{
+      query:[query('studentId',uuid),query('term'),query('page',{type:'integer',minimum:1})]}),
+    post:operation('Registrar recebimento ou correção. Exames também exigem exams.read',['certificates.read','certificates.manage'],
+      {mutation:true,created:true,body:input(receiptInput)})
+  },
+  '/portal/dependents/{studentId}/check-in':{
+    get:{summary:'Aulas abertas ao próprio aluno',security:[{authBridge:[]}],parameters:portalStudent,
+      responses:{200:response,401:{description:'Sessão inválida'},403:{description:'Acesso negado'}}}
+  },
+  '/portal/dependents/{studentId}/check-in/confirm':personalAction('Confirmar presença do próprio aluno',z.strictObject({sessionId:z.uuid()})),
   [root+'/certificates/{id}/progression']:{
     get:operation('Graduações relacionadas ao certificado',['certificates.read','certificates.manage','graduation.manage'],{ids:['id']}),
     put:operation('Vincular ou desvincular certificado de uma graduação',['certificates.read','certificates.manage','graduation.manage'],{ids:['id'],mutation:true,body:input(z.strictObject({revision:z.number().int().nonnegative(),progression:z.uuid().nullable()}))})
@@ -96,6 +114,17 @@ export const schoolManagementOpenApi = {
   '/portal/study/{studentId}':personalAction('Lista pessoal de estudos',z.object({kind:z.enum(["material","routine"]),id:z.uuid(),action:z.enum(["visit","save","remove"])})),
   '/portal/referrals/{studentId}':personalAction('Indicação pessoal',z.object({action:z.enum(["get","create","revoke"])})),
   '/portal/experience/{studentId}':personalAction('Satisfação e sugestões',experienceInput),
+  [root + '/levels/{level}/requirements']:{
+    get:operation('Versões dos requisitos de graduação',['graduation.manage'],{ids:['level']}),
+    post:operation('Configurar requisitos de graduação',['graduation.manage'],{ids:['level'],body:input(ruleInput),mutation:true,created:true}),
+  },
+  [root+'/students/{id}/journey']:{
+    get:curriculumOperation('Jornada no escopo docente',['students.read','graduation.manage'],undefined,['id']),
+    post:curriculumOperation('Registrar feedback opcional',['students.read','graduation.manage'],input(journeyFeedback),['id']),
+  },
+  [root+'/curricula/assessment/attention']:{
+    get:curriculumOperation('Indicadores objetivos do monitor',['exams.read','graduation.manage']),
+  },
   [root + '/curricula']: {
     get: curriculumOperation('Currículos e referências no escopo do professor', []),
     post: curriculumOperation('Salvar, versionar e gerenciar publicação', [], input(command)),

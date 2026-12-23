@@ -1,3 +1,4 @@
+import {AttendanceWindows,policyInput} from './windows.js';
 import { BadRequestException, Body, Controller, Get, Header, Inject, Param, Post, Put, Query, Req, UseFilters } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthRequest } from '../../../core/auth/auth-request.js';
@@ -10,7 +11,21 @@ import { Attendance } from './service.js';
 const range=z.strictObject({from:z.iso.date(),to:z.iso.date()}).refine(v=>v.from<=v.to);
 @Controller('admin/martial-arts/:organizationId') @UseFilters(SchoolErrors)
 export class AttendanceController {
- constructor(@Inject(SchoolAccess) private readonly access:SchoolAccess,@Inject(Attendance) private readonly attendance:Attendance){}
+ constructor(@Inject(SchoolAccess) private readonly access:SchoolAccess,@Inject(Attendance) private readonly attendance:Attendance,
+ @Inject(AttendanceWindows) private readonly windows:AttendanceWindows){}
+ @Get('attendance-policy') @Header('Cache-Control','no-store, private')
+ async policy(@Req() req:AuthRequest,@Param('organizationId') raw:string){
+  const org=parse(uuid,raw);
+  await this.access.authorize(req,org,'martial_arts.attendance.manage');
+  return this.windows.policy(org);
+ }
+ @Put('attendance-policy') @Header('Cache-Control','no-store, private')
+ async configure(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Body() input:unknown){
+  const org=parse(uuid,raw);
+  const actor=await this.access.authorize(req,org,'martial_arts.attendance.manage',true);
+  await this.access.authorize(req,org,'martial_arts.classes.manage',true);
+  return this.windows.configure(org,actor,parse(policyInput,input));
+ }
  @Get('classes/:classId/attendance/history') @Header('Cache-Control','no-store, private') async classHistory(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('classId') rawClassId:string,@Query() query:unknown){const org=parse(uuid,raw),classId=parse(uuid,rawClassId);const dates=parse(range,query);const days=(Date.parse(dates.to)-Date.parse(dates.from))/86400000;if(days>366)throw new BadRequestException('Intervalo máximo de 366 dias.');await this.access.authorizeClassAttendance(req,org,classId);return this.attendance.classHistory(org,classId,dates.from,dates.to);}
  @Get('sessions') @Header('Cache-Control','no-store, private') async sessions(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);const dates=parse(range,query);const days=(Date.parse(dates.to)-Date.parse(dates.from))/86400000;if(days>366)throw new BadRequestException('Intervalo máximo de 366 dias.');let assignedTo:string|undefined;try{await this.access.authorize(req,org,'martial_arts.attendance.read');}catch(error){assignedTo=await this.access.authorize(req,org,'martial_arts.attendance.assigned.read');}return this.attendance.sessions(org,dates.from,dates.to,assignedTo);}
  @Post("sessions/closure") @Header("Cache-Control","no-store, private")

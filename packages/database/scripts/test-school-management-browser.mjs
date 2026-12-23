@@ -314,6 +314,8 @@ try {
   await dialog().getByLabel('Plano comercial').selectOption(agreementPlan.id);
   await dialog().getByLabel('Data de início').fill(monthOffset(chargePeriod,1));
   await dialog().getByLabel('Contrato a substituir (opcional)').selectOption(initialAgreement.id);
+  await dialog().getByLabel('Tratamento do ciclo').selectOption('scheduled');
+  await dialog().getByLabel('Justificativa',{exact:true}).fill('Nova vigência de teste');
   const replacementOptions=await page.evaluate(async ({org,studentId})=>(await (await fetch(`/admin/martial-arts/${org}/enrollments/agreements/options?studentId=${studentId}`)).json()),{org,studentId:contractStudent});
   for(let index=0;index<agreementPlan.modalities.length;index++){
     const modality=agreementPlan.modalities[index];
@@ -409,7 +411,7 @@ try {
   await page.getByText('Cobrança cancelada.', { exact: true }).waitFor();
 
   await go('graduation');
-  const syntheticStudentRow=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Aluno sintético',exact:true})});
+  const syntheticStudentRow=page.getByRole('row').filter({has:page.locator('td').getByText('Aluno sintético',{exact:true})});
   await syntheticStudentRow.getByRole('cell', { name: 'Sem graduação', exact: true }).waitFor();
   await syntheticStudentRow.getByRole('link', { name: 'Abrir histórico' }).click();
   await page.getByText('Sem graduação inicial registrada.').waitFor();

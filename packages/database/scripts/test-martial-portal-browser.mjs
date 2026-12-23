@@ -1054,8 +1054,9 @@ try {
   assert.equal(await adultPage.evaluate(async () => (await fetch('/api/portal/financial')).status), 200,
     "adult student with explicit financial access may view the financial area");
   await adultPage.goto(publicOrigin + "/portal/financeiro/");
-  await adultPage.getByRole("heading", { name: "Financeiro da família" }).waitFor();
+  await adultPage.getByRole("heading", { name: "Meu financeiro" }).waitFor();
   await adultPage.goto(publicOrigin + "/portal/");
+  await adultPage.locator(".j-access > summary").click();
   await adultPage.getByRole("link", { name: "Abrir acesso" }).first().click();
   await adultPage.getByRole("heading", { name: "Dados pessoais" }).waitFor();
   await adultPage.getByRole("heading", { name: "Minhas modalidades" }).waitFor();
@@ -1065,19 +1066,20 @@ try {
   await adultPage.locator("article").getByText("Nível 2", { exact: true }).first().waitFor();
   await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/frequencia/");
   await adultPage.getByRole("heading", { name: "Minha frequência" }).waitFor();
-  await adultPage.locator(".portal-summary").getByText("66,67%", { exact: true }).waitFor();
-  await adultPage.locator(".portal-summary article").filter({hasText:"Em 3 chamadas contabilizadas."}).getByText("2",{exact:true}).waitFor();
-  assert.equal(await adultPage.getByText("Falta", { exact: true }).count(), 1, "future, cancelled and unrecorded sessions do not become absences");
+  await adultPage.locator(".j-totals").getByText("66,67%", { exact: true }).waitFor();
+  await adultPage.locator(".j-totals .j-metric").filter({hasText:"Chamadas contabilizadas"}).getByText("3",{exact:true}).waitFor();
+  await adultPage.locator(".j-totals .j-metric").filter({hasText:"Presenças acumuladas"}).getByText("2",{exact:true}).waitFor();
+  assert.equal(await adultPage.locator(".j-history").getByText("Falta", { exact: true }).count(), 1, "future, cancelled and unrecorded sessions do not become absences");
   await adultPage.getByLabel("Filtrar por modalidade").selectOption(disciplineId);
-  await adultPage.locator(".portal-summary").getByText("50%", { exact: true }).waitFor();
+  await adultPage.locator(".j-totals").getByText("50%", { exact: true }).waitFor();
   await adultPage.getByLabel("Filtrar por modalidade").selectOption(secondDisciplineId);
-  await adultPage.locator(".portal-summary").getByText("100%", { exact: true }).waitFor();
+  await adultPage.locator(".j-totals").getByText("100%", { exact: true }).waitFor();
   await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/horarios/");
   await adultPage.getByRole("heading", { name: "Minha agenda" }).waitFor();
   await adultPage.locator(".portal-next-class").getByText("Próxima aula", { exact: true }).waitFor();
   await adultPage.getByText("Turma Sintética KMB").first().waitFor();
   await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/progresso/");
-  await adultPage.getByRole("heading", { name: "Minha graduação" }).waitFor();
+  await adultPage.getByRole("heading", { name: "Minha evolução" }).waitFor();
   await adultPage.getByText("Faixa Amarela", { exact: true }).last().waitFor();
   await adultPage.getByLabel("Modalidade").selectOption(secondDisciplineId);
   await adultPage.getByText("Nível 2", { exact: true }).last().waitFor();
@@ -1144,7 +1146,7 @@ try {
   await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading", { name: "Acesso ao portal do aluno" }).waitFor();
   await adultPage.goto(publicOrigin + `/portal/alunos/${adultId}/progresso/`);
-  await adultPage.getByRole("heading",{name:"Minha graduação",exact:true}).waitFor();
+  await adultPage.getByRole("heading",{name:"Minha evolução",exact:true}).waitFor();
   await adultPage.getByText("Feedback corrigido",{exact:true}).waitFor();
   assert.equal(await adultPage.getByText("Nota interna secreta sintética",{exact:true}).count(),0);
   const independentTemplate = await adminCall(adminPage,`${assessmentRoot}/templates`,"POST",{...templateBody,disciplineId:secondDisciplineId,name:"Avaliação SZT sintética"});
@@ -1381,6 +1383,7 @@ try {
   const attendanceAudit=await withDb(school,async db=>(await db.query("SELECT count(*)::int AS count FROM platform.school_event_registration_events WHERE organization_id=$1 AND registration_id=$2 AND action='attendance_marked'",[org,batchEventRecord.id])).rows[0].count);
   assert.equal(attendanceAudit,3,"bulk marking and later corrections each leave an audit record");
   assert.equal(await minorPage.evaluate(async (id) => (await fetch(`/api/portal/dependents/${id}/contract`)).status, minorId), 403, "minor account cannot access contract changes");
+  await minorPage.locator(".j-access > summary").click();
   await minorPage.getByRole("link", { name: "Abrir acesso" }).waitFor();
   const minorFinancial = await withDb(core, async (db) => db.query(`SELECT financial_access FROM platform.portal_access
     WHERE organization_id=$1 AND student_id=$2 AND access_kind='student' AND revoked_at IS NULL`, [org, minorId]));
@@ -1853,6 +1856,8 @@ try {
   assert.equal(minorFinancialCharge.payments.length, 2, "payment and reversal history remain visible");
   await guardianPage.goto(publicOrigin + "/portal/financeiro/");
   await guardianPage.getByRole("heading", { name: "Financeiro da família" }).waitFor();
+  await guardianPage.getByLabel("Exibir financeiro de").selectOption("");
+  await guardianPage.locator(".j-payment").filter({hasText:"Desconto família: Família Sintética"}).first().locator("summary").click();
   await guardianPage.getByText("Desconto família: Família Sintética · 10%").waitFor();
   await guardianPage.getByLabel("Exibir financeiro de").selectOption(minorId);
   await guardianPage.getByText("Plano combinado vigente sintético").waitFor();
@@ -1870,6 +1875,7 @@ try {
     return { overview: overview.status, first: first.status, duplicate: duplicate.status, missingCsrf: missingCsrf.status, canceled: canceled.status };
   }, minorId);
   assert.deepEqual(contractFlow, { overview: 200, first: 201, duplicate: 409, missingCsrf: 403, canceled: 201 }, "verified guardian can request and cancel, without duplicate pending requests");
+  await guardianPage.locator(".j-access > summary").click();
   await guardianPage.getByRole("link", { name: "Abrir acesso" }).first().click();
   await guardianPage.getByRole("heading", { name: "Minhas modalidades" }).waitFor();
   await guardianPage.getByRole("heading",{name:"Krav Maga Bukan",exact:true}).first().waitFor();
@@ -1882,6 +1888,7 @@ try {
   const idor = await guardianPage.evaluate(async (id) => (await fetch(`/api/portal/dependents/${id}/academic`)).status, adultId);
   assert.equal(idor, 403, "guardian access cannot read an unrelated student's academic data");
   await guardianPage.goto(publicOrigin + "/portal/");
+  await guardianPage.locator(".j-access > summary").click();
   await guardianPage.getByRole("link", { name: "Abrir acesso" }).nth(1).waitFor();
   assert.equal(await guardianPage.getByRole("link", { name: "Abrir acesso" }).count(), 2, "a guardian account can see multiple dependents");
   await guardianPage.getByRole("link", { name: "Abrir acesso" }).nth(1).click();
@@ -1903,6 +1910,7 @@ try {
   assert.equal(revokedInbox.items.some((item) => item.title === "Aviso sintético de treino" && item.studentId === siblingId), false,
     "revoking a dependent grant immediately hides that dependent's notifications");
   await guardianPage.goto(publicOrigin + "/portal/");
+  await guardianPage.locator(".j-access > summary").click();
   await guardianPage.getByRole("link", { name: "Abrir acesso" }).first().waitFor();
   assert.equal(await guardianPage.getByRole("link", { name: "Abrir acesso" }).count(), 1,
     "revoking every grant removes only that dependent from the guardian's portal");
@@ -1916,6 +1924,7 @@ try {
   const secondGuardianContext = await browser.newContext({ viewport: { width: 1024, height: 900 } });
   const secondGuardianPage = await secondGuardianContext.newPage();
   await activate(secondGuardianPage, secondGuardianInvite.json.items[0].invitationUrl, secondGuardianPassword);
+  await secondGuardianPage.locator(".j-access > summary").click();
   await secondGuardianPage.getByRole("link", { name: "Abrir acesso" }).waitFor();
   assert.equal(await secondGuardianPage.getByRole("link", { name: "Abrir acesso" }).count(), 1, "a second verified guardian can access the same student independently");
   assert.equal(await secondGuardianPage.evaluate(async () => (await fetch('/api/portal/financial')).status), 403,

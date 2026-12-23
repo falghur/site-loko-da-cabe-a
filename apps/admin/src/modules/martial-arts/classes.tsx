@@ -1,3 +1,4 @@
+import { Actions } from "./context";
 import { Link, useParams } from "react-router-dom";
 import { FormDialog, SchoolBack, SchoolSearch, SchoolTable } from "./school-ui";
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { Button, Feedback, Loading, PageHeading } from '../../components/ui';
 import { ApiError, adminRequest, type Identity, type Organization } from '../../lib/auth-api';
 
 const row = z.object({ id:z.string(), name:z.string(), disciplineId:z.string(), discipline:z.string(), capacity:z.number().nullable(), location:z.string().nullable(), active:z.boolean(), publicSchedule:z.boolean(), revision:z.number() });
-const pageSchema = z.object({ items:z.array(row), page:z.number(), hasNext:z.boolean() });
+const pageSchema = z.object({ items:z.array(row.extend({teachers:z.array(z.string()),studentCount:z.number(),times:z.array(z.object({weekday:z.number(),time:z.string(),end:z.string()}))})), page:z.number(), hasNext:z.boolean() });
 const detailSchema = z.object({ ...row.shape, minAge:z.number().nullable(), maxAge:z.number().nullable(), experienceLevel:z.string().nullable(), sessions:z.array(z.object({id:z.string(),weekday:z.number(),startsAt:z.string(),endsAt:z.string()})), instructorIds:z.array(z.string()), instructors:z.array(z.object({id:z.uuid(),name:z.string()})),
   studentCount:z.number(), availablePlaces:z.number().nullable() });
 const option = z.object({ id:z.string(), name:z.string(), active:z.boolean(), published:z.boolean(), revision:z.number() });
@@ -84,7 +85,7 @@ function ClassPeople({ org, user, klass, refresh }: {
     <h2>Alunos da turma</h2>
     <div className="stock-actions"><Button aria-pressed={view==='members'} onClick={()=>{setView('members');setSearch('');setPage(1);}}>Alunos vinculados</Button>
       {canManage&&<Button aria-pressed={view==='eligible'} onClick={()=>{setView('eligible');setSearch('');setPage(1);}}>Alunos matriculados disponíveis</Button>}</div>
-    <SchoolSearch value={search} onChange={(value)=>{setSearch(value);setPage(1);}} label="Filtrar esta lista (opcional)" />
+    <SchoolSearch value={search} onChange={(value)=>{setSearch(value);setPage(1);}} />
     <p>{term ? "Resultado da busca nesta escola" : view==='members' ? "Vínculos atuais da turma." : "Alunos ativos com matrícula nesta modalidade, ainda sem turma."}</p>
     {message && <p role="status">{message}</p>}
     {mutate.isError && <p className="error" role="alert">{mutate.error.message}</p>}
@@ -92,7 +93,7 @@ function ClassPeople({ org, user, klass, refresh }: {
       <Button onClick={()=>void people.refetch()}>Tentar novamente</Button>
     </Feedback> : <>
       {people.data.items.length ? <SchoolTable label={view==='members'?"Vínculos com a turma":"Alunos matriculados disponíveis"} columns={["Aluno","Matrícula na modalidade","Vínculo",...(canManage?["Ações"]:[])]}>
-        {people.data.items.map((row)=><tr key={row.id}><td>{row.name}</td>
+        {people.data.items.map((row)=><tr key={row.id}><td>{org.permissions.includes("martial_arts.guardians.read")?<Link to={"/martial-arts/students/"+row.id}>{row.name}</Link>:row.name}</td>
           <td>{row.enrollmentStatus === "active" ? "Ativa" : row.enrollmentStatus === "suspended" ? "Suspensa" : "Sem matrícula ativa"}</td>
           <td>{row.assigned ? "Vinculado" : "Sem vínculo"}</td>
           {canManage && <td>{row.assigned ? <Button disabled={mutate.isPending} onClick={()=>{
@@ -121,7 +122,7 @@ export function ClassesPage({ org, user }: { org: Organization; user: Identity }
   const listKey = ["school",user.id,org.id,"classes"];
   const detailKey = ["school",user.id,org.id,"class",classId];
   const validId = z.uuid().safeParse(classId).success;
-  const list = useQuery({queryKey:[...listKey,page],enabled:!classId,
+  const list = useQuery({queryKey:[...listKey,page,'cards'],enabled:!classId,
     queryFn:async({signal})=>pageSchema.parse(await (await adminRequest(`${root}/classes?page=${page}`,{signal})).json())});
   const detail = useQuery({queryKey:detailKey,enabled:validId,
     queryFn:async({signal})=>detailSchema.parse(await (await adminRequest(`${root}/classes/${classId}`,{signal})).json())});
@@ -135,7 +136,7 @@ export function ClassesPage({ org, user }: { org: Organization; user: Identity }
         : detail.isError ? <Feedback title="Falha temporária ao carregar a turma" error><Button onClick={()=>void detail.refetch()}>Tentar novamente</Button></Feedback>
         : detail.isPending ? <Loading>Carregando turma…</Loading> : <>
           <PageHeading title={detail.data.name} description={detail.data.discipline + (detail.data.active ? " · Ativa" : " · Inativa")} />
-          <section className="stock-section" aria-label="Resumo da turma">
+          <Actions org={org} group={detail.data.id}/><section className="stock-section" aria-label="Resumo da turma">
             <dl className="stock-facts">
               <div><dt>Capacidade</dt><dd>{detail.data.capacity ?? 'Sem limite'}</dd></div>
               <div><dt>Alunos vinculados</dt><dd>{detail.data.studentCount}</dd></div>
@@ -159,11 +160,15 @@ export function ClassesPage({ org, user }: { org: Organization; user: Identity }
   if(list.isError)return <Feedback title="Turmas indisponíveis" error><Button onClick={()=>void list.refetch()}>Tentar novamente</Button></Feedback>;
   return <div className="school-page stock-page"><PageHeading title="Turmas e horários" description="Grupos de treino e horários semanais cadastrados." />{org.permissions.includes('martial_arts.classes.manage')&&
     <FormDialog title="Adicionar turma"><Editor org={org} user={user} initial={null} onSaved={refresh}/></FormDialog>}
-    {list.data.items.length ? <SchoolTable label="Turmas cadastradas" columns={["Turma","Modalidade","Capacidade","Local","Situação","Horário público","Ações"]}>
-      {list.data.items.map(item=><tr key={item.id}><td>{item.name}</td><td>{item.discipline}</td><td>{item.capacity ?? 'Sem limite'}</td><td>{item.location || "—"}</td>
-        <td>{item.active?"Ativa":"Inativa"}</td><td>{item.publicSchedule?"Sim":"Não"}</td><td>
-          <Link className="button" to={`${classPath}/${item.id}`} aria-label={`Abrir turma ${item.name}`}>Abrir turma</Link></td></tr>)}
-    </SchoolTable> : <p>Nenhuma turma cadastrada.</p>}
+    {list.data.items.length ? <div className="school-tiles" aria-label="Turmas cadastradas">
+    {list.data.items.map(item=><article key={item.id} className="stock-section">
+      <small>{item.discipline} · {item.active?"Ativa":"Inativa"}</small>
+      <h2>{item.name}</h2><strong>{item.studentCount} alunos{item.capacity!==null&&` · capacidade ${item.capacity}`}</strong>
+      <p>{item.teachers.join(', ')||'Sem professor atribuído'}</p>
+      {item.times.length?item.times.map(t=><p key={t.weekday+t.time}>{weekdays[t.weekday]} · {t.time} às {t.end}</p>):<p>Sem horário cadastrado</p>}
+      <p>{item.location} {item.publicSchedule?' · Horário público':''}</p>
+      <Link className="button" to={`${classPath}/${item.id}`} aria-label={`Abrir turma ${item.name}`}>Abrir turma</Link>
+    </article>)}</div> : <p>Nenhuma turma cadastrada.</p>}
     <div className="stock-actions"><Button disabled={page===1} onClick={()=>setPage(page-1)}>Anterior</Button>
       <span>Página {page}</span><Button disabled={!list.data.hasNext} onClick={()=>setPage(page+1)}>Próxima</Button></div>
   </div>;

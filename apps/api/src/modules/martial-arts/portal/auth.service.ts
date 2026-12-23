@@ -1,3 +1,4 @@
+import {journeys,journal} from "../progression/journey-data.js";
 import {decryptStudentPrivateText} from "../students/private-data.js";
 import { beltTenure } from '../progression/tenure.js';
 import { requestEmailLink } from "./email-recovery.js";
@@ -10,7 +11,7 @@ import { hashAdminPassword, verifyAdminPassword } from "@platform/auth-security/
 import { createLoginChallenge, createOpaqueToken, hashSecret } from "@platform/auth-security/security";
 import { DatabaseService } from "../../../core/database/database.service.js";
 import { authSecret, UUID } from "../../../core/auth/auth.service.js";
-import { attendanceSummaryQuery } from "../attendance/credit-query.js";
+import { attendanceSummaryQuery, percentage } from "../attendance/credit-query.js";
 import { Enrollments } from "../enrollments/service.js";
 import type { agreementInput } from "../enrollments/contracts.js";
 import type { z } from "zod";
@@ -299,6 +300,12 @@ export class PortalAuth {
       (a.preferredName || a.fullName).localeCompare(b.preferredName || b.fullName, "pt-BR")) };
   }
 
+  async checkInStudent(userId:string,studentId:string) {
+    await this.authorizedStudent(userId,studentId,"academicAccess");
+    if(!await this.isStudentAccount(userId,studentId))throw new ForbiddenException("Use a própria conta do aluno para o check-in.");
+    return this.organizationId();
+  }
+
   async isStudentAccount(userId: string, studentId: string) {
     const orgId = await this.organizationId();
     const { rows: [row] } = await this.core.execute(sql`SELECT 1 FROM platform.portal_access
@@ -556,14 +563,15 @@ export class PortalAuth {
         LEFT JOIN platform.progression_levels previous ON previous.organization_id=event.organization_id
           AND previous.discipline_id=event.discipline_id AND previous.id=event.previous_level_id
         WHERE event.organization_id=${orgId} AND event.student_id=${studentId}
-        ORDER BY event.promotion_date DESC,event.created_at DESC,event.id DESC LIMIT 300
+        ORDER BY event.promotion_date DESC,event.created_at DESC,event.id DESC
       `),
       this.assessments.sharedHistory(orgId, studentId),
     ]);
     return {
       modalities: modalities.map((item) => ({ ...item, current: item.current ? { ...item.current, date: dateOnly(item.current.date) } : null })),
       events: events.map((item) => ({ ...item, promotionDate: dateOnly(item.promotionDate) })),
-      limited: events.length === 300,
+      limited: false,
+      journal:await journal(this.school,orgId,studentId,await journeys(this.school,orgId,[studentId])),
       assessments,
     };
   }
@@ -844,4 +852,3 @@ function portalCsrf(secret: Uint8Array, sessionId: string, token: string) {
   return createHmac("sha256", secret).update(`martial-portal-csrf:${sessionId}:${token}`).digest("base64url");
 }
 function dateOnly(value: unknown) { return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10); }
-function percentage(attended: number, recorded: number) { return recorded ? Math.round(attended * 10_000 / recorded) / 100 : null; }

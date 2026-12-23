@@ -15,3 +15,6 @@ export const issuanceInput = z.strictObject({
 }).refine(value => new Set(value.items.map(item => item.studentId)).size === value.items.length,
   { path: ["items"], message: "Não repita alunos na emissão em lote." });
 export const revocationInput = z.strictObject({ revision: z.number().int().positive(), reason: z.string().trim().min(5).max(500) });
+
+export const receiptInput=z.strictObject({studentId:uuid,id:uuid,kind:z.enum(["event","exam"]),received:z.boolean(),
+      issuer:z.string().trim().max(160),revision:z.number().int().nonnegative()});

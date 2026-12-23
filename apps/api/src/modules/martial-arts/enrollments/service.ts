@@ -285,7 +285,11 @@ export class Enrollments {
   await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision)
     VALUES (${org},${actor},'enrollment',${enrollmentId},'contract_schedule_changed',${Number(current.revision)})`);
  }
- async list(org:string,page:number){const {rows}=await this.db.execute(sql`SELECT e.id,e.student_id AS "studentId",s.full_name AS "studentName",e.discipline_id AS "disciplineId",d.name AS discipline,e.start_date AS "startDate",e.end_date AS "endDate",e.status,e.revision FROM platform.enrollments e JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id WHERE e.organization_id=${org} ORDER BY e.created_at DESC,e.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async list(org:string,page:number,studentId?:string,classId?:string){const {rows}=await this.db.execute(sql`SELECT e.id,e.student_id AS "studentId",s.full_name AS "studentName",e.discipline_id AS "disciplineId",d.name AS discipline,e.start_date AS "startDate",e.end_date AS "endDate",e.status,e.revision FROM platform.enrollments e JOIN platform.students s ON s.organization_id=e.organization_id AND s.id=e.student_id JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id WHERE e.organization_id=${org}
+ AND (${studentId??null}::uuid IS NULL OR e.student_id=${studentId??null})
+ AND (${classId??null}::uuid IS NULL OR EXISTS(SELECT 1 FROM platform.enrollment_classes ec
+  WHERE ec.organization_id=e.organization_id AND ec.enrollment_id=e.id AND ec.class_id=${classId??null} AND ec.ended_at IS NULL))
+ ORDER BY e.created_at DESC,e.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
  async detail(org:string,id:string){
   const {rows:[row]}=await this.db.execute(sql`SELECT id,student_id AS "studentId",discipline_id AS "disciplineId",start_date AS "startDate",end_date AS "endDate",status,observations,revision FROM platform.enrollments WHERE organization_id=${org} AND id=${id}`);
   if(!row)throw new ConflictException('Matrícula não encontrada.');

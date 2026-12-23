@@ -1,5 +1,7 @@
 # Automotive e Martial Arts
 
+A [reorganização do painel da Shen Zhen Tao](docs/SHEN_ADMIN.md) documenta as 12 áreas, as 31 decisões, as migrations escolares 083 a 086, o check-in e a validação local em bancos isolados.
+
 A expansão escolar local está documentada na [matriz do GOAL 20](docs/GOAL_20.md) e no [relatório de homologação](docs/GOAL_20_RELATORIO.md). A aplicação requer o ledger Martial Arts até a migration 078.
 
 Monorepo pnpm/Turborepo para dois produtos independentes. Automotive mantém o site Guara Motors, catálogo público servido pela API e administração autenticada em Astro. As rotas públicas não mostram os veículos demonstrativos históricos. Sem `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID`, o estado é de estoque não configurado.

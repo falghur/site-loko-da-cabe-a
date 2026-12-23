@@ -1,3 +1,5 @@
+import {periodNotices} from "../progression/journey-data.js";
+import {SchoolEvents} from "../events/service.js";
 import {PortalAuth} from "./auth.service.js";
 import { adult } from "../training-library/community.js";
 import { TrainingLibrary } from "../training-library/service.js";
@@ -31,7 +33,7 @@ export const announcementInput = z.object({
   if (value.expiresAt && Date.parse(value.expiresAt) <= Date.parse(value.startsAt)) ctx.addIssue({ code: "custom", path: ["expiresAt"], message: "A expiração deve ser posterior à publicação." });
 });
 export const announcementSettingsInput = z.object({
-  scheduleChangesEnabled:z.boolean().default(false),examInvitesEnabled:z.boolean().default(false),
+  eventNoticesEnabled:z.boolean().default(false),scheduleChangesEnabled:z.boolean().default(false),examInvitesEnabled:z.boolean().default(false),
   upcomingTuitionEnabled: z.boolean(), overdueTuitionEnabled: z.boolean(), paymentConfirmedEnabled: z.boolean(),
   graduationRecordedEnabled: z.boolean(), contractDecisionEnabled: z.boolean(), storePickupEnabled: z.boolean(),
   tuitionReminderDays: z.number().int().min(0).max(30), revision: z.number().int().nonnegative(),
@@ -42,28 +44,31 @@ type AccessMap = Map<string, Set<string>>;
 
 @Injectable()
 export class PortalAnnouncements {
-  constructor(@Inject(PortalAuth) private readonly auth:PortalAuth,@Inject(DatabaseService) private readonly database: DatabaseService, @Inject(TrainingLibrary) private readonly library:TrainingLibrary) {}
+  constructor(@Inject(SchoolEvents) private readonly events:SchoolEvents,@Inject(PortalAuth) private readonly auth:PortalAuth,@Inject(DatabaseService) private readonly database: DatabaseService, @Inject(TrainingLibrary) private readonly library:TrainingLibrary) {}
   private get core() { return this.database.connections.core.db; }
   private get school() { return this.database.connections.martialArts.db; }
 
   async settings(org: string) {
-    const { rows: [row] } = await this.school.execute<{ scheduleChangesEnabled:boolean;examInvitesEnabled:boolean;upcomingTuitionEnabled:boolean; overdueTuitionEnabled:boolean; paymentConfirmedEnabled:boolean;
-      graduationRecordedEnabled:boolean; contractDecisionEnabled:boolean; storePickupEnabled:boolean; tuitionReminderDays:number; revision:number }>(sql`SELECT schedule_changes_enabled AS "scheduleChangesEnabled",exam_invites_enabled AS "examInvitesEnabled",upcoming_tuition_enabled AS "upcomingTuitionEnabled",
+    const { rows: [row] } = await this.school.execute<{ eventNoticesEnabled:boolean;scheduleChangesEnabled:boolean;examInvitesEnabled:boolean;upcomingTuitionEnabled:boolean; overdueTuitionEnabled:boolean; paymentConfirmedEnabled:boolean;
+      graduationRecordedEnabled:boolean; contractDecisionEnabled:boolean; storePickupEnabled:boolean; tuitionReminderDays:number; revision:number }>(sql`SELECT COALESCE((to_jsonb(portal_announcement_settings)->>'event_notices_enabled')::boolean,false) AS "eventNoticesEnabled",schedule_changes_enabled AS "scheduleChangesEnabled",exam_invites_enabled AS "examInvitesEnabled",upcoming_tuition_enabled AS "upcomingTuitionEnabled",
       overdue_tuition_enabled AS "overdueTuitionEnabled",payment_confirmed_enabled AS "paymentConfirmedEnabled",
       graduation_recorded_enabled AS "graduationRecordedEnabled",contract_decision_enabled AS "contractDecisionEnabled",
       store_pickup_enabled AS "storePickupEnabled",tuition_reminder_days AS "tuitionReminderDays",revision
       FROM platform.portal_announcement_settings WHERE organization_id=${org}`);
-    return row ?? { scheduleChangesEnabled:false,examInvitesEnabled:false,upcomingTuitionEnabled: true, overdueTuitionEnabled: true, paymentConfirmedEnabled: true,
+    return row ?? { eventNoticesEnabled:false,scheduleChangesEnabled:false,examInvitesEnabled:false,upcomingTuitionEnabled: true, overdueTuitionEnabled: true, paymentConfirmedEnabled: true,
       graduationRecordedEnabled: true, contractDecisionEnabled: true, storePickupEnabled: true, tuitionReminderDays: 3, revision: 0 };
   }
 
   async saveSettings(org: string, input: z.infer<typeof announcementSettingsInput>) {
+    const {rows:[column]}=await this.school.execute(sql`SELECT 1 FROM information_schema.columns
+      WHERE table_schema='platform' AND table_name='portal_announcement_settings' AND column_name='event_notices_enabled'`);
+    if (!column && input.eventNoticesEnabled) throw new BadRequestException('Avisos de eventos requerem atualização do sistema.');
     const { rows: [row] } = await this.school.execute(sql`INSERT INTO platform.portal_announcement_settings
-      (organization_id,schedule_changes_enabled,exam_invites_enabled,upcoming_tuition_enabled,overdue_tuition_enabled,payment_confirmed_enabled,graduation_recorded_enabled,
+      (organization_id,${column?sql`event_notices_enabled,`:sql``}schedule_changes_enabled,exam_invites_enabled,upcoming_tuition_enabled,overdue_tuition_enabled,payment_confirmed_enabled,graduation_recorded_enabled,
        contract_decision_enabled,store_pickup_enabled,tuition_reminder_days,revision)
-      VALUES (${org},${input.scheduleChangesEnabled},${input.examInvitesEnabled},${input.upcomingTuitionEnabled},${input.overdueTuitionEnabled},${input.paymentConfirmedEnabled},
+      VALUES (${org},${column?sql`${input.eventNoticesEnabled},`:sql``}${input.scheduleChangesEnabled},${input.examInvitesEnabled},${input.upcomingTuitionEnabled},${input.overdueTuitionEnabled},${input.paymentConfirmedEnabled},
         ${input.graduationRecordedEnabled},${input.contractDecisionEnabled},${input.storePickupEnabled},${input.tuitionReminderDays},1)
-      ON CONFLICT (organization_id) DO UPDATE SET schedule_changes_enabled=excluded.schedule_changes_enabled,exam_invites_enabled=excluded.exam_invites_enabled,upcoming_tuition_enabled=excluded.upcoming_tuition_enabled,
+      ON CONFLICT (organization_id) DO UPDATE SET ${column?sql`event_notices_enabled=excluded.event_notices_enabled,`:sql``}schedule_changes_enabled=excluded.schedule_changes_enabled,exam_invites_enabled=excluded.exam_invites_enabled,upcoming_tuition_enabled=excluded.upcoming_tuition_enabled,
         overdue_tuition_enabled=excluded.overdue_tuition_enabled,payment_confirmed_enabled=excluded.payment_confirmed_enabled,
         graduation_recorded_enabled=excluded.graduation_recorded_enabled,contract_decision_enabled=excluded.contract_decision_enabled,
         store_pickup_enabled=excluded.store_pickup_enabled,tuition_reminder_days=excluded.tuition_reminder_days,revision=platform.portal_announcement_settings.revision+1
@@ -222,13 +227,21 @@ export class PortalAnnouncements {
 
   private async academicNotices(org:string,user:string,dependents:Dependent[],settings:Awaited<ReturnType<PortalAnnouncements["settings"]>>){
     const keys:string[]=[];
-    if(!settings.scheduleChangesEnabled&&!settings.examInvitesEnabled)return keys;
+
     const ids=dependents.filter(d=>d.academicAccess).map(d=>d.id);
     if(!ids.length)return keys;
     const recipients=await this.recipientsFor(org,ids,"academic",true);
     for(const student of ids){
       if(!recipients.some(r=>r.userId===user&&r.studentId===student))continue;
-      const rows:{key:string;title:string;message:string;href:string}[]=[];
+      const rows=await periodNotices(this.school,org,student,user);
+      if(settings.eventNoticesEnabled){
+        const events=await this.events.portalEvents(org,student);
+        for(const event of events){
+          if(event.state!=="published"||!(Date.parse(String(event.endsAt))>Date.now()))continue;
+          rows.push({key:"academic:event:"+event.id,title:"Evento publicado",
+           message:String(event.name),href:"/portal/alunos/"+student+"/eventos/"});
+        }
+      }
       if(settings.scheduleChangesEnabled){
         const {changes}=await this.auth.schedule(user,student);
         for(const item of changes){

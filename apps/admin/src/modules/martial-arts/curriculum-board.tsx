@@ -1,3 +1,5 @@
+import { Objectives, states, type Objective } from "./journey";
+import { useScope } from "./context";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +13,7 @@ type Person = {
   since: string;
   released: boolean;
   revision: number;
+  objective?: Objective;
   exams: string[];
   tenure: { next: string; elapsed: number; months: number; remaining: number | null; status: string };
   id: string;
@@ -30,10 +33,12 @@ export function Board({
   url,
   csrf,
   exam,
+  canOpen,
   canRelease,
   user,
 }: {
   user: string;
+  canOpen: boolean;
   canRelease: boolean;
   data: Catalog;
   url: string;
@@ -42,7 +47,7 @@ export function Board({
 }) {
   const [discipline, d] = useState(""),
     [level, l] = useState(""),
-    [group, g] = useState(""),
+    [group, g] = useState(useScope().classId),
     [term, search] = useState("");
   const [path, pick] = useState(""),
     [tech, choose] = useState(""),
@@ -51,8 +56,7 @@ export function Board({
   const [changes, edit] = useState<Record<string, Pending>>({}),
     [busy, wait] = useState(false),
     [notice, tell] = useState("");
-  const [filter, setFilter] = useState(""),
-    [days, day] = useState(30);
+  const [filter, setFilter] = useState(new URLSearchParams(location.search).get("criterios")??"");
   const query = useQuery({
     queryKey: [url, user, "assessment", exam],
     queryFn: () =>
@@ -165,9 +169,11 @@ export function Board({
       const a = count(s);
       switch (filter) {
         case "near":
-          return s.tenure.remaining !== null && s.tenure.remaining > 0 && s.tenure.remaining <= days;
+          return s.objective?.near===true;
+        case "met": case "unknown": case "unset": case "objectives":
+          return s.objective?.state===(filter==="objectives"?"pending":filter);
         case "ready":
-          return s.tenure.status === "ready";
+          return s.objective?.items.some(i=>i.unit==="dias"&&i.status==="met");
         case "pending":
           return a.total > a.confirmed;
         case "done":
@@ -206,7 +212,8 @@ export function Board({
             Situação
             <Select value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">Todos</option>
-              <option value="near">Próximos do prazo</option>
+              {Object.entries(states).map(([key,label])=><option value={key==="pending"?"objectives":key} key={key}>{label}</option>)}
+              <option value="near">Próximos do prazo configurado</option>
               <option value="ready">Prazo atingido</option>
               <option value="pending">Domínio pendente</option>
               <option value="done">Domínio obrigatório confirmado</option>
@@ -214,17 +221,6 @@ export function Board({
               <option value="linked">Com exame vinculado</option>
             </Select>
           </label>
-          {filter === "near" && (
-            <label>
-              Próximos dias
-              <Input
-                type="number"
-                min={1}
-                value={days}
-                onChange={(e) => day(Math.max(1, Number(e.target.value)))}
-              />
-            </label>
-          )}
           <Link to="/martial-arts/exams">Gerenciar exames →</Link>
         </div>
         <p role="status">{notice || "A liberação é uma decisão do professor. A inscrição é feita em Exames."}</p>
@@ -234,17 +230,18 @@ export function Board({
             t = s.tenure;
           return (
             <article className="school-panel curr-flow" key={s.id}>
-              <h3>{s.name}</h3>
+              <h3>{canOpen?<Link to={`/martial-arts/students/${s.student}?modalidade=${s.disciplineId}#jornada`}>{s.name} · Ficha</Link>:s.name}</h3>
+              {s.objective&&<Objectives data={s.objective}/>}
               <p>
-                {s.discipline} · {s.level} {t.next ? " → " + t.next : ""} · Desde{" "}
-                {s.since.split("-").reverse().join("/")}
+                {s.discipline} · {s.level??"Graduação não registrada"} {t.next ? " → " + t.next : ""}
+                {s.since&&" · Desde "+s.since.split("-").reverse().join("/")}
               </p>
               <div className="curr-filters">
                 <div>
                   <strong>Permanência</strong>
-                  <p>{t.elapsed} dias cumpridos</p>
+                  <p>{t.elapsed===null?"Sem data de graduação":t.elapsed+" dias corridos"}</p>
                   <p>
-                    {t.remaining === null
+                    {s.objective?.uncertain?"Conferir interrupções":s.objective?.policy==="exclude"?"Prazo em dias ativos":t.remaining === null
                       ? "Sem prazo definido"
                       : t.months +
                         (t.months === 1 ? " mês · " : " meses · ") +
@@ -253,7 +250,7 @@ export function Board({
                 </div>
                 <div>
                   <strong>Estudo</strong>
-                  <Study url={url} csrf={csrf} id={s.id} />
+                  {s.event&&s.levelId?<Study url={url} csrf={csrf} id={s.id} />:<p>Sem graduação vinculada</p>}
                 </div>
                 <div>
                   <strong>Domínio obrigatório</strong>
@@ -273,7 +270,7 @@ export function Board({
               </div>
               <div className="school-action-row">
                 <strong>{s.released ? "Liberado" : "Sem liberação"}</strong>
-                {canRelease && (
+                {canRelease && s.event && s.levelId && (
                   <Button disabled={busy} onClick={() => void decide(s)}>
                     {s.released ? "Revogar liberação" : "Liberar para exame"}
                   </Button>

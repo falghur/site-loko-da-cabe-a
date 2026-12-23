@@ -1,3 +1,6 @@
+import "../styles/portal-journey.css";
+import bukanShield from "./bukan/shield.webp";
+import { MartialJourney,type Journal } from "./MartialJourney";
 import {Curriculum} from "./Curriculum";
 import { Experience, Referral, TrainingShelf, type Catalog, type Lesson } from "./TrainingShelf";
 import { PortalPushPreferences } from "./PortalPushPreferences";
@@ -50,6 +53,7 @@ type SharedAssessment = {
   results: Record<string, string | number>;
 };
 type ProgressionData = {
+  journal?: Journal;
   assessments: SharedAssessment[];
   modalities: Array<{ disciplineId: string; disciplineName: string;
     journey?:Array<{id:string;name:string;color:string|null;months:number|null}>;
@@ -66,10 +70,11 @@ type TrainingSession = {id:string;routineId:string;disciplineId:string;routineRe
 type RoutineData = {study?:Catalog["study"];available:boolean;canRecord:boolean;routines:TrainingRoutine[];sessions:TrainingSession[];counts:Array<{disciplineId:string;completedCount:number}>};
 type LibraryData = Catalog & { available: boolean; items: LibraryMaterial[]; routines:RoutineData; restriction?: {message:string;detail?:Array<{disciplineName?:string;reason:string;dueDate?:string}>;financialLink?:string} };
 type Dependent = {
+  kind?:"student"|"guardian"|"payer";
   id: string; fullName: string; preferredName: string | null; dateOfBirth: string;
   personalAccess: boolean; academicAccess: boolean; financialAccess: boolean; contractAccess: boolean; childAccountAuthorized: boolean;
 };
-type AuthState = { user: User; csrf: string };
+type AuthState = { user: User; csrf: string; storeEnabled?: boolean };
 type FinancialData = {
   students: Array<{ id: string; name: string }>;
   contracts: Array<{ id: string; studentId: string; studentName: string; planName: string; agreedCents: string; intervalMonths: number; startsOn: string; endsOn: string | null; dueDay: number; active: boolean; modalities: Array<{ name: string; weeklyLessons: number }> }>;
@@ -151,8 +156,9 @@ async function loadPortal({ mode, studentId }: Route, preferred: string, signal:
 type Screen = Awaited<ReturnType<typeof loadPortal>>;
 type Navigate = (url: URL, preferred?: string, push?: boolean) => Promise<void>;
 
-export function PortalApp({mode, studentId}: Route) {
+export function PortalApp({ mode, studentId }: Route) {
   const guest = mode === "login" || mode === "activate" || mode === "recover";
+  const [switching, setSwitching] = useState(false);
   const [screen, setScreen] = useState<{ route: Route; data: Screen; key: number } | null>(null);
   const [error, setError] = useState("");
   const retry = useRef<(() => void) | null>(null);
@@ -161,17 +167,30 @@ export function PortalApp({mode, studentId}: Route) {
   const selectedStudent = useRef("");
   const navigate = useCallback<Navigate>(async (url, preferred = "", push = true) => {
     const route = portalRoute(url);
-    if (!route) { location.replace(url); return; }
+    if (!route) {
+      location.replace(url);
+      return;
+    }
     pending.current?.abort();
     const request = new AbortController();
     pending.current = request;
+    setSwitching(
+      Boolean(
+        selectedStudent.current &&
+        (route.studentId || preferred) &&
+        (route.studentId || preferred) !== selectedStudent.current,
+      ),
+    );
     setError("");
     try {
       const data = await loadPortal(route, preferred, request.signal);
       if (request.signal.aborted) return;
       if (push && url.href !== location.href) {
         if (/^\/portal\/login\/?$/.test(location.pathname)) history.replaceState(null, "", url);
-        else {history.replaceState({...history.state,y:window.scrollY},""); history.pushState(null, "", url);}
+        else {
+          history.replaceState({ ...history.state, y: window.scrollY }, "");
+          history.pushState(null, "", url);
+        }
       }
       retry.current = null;
       selectedStudent.current = data.selectedStudentId;
@@ -181,13 +200,20 @@ export function PortalApp({mode, studentId}: Route) {
       if (request.signal.aborted) return;
       if (cause instanceof SessionExpiredError) {
         setScreen(null);
-        location.replace("/portal/login/");
+        location.replace(
+          new URLSearchParams(location.search).has("presenca") ? "/portal/login/?presenca=1" : "/portal/login/",
+        );
         return;
       }
       setScreen(null);
       retry.current = () => void navigate(url, preferred, push);
-      setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message :
-        "Não foi possível conectar à escola. Verifique sua conexão.");
+      setError(
+        cause instanceof Error && !(cause instanceof TypeError)
+          ? cause.message
+          : "Não foi possível conectar à escola. Verifique sua conexão.",
+      );
+    } finally {
+      if (!request.signal.aborted) setSwitching(false);
     }
   }, []);
 
@@ -207,30 +233,73 @@ export function PortalApp({mode, studentId}: Route) {
   }, [guest, mode, navigate]);
 
   useEffect(() => {
-    if (!screen || (!guest && screen.key === 1)) return;
-    window.scrollTo({ top: history.state?.y??0, behavior: "instant" });
-    document.getElementById("portal-content")?.focus({ preventScroll: true });
+    if (!screen) return;
+    if(screen.route.mode==="progression"&&new URLSearchParams(location.search).has("resumo")){
+      document.querySelector<HTMLElement>("#jornada [aria-pressed=true]")?.focus();
+      document.getElementById("jornada")?.scrollIntoView({block:"start"});
+      return;
+    }
+    if (screen.route.mode === "financial" && new URLSearchParams(location.search).get("aba") === "compras") {
+      document.getElementById("compras")?.focus();
+      return;
+    }
+    if (!guest && screen.key === 1) return;
+    window.scrollTo({ top: history.state?.y ?? 0, behavior: "instant" });
+    const heading = document.querySelector<HTMLElement>("#portal-content h1");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
   }, [guest, screen]);
 
-  if (error) return <section className="portal-panel"><p role="alert">{error}</p>
-    <button className="button" onClick={() => retry.current?.()}>Tentar novamente</button>
-  </section>;
-  if (!screen && guest) return <PortalPage mode={mode} studentId={studentId} navigate={navigate}/>;
-  if (!screen) return <div className="portal-entry" aria-busy="true" aria-label="Portal do aluno"/>;
-  return <div onClick={event => {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const link = event.target instanceof Element ? event.target.closest("a") : null;
-    if (!link?.hasAttribute("href") || link.target || link.hasAttribute("download")) return;
-    const url = new URL(link.href);
-    if (!portalRoute(url)) return;
-    event.preventDefault();
-    void navigate(url, screen.data.selectedStudentId);
-  }}>
-    <PortalPage key={screen.key} {...screen.route} data={screen.data} navigate={navigate}/>
-  </div>;
+  if (error)
+    return (
+      <section className="portal-panel">
+        <p role="alert">{error}</p>
+        <button className="button" onClick={() => retry.current?.()}>
+          Tentar novamente
+        </button>
+      </section>
+    );
+  if (!screen && guest) return <PortalPage mode={mode} studentId={studentId} navigate={navigate} />;
+  if (!screen || switching)
+    return (
+      <div className="portal-entry journey-loading" role="status" aria-label="Carregando portal" aria-busy="true">
+        <i />
+        <i />
+        <i />
+      </div>
+    );
+  return (
+    <div
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const link = event.target instanceof Element ? event.target.closest("a") : null;
+        if (!link?.hasAttribute("href") || link.target || link.hasAttribute("download")) return;
+        const url = new URL(link.href);
+        if (!portalRoute(url)) return;
+        event.preventDefault();
+        const discipline = new URLSearchParams(location.search).get("modalidade");
+        if (discipline && link.closest(".grade-tabs")) url.searchParams.set("modalidade", discipline);
+        void navigate(url, link.dataset.recipient || screen.data.selectedStudentId);
+      }}
+    >
+      <PortalPage key={screen.key} {...screen.route} data={screen.data} navigate={navigate} />
+    </div>
+  );
 }
 
 function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen; navigate: Navigate }) {
+  const [readCount,setReadCount]=useState<number|null>(null);
+
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [schoolEvents, setSchoolEvents] = useState(data?.events ?? null);
@@ -281,10 +350,10 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
     </aside>
     <section className="portal-panel portal-login-panel"><div className="portal-login-title"><p className="eyebrow">Alunos e responsáveis</p><PortalThemeToggle/></div><h1>Entrar no portal</h1>
     <p>Use o e-mail ou usuário fornecido pela escola.</p>
-    <form onSubmit={(event) => submit(event, async (values) => {
+    <form method="post" onSubmit={(event) => submit(event, async (values) => {
       const challenge = await api<{ csrf: string }>("auth/challenge");
       await api("auth/login", { method: "POST", headers: { "X-CSRF-Token": challenge.csrf }, body: JSON.stringify({ identifier: values.get("identifier"), password: values.get("password") }) });
-      await navigate(new URL("/portal/", location.origin));
+      await navigate(new URL(new URLSearchParams(location.search).has("presenca")?"/portal/?presenca=1":"/portal/", location.origin));
     })}>
       <label>E-mail ou usuário<input name="identifier" autoComplete="username" required maxLength={254}/></label>
       <label>Senha<input type="password" name="password" autoComplete="current-password" required maxLength={1024}/></label>
@@ -365,24 +434,25 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
     void navigate(new URL(`/portal/alunos/${encodeURIComponent(nextId)}/${path}`, location.origin), nextId);
   }
   const shell = (content: ReactNode) => <PortalShell mode={mode} studentId={activeStudentId} user={auth.user} dependents={dependents}
-    onStudentChange={changeStudent} onLogout={() => void logout()} busy={busy} unread={inbox?.unreadCount ?? null}>
+    onStudentChange={changeStudent} onLogout={() => void logout()} busy={busy} store={!!auth.storeEnabled} unread={readCount??inbox?.unreadCount ?? null}>
     {data.error && <p role="alert">{data.error}</p>}{content}
   </PortalShell>;
 
-  if (mode === "financial") return shell(<section className="portal-panel"><p className="eyebrow">Área reservada</p><h1>Financeiro da família</h1>
-    <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
-    {financial && <FinancialDashboard data={financial}/>}
+  if (mode === "financial") return shell(<section className="portal-panel"><p className="eyebrow">Plano e mensalidades</p><h1>{financial?.students.length===1?"Meu financeiro":"Financeiro da família"}</h1>
+
+    {financial && <FinancialDashboard data={financial} selected={selectedStudentId}/>}
   </section>);
 
-  if (mode === "notifications") return shell(<section className="portal-panel"><p className="eyebrow">Área reservada</p><h1>Notificações</h1>
-    <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
-    {inbox && <NotificationCenter csrf={auth.csrf} initial={inbox.items}/>}</section>);
+  if (mode === "notifications") return shell(<section className="portal-panel"><p className="eyebrow">Caixa de entrada</p><h1>Notificações</h1>
+
+    {inbox && <NotificationCenter csrf={auth.csrf} initial={inbox.items} updateCount={setReadCount} multiple={dependents.length>1}/>}</section>);
 
   if (mode === "profile") {
     if (!studentId) return shell(<section className="portal-panel portal-profile"><p className="eyebrow">Portal do aluno</p><h1>Minha conta</h1>
-      <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a></div><div className="portal-card"><p><strong>{auth.user.name}</strong></p>
+      <div className="j-account"><div><div className="portal-card"><p><strong>{auth.user.name}</strong></p>
         {auth.user.email && <p>E-mail: {auth.user.email}</p>}{auth.user.username && <p>Usuário: {auth.user.username}</p>}</div>
-      <PortalPushPreferences csrf={auth.csrf}/><h2>Alterar senha</h2><form onSubmit={(event) => submit(event, async (values) => {
+      <PortalPushPreferences csrf={auth.csrf}/><a href="/portal/">Voltar aos acessos →</a></div>
+      <div className="portal-card"><h2>Alterar senha</h2><form onSubmit={(event) => submit(event, async (values) => {
         if (values.get("newPassword") !== values.get("passwordConfirm")) throw new Error("As senhas não conferem.");
         await api("auth/password/change", { method: "POST", headers: { "X-CSRF-Token": auth.csrf }, body: JSON.stringify({ currentPassword: values.get("currentPassword"), newPassword: values.get("newPassword") }) });
         setMessage("Senha alterada. As outras sessões do portal foram encerradas.");
@@ -391,10 +461,10 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
         <label>Nova senha (mínimo de 14 bytes)<input type="password" name="newPassword" autoComplete="new-password" minLength={14} required maxLength={1024}/></label>
         <label>Repita a nova senha<input type="password" name="passwordConfirm" autoComplete="new-password" minLength={14} required maxLength={1024}/></label>
         <button className="button" disabled={busy}>{busy ? "Salvando…" : "Alterar senha"}</button>
-      </form><p role="status">{message}</p></section>);
+      </form><p role="status">{message}</p></div></div></section>);
     const target = dependents.find((item) => item.id === studentId);
     return shell(<section className="portal-panel portal-profile"><p className="eyebrow">Portal do aluno</p><h1>{academic?.student.name || target?.preferredName || target?.fullName || "Resumo acadêmico"}</h1>
-      <div className="portal-toolbar"><a href="/portal/">Voltar aos acessos</a><a href="/portal/perfil/">Minha conta</a></div>
+
       {profile && <div className="portal-card"><h2>Dados pessoais</h2><p>Nome: {profile.name}</p>{profile.preferredName && <p>Nome de preferência: {profile.preferredName}</p>}<p>Data de nascimento: {formatDate(profile.dateOfBirth)}</p></div>}
       {target?.contractAccess && data.contract && <ContractRequests initial={data.contract} studentId={studentId} csrf={auth.csrf}/>}
       {target?.academicAccess && academic && <AcademicDashboard academic={academic} />}
@@ -415,8 +485,8 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
     if (!studentId) return <section className="portal-panel"><h1>Área acadêmica</h1><p role="alert">Selecione um aluno para consultar estas informações.</p></section>;
     return shell(<section className="portal-panel">
       <p className="eyebrow">{academic?.student.name || target?.preferredName || target?.fullName || "Área acadêmica"}</p>
-      <h1>{{library:"Minha graduação", attendance:"Minha frequência", schedule:"Minha agenda", progression:"Minha graduação", achievements:"Desafios e conquistas", events:"Eventos da escola", certificates:"Certificados"}[mode]}</h1>
-      <div className="portal-toolbar"><a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>Resumo acadêmico</a><a href="/portal/">Trocar aluno</a></div>
+      <h1>{{library:"Minha graduação", attendance:"Minha frequência", schedule:"Minha agenda", progression:"Minha evolução", achievements:"Desafios e conquistas", events:"Eventos da escola", certificates:"Certificados"}[mode]}</h1>
+
       {!target?.academicAccess && <p role="alert">Este acesso não permite consultar informações acadêmicas.</p>}
       {target?.academicAccess && (mode==="library"||mode==="progression") && <nav className="grade-tabs" aria-label="Minha graduação">
         {[["Evolução","progresso/"],["Currículo","progresso/?aba=curriculo"],["Técnicas e rotinas","biblioteca/"],["Histórico de graduações","progresso/?aba=historico"]].map(([name,suffix],i)=>
@@ -432,10 +502,10 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
       <p role="alert">{message}</p></section>);
   }
 
-  return shell(<section className="portal-panel"><PortalHome data={data}/>
+  return shell(<section className="portal-panel">{new URLSearchParams(location.search).has("presenca")&&selectedStudentId&&<CheckIn key={selectedStudentId} id={selectedStudentId} token={auth.csrf}/>}<PortalHome data={data}/>
     {data.achievements?.canSuggest && data.selectedStudentId && <Experience key={data.selectedStudentId} student={data.selectedStudentId} csrf={csrfToken}/>}
-    {dependents.some((item) => item.financialAccess) && <p><a className="button" href="/portal/financeiro/">Abrir financeiro autorizado</a></p>}
-    <h2>Acessos escolares</h2>
+    {dependents.some((item) => item.financialAccess)&&!data.academic && <p><a className="button" href="/portal/financeiro/">Abrir financeiro autorizado</a></p>}
+    <details className="j-access"><summary>Acessos escolares</summary>
     {dependents.length ? <div className="portal-grid">{dependents.map((item) => <article className="portal-card" key={item.id}>
       <h3>{item.preferredName || item.fullName}</h3>
       {dependents.length>1&&item.academicAccess&&<FamilySummary key={item.id} id={item.id}/>}
@@ -445,7 +515,7 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
       {item.academicAccess && <a className="button" href={`/portal/alunos/${encodeURIComponent(item.id)}/certificados/`}>Meus certificados</a>}
       {item.academicAccess && <a className="button" href={`/portal/alunos/${encodeURIComponent(item.id)}/biblioteca/`}>Minha biblioteca</a>}
     </article>)}</div> : <p>A escola ainda não vinculou um aluno a esta conta.</p>}
-    <p role="alert">{message}</p>
+    </details><p role="alert">{message}</p>
   </section>);
 }
 
@@ -454,6 +524,7 @@ type PortalShellProps = {
   studentId: string;
   user: User;
   dependents: Dependent[];
+  store: boolean;
   unread: number | null;
   onStudentChange: (id: string) => void;
   onLogout: () => void;
@@ -461,18 +532,24 @@ type PortalShellProps = {
   children: ReactNode;
 };
 
-const portalGroups = [
-  { id: "home", label: "Início", icon: "home" },
-  { id: "progression", label: "Graduação", icon: "progress" },
-  { id: "schedule", label: "Agenda", icon: "calendar" },
-] as const;
-
-function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLogout, busy, unread, children }: PortalShellProps) {
+function PortalShell({
+  mode,
+  store,
+  studentId,
+  user,
+  dependents,
+  onStudentChange,
+  onLogout,
+  busy,
+  unread,
+  children,
+}: PortalShellProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const closeMenus = (event: PointerEvent | KeyboardEvent) => {
       if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      for (const menu of shellRef.current?.querySelectorAll<HTMLDetailsElement>("details[data-portal-menu][open]") ?? []) {
+      for (const menu of shellRef.current?.querySelectorAll<HTMLDetailsElement>("details[data-portal-menu][open]") ??
+        []) {
         const inside = event.target instanceof Node && menu.contains(event.target);
         if (event instanceof PointerEvent && inside) continue;
         menu.open = false;
@@ -486,88 +563,166 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
       document.removeEventListener("keydown", closeMenus);
     };
   }, []);
-  const selected = dependents.find(item => item.id === studentId);
+  const selected = dependents.find((item) => item.id === studentId);
   const canSeeAcademic = Boolean(selected?.academicAccess);
-  const hasFinancialAccess = dependents.some(item => item.financialAccess);
+  const hasFinancialAccess = dependents.some((item) => item.financialAccess);
   const studentRoot = studentId ? `/portal/alunos/${encodeURIComponent(studentId)}` : "";
-  const groupHrefs: Record<(typeof portalGroups)[number]["id"], string> = {
-    home: "/portal/",
-    progression: canSeeAcademic ? `${studentRoot}/progresso/` : "/portal/",
-    schedule: canSeeAcademic ? `${studentRoot}/horarios/` : "/portal/",
-  };
-  const primaryLinks = portalGroups.filter(group => group.id === "home" || canSeeAcademic).map(group =>
-    <a key={group.id} href={groupHrefs[group.id]} aria-current={mode === group.id || (mode==="library" && group.id==="progression") ? "page" : undefined}>
-      <PortalIcon name={group.icon}/><span>{group.label}</span>
-    </a>
-  );
-  if (!canSeeAcademic && hasFinancialAccess) {
-    primaryLinks.push(<a key="financial" href="/portal/financeiro/" aria-current={mode === "financial" ? "page" : undefined}>
-      <PortalIcon name="card"/><span>Financeiro</span>
-    </a>);
-  }
+  const primary = [
+    { id: "home", label: "Início", icon: "home", href: "/portal/" },
+    ...(canSeeAcademic
+      ? [
+          { id: "attendance", label: "Frequência", icon: "check", href: studentRoot + "/frequencia/" },
+          { id: "progression", label: "Evolução", icon: "progress", href: studentRoot + "/progresso/" },
+        ]
+      : []),
+    ...(hasFinancialAccess
+      ? [{ id: "financial", label: "Financeiro", icon: "card", href: "/portal/financeiro/" }]
+      : []),
+    { id: "notifications", label: "Notificações", icon: "bell", href: "/portal/notifications/" },
+  ];
+  const primaryLinks = (mobile = false) =>
+    primary.map((link) => (
+      <a
+        key={link.id}
+        href={link.href}
+        aria-current={mode === link.id || (mode === "library" && link.id === "progression") ? "page" : undefined}
+      >
+        <PortalIcon name={link.icon} />
+        <span>{mobile && link.id === "notifications" ? "Avisos" : link.label}</span>
+      </a>
+    ));
   const moreLinks = [
-    ...(canSeeAcademic ? [
-      { icon: "check", mode: "attendance", label: "Minha frequência", href: `${studentRoot}/frequencia/` },
-      { icon: "card", mode: "card", label: "Minha Carteirinha", href: `${studentRoot}/carteirinha/` },
-      { icon: "award", mode: "achievements", label: "Minhas Conquistas", href: `${studentRoot}/conquistas/` },
-      { icon: "calendar", mode: "events", label: "Eventos", href: `${studentRoot}/eventos/` },
-      { icon: "award", mode: "certificates", label: "Meus certificados", href: `${studentRoot}/certificados/` },
-    ] : []),
-    ...(selected && (selected.personalAccess || selected.academicAccess || selected.contractAccess) ? [{ icon: "user", mode: "profile", label: "Perfil do aluno", href: `${studentRoot}/` }] : []),
-    ...(canSeeAcademic && hasFinancialAccess ? [{ icon: "card", mode: "financial", label: "Financeiro autorizado", href: "/portal/financeiro/" }] : []),
-    { icon: "bell", mode: "notifications", label: "Notificações", href: "/portal/notifications/" },
+    ...(canSeeAcademic
+      ? [
+          { icon: "calendar", mode: "schedule", label: "Minha agenda", href: studentRoot + "/horarios/" },
+          { icon: "training", mode: "library", label: "Técnicas e rotinas", href: studentRoot + "/biblioteca/" },
+          { icon: "card", mode: "card", label: "Minha Carteirinha", href: `${studentRoot}/carteirinha/` },
+          { icon: "award", mode: "achievements", label: "Minhas Conquistas", href: `${studentRoot}/conquistas/` },
+          { icon: "calendar", mode: "events", label: "Eventos", href: `${studentRoot}/eventos/` },
+          { icon: "award", mode: "certificates", label: "Meus certificados", href: `${studentRoot}/certificados/` },
+        ]
+      : []),
+    ...(selected && (selected.personalAccess || selected.academicAccess || selected.contractAccess)
+      ? [{ icon: "user", mode: "profile", label: "Perfil do aluno", href: `${studentRoot}/` }]
+      : []),
+    ...(store ? [{ icon: "bag", mode: "store", label: "Loja", href: "/loja/" }] : []),
+    ...(hasFinancialAccess
+      ? [{ icon: "bag", mode: "purchases", label: "Minhas compras", href: "/portal/financeiro/?aba=compras" }]
+      : []),
     { icon: "user", mode: "profile", label: "Minha conta", href: "/portal/perfil/" },
   ];
 
-  const additionalLinks = moreLinks.map(link => {
-    const current = mode === link.mode && (mode !== "profile" || (location.pathname.startsWith("/portal/alunos/") === link.href.startsWith("/portal/alunos/")));
-    return <a key={link.href} href={link.href} aria-current={current ? "page" : undefined}>
-      <PortalIcon name={link.icon}/><span>{link.label}</span>
-    </a>;
+  const additionalLinks = moreLinks.map((link) => {
+    const current =
+      mode === link.mode &&
+      (mode !== "profile" ||
+        location.pathname.startsWith("/portal/alunos/") === link.href.startsWith("/portal/alunos/"));
+    return (
+      <a key={link.href} href={link.href} aria-current={current ? "page" : undefined}>
+        <PortalIcon name={link.icon} />
+        <span>{link.label}</span>
+      </a>
+    );
   });
 
   function renderMoreMenu() {
-    return <details className="portal-more-mobile" data-portal-menu>
-      <summary><PortalIcon name="more"/><span>Mais</span></summary>
-      <div className="portal-more-links">{additionalLinks}</div>
-    </details>;
+    return (
+      <details className="portal-more-mobile" data-portal-menu>
+        <summary aria-label="Mais opções">
+          <PortalIcon name="menu" />
+          <span>Mais</span>
+        </summary>
+        <div className="portal-more-links">{additionalLinks}</div>
+      </details>
+    );
   }
 
-  return <div className="portal-app" ref={shellRef}>
-    <a className="portal-skip-link" href="#portal-content">Pular para o conteúdo</a>
-    <header className="portal-app-header">
-      <a className="portal-app-brand" href="/portal/">
-        <img className="portal-logo-dark" src="/branding/shen-zhen-tao-symbol-dark.webp" alt="" width="44" height="44"/>
-        <img className="portal-logo-light" src="/branding/shen-zhen-tao-symbol-light.webp" alt="" width="44" height="44"/>
-        <span><small>Portal do aluno</small><strong>Shen Zhen Tao</strong></span>
+  return (
+    <div className="portal-app journey" data-view={mode} ref={shellRef}>
+      <a className="portal-skip-link" href="#portal-content">
+        Pular para o conteúdo
       </a>
-      <div className="portal-app-controls">
-        {dependents.length > 0 && <label className="portal-dependent-select"><span>Perfil</span>
-          <select aria-label="Selecionar aluno ou dependente" value={studentId} onChange={event => onStudentChange(event.currentTarget.value)}>
-            {dependents.map(item => <option key={item.id} value={item.id}>{item.preferredName || item.fullName}</option>)}
-          </select>
-        </label>}
-        <NotificationBell count={unread}/>
-        <PortalThemeToggle/>
-        <details className="portal-account-menu" data-portal-menu>
-          <summary aria-label="Minha conta"><span className="portal-avatar" aria-hidden="true">{user.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR")}</span><span className="portal-account-name">{user.name}</span><span className="portal-chevron" aria-hidden="true"/></summary>
-          <div><a href="/portal/perfil/">Minha conta</a><button type="button" disabled={busy} onClick={onLogout}>{busy ? "Saindo…" : "Sair"}</button></div>
-        </details>
+      <header className="portal-app-header">
+        <a className="portal-app-brand" aria-label="Shen Zhen Tao · Início do portal" href="/portal/">
+          <img
+            className="portal-logo-dark"
+            src="/branding/shen-zhen-tao-symbol-dark.webp"
+            alt=""
+            width="44"
+            height="44"
+          />
+          <img
+            className="portal-logo-light"
+            src="/branding/shen-zhen-tao-symbol-light.webp"
+            alt=""
+            width="44"
+            height="44"
+          />
+          <span>
+            <small>Portal do aluno</small>
+            <strong>Shen Zhen Tao</strong>
+          </span>
+        </a>
+        <div className="portal-app-controls">
+          {dependents.length > 1 && (
+            <label className="portal-dependent-select">
+              <span>Perfil</span>
+              <select
+                aria-label="Selecionar aluno ou dependente"
+                value={studentId}
+                onChange={(event) => onStudentChange(event.currentTarget.value)}
+              >
+                {dependents.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.preferredName || item.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <NotificationBell count={unread} />
+          <PortalThemeToggle />
+          <details className="portal-account-menu" data-portal-menu>
+            <summary aria-label="Minha conta">
+              <span className="portal-avatar" aria-hidden="true">
+                {user.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR")}
+              </span>
+              <span className="portal-account-name">{user.name}</span>
+              <span className="portal-chevron" aria-hidden="true" />
+            </summary>
+            <div>
+              <a href="/portal/perfil/">Minha conta</a>
+              <button type="button" disabled={busy} onClick={onLogout}>
+                {busy ? "Saindo…" : "Sair"}
+              </button>
+            </div>
+          </details>
+          {renderMoreMenu()}
+        </div>
+      </header>
+
+      <nav className="portal-desktop-nav" aria-label="Navegação do portal">
+        <span className="j-kicker">Minha jornada</span>
+        {primaryLinks()}
+        <div className="portal-side-links">
+          <span className="j-kicker">Explorar</span>
+          {additionalLinks}
+        </div>
+      </nav>
+
+      <div className="portal-main" id="portal-content" tabIndex={-1}>
+        {children}
       </div>
-    </header>
 
-    <nav className="portal-desktop-nav" aria-label="Navegação do portal">
-      {primaryLinks}
-      <div className="portal-side-links">{additionalLinks}</div>
-    </nav>
-
-    <div className="portal-main" id="portal-content" tabIndex={-1}>{children}</div>
-
-    <nav className="portal-mobile-nav" aria-label="Navegação principal do portal">
-      {primaryLinks}
-      {renderMoreMenu()}
-    </nav>
-  </div>;
+      <nav
+        className="portal-mobile-nav"
+        aria-label="Navegação principal do portal"
+        style={{ gridTemplateColumns: `repeat(${primary.length},minmax(0,1fr))` }}
+      >
+        {primaryLinks(true)}
+      </nav>
+    </div>
+  );
 }
 
 function PortalThemeToggle() {
@@ -588,6 +743,11 @@ function PortalThemeToggle() {
 
 function PortalIcon({ name }: { name: string }) {
   const paths: Record<string, ReactNode> = {
+    menu:<path d="M3 6h18M3 12h18M3 18h18"/>,
+    bag:<><path d="M5 7h14l1 14H4L5 7Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></>,
+    arrow:<path d="M5 12h14m-6-6 6 6-6 6"/>,
+    clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    scan:<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M3 12h18"/>,
     check: <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
     award: <><circle cx="12" cy="9" r="6"/><path d="m8 14-2 8 6-3 6 3-2-8"/></>,
     user: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></>,
@@ -609,39 +769,66 @@ function GraduationBelt({ color }: { color: string | null }) {
   return <div aria-hidden="true" className="portal-belt" style={{ backgroundColor }}/>;
 }
 
-function JourneyOverview({ academic, schedule, studentId }: { academic: Academic; schedule: ScheduleData | null; studentId: string }) {
-  const [selection, setSelection] = useState("");
-  const active = academic.enrollments.filter(item => item.status === "active");
-  const current = active.find(item => item.id === selection) ?? active[0];
-  const grade = current?.graduation;
-  const next = schedule?.nextClass;
-  const root = `/portal/alunos/${encodeURIComponent(studentId)}`;
-  const attendance = academic.attendance;
-  return <div className="portal-overview-grid">
-    <section className="portal-journey">
-      <div className="portal-section-heading">
-        <span className="eyebrow">Minha graduação</span>
-        {active.length > 1 && <select aria-label="Modalidade da graduação" value={current.id} onChange={event => setSelection(event.target.value)}>
-          {active.map(item => <option value={item.id} key={item.id}>{item.disciplineName}</option>)}
-        </select>}
+function MonthRing({ summary }: { summary: AttendanceSummary }) {
+  const value = summary.monthlyPercentage;
+  return (
+    <span className="j-ring">
+      <svg viewBox="0 0 96 96" aria-hidden="true">
+        <circle cx="48" cy="48" r="42" />
+        {value != null && value > 0 && (
+          <circle className="j-fill" cx="48" cy="48" r="42" pathLength="100" strokeDasharray={value + " 100"} />
+        )}
+      </svg>
+      <strong>{value == null ? "—" : formatPercentage(value)}</strong>
+    </span>
+  );
+}
+
+function MonthSummary({ summary }: { summary: AttendanceSummary }) {
+  return (
+    <div className="j-month">
+      <MonthRing summary={summary} />
+      <div>
+        <strong>Frequência do mês</strong>
+        <small>
+          {summary.monthlyRecorded
+            ? `${summary.monthlyAttended} de ${summary.monthlyRecorded} ${summary.monthlyRecorded === 1 ? "chamada" : "chamadas"}`
+            : "Sem chamadas contabilizadas"}
+        </small>
       </div>
-      <h2>{grade?.name ?? (current ? "Graduação ainda não registrada" : "Sem matrícula ativa")}</h2>
-      {current && <p>{current.disciplineName} · Desde {formatDate(current.startDate)}</p>}
-      {grade && <GraduationBelt color={grade.color}/>}
-      <a href={root + "/progresso/" + (current ? "?modalidade=" + encodeURIComponent(current.disciplineId) : "")}>Minha evolução →</a>
-    </section>
-    <a className="portal-overview-card portal-next" href={root + "/horarios/"}>
-      <span className="eyebrow"><PortalIcon name="calendar"/> Próxima aula</span>
-      <strong>{next ? formatDate(next.date) : schedule ? "Sem aula agendada" : "Agenda indisponível"}</strong>
-      {next && <span>{next.disciplineName} · {next.startsAt}</span>}
-      <span>Ver agenda →</span>
+    </div>
+  );
+}
+
+function Metric({ label, value, detail, icon }: { label: string; value: ReactNode; detail?: string; icon?: string }) {
+  return (
+    <div className="j-metric">
+      <span>
+        {icon && <PortalIcon name={icon} />}
+        {label}
+      </span>
+      <strong>{value}</strong>
+      {detail && <small>{detail}</small>}
+    </div>
+  );
+}
+
+function JourneyOverview({ academic, studentId }: { academic: Academic; studentId: string }) {
+  const total = academic.attendance;
+  const count = new Set(academic.enrollments.filter((e) => e.status === "active").map((e) => e.disciplineId)).size;
+  return (
+    <a className="j-stats j-block" href={`/portal/alunos/${studentId}/frequencia/`}>
+      <MonthSummary summary={total} />
+      <Metric icon="calendar" label="Aulas no mês" value={total.monthlyAttended} />
+      <Metric
+        icon="check"
+        label="Presenças totais"
+        value={total.attended}
+        detail={total.recorded + (total.recorded === 1 ? " chamada" : " chamadas")}
+      />
+      <Metric icon="training" label="Modalidades ativas" value={count} />
     </a>
-    <a className="portal-overview-card" href={root + "/frequencia/"}>
-      <span className="eyebrow"><PortalIcon name="check"/> Frequência neste mês</span>
-      <strong>{attendance.monthlyPercentage === null ? "Sem registros" : formatPercentage(attendance.monthlyPercentage)}</strong>
-      <span>{attendance.monthlyAttended} de {attendance.monthlyRecorded} chamadas · {attendance.attended} presenças no total</span>
-    </a>
-  </div>;
+  );
 }
 
 function StudyStart({student,user}:{student:string;user:string}){
@@ -664,7 +851,8 @@ function StudyStart({student,user}:{student:string;user:string}){
   const lesson=catalog?.items.find(i=>i.id===recent?.id)??catalog?.items.find(i=>i.assets.some(a=>a.position>0))??catalog?.items[0];
   function move(n:number){select(n);try{if(key)localStorage.setItem(key,String(n))}catch{/* Navegação continua em memória. */}}
   const steps=[["Confira seus dados e as modalidades da matrícula","Meu perfil",base],["Confira os horários das suas aulas e os avisos da escola","Agenda",base+"horarios/"],["Siga as orientações do professor e explore os materiais da sua faixa","Currículo",base+"progresso/?aba=curriculo"]];
-  return <section className="portal-home-section">
+  if(!steps[step]&&!lesson)return null;
+  return <section className="portal-home-section j-first">
     {steps[step]&&<article className="portal-card"><small>Primeiros passos · {step+1} de 3</small><h2>{steps[step][0]}</h2>
       <div className="training-levels"><a href={steps[step][2]}>{steps[step][1]} ↗</a><button onClick={()=>move(step+1)}>{step===2?"Concluir":"Continuar"}</button>{step<2&&<button onClick={()=>move(3)}>Dispensar</button>}</div></article>}
     {lesson&&<div className="portal-section-heading"><a href={base+"biblioteca/?material="+lesson.id}>{recent||lesson.assets.some(a=>a.position)?"Continuar":"Estudar"} · {lesson.title} →</a><a href={base+"progresso/?aba=curriculo"}>Currículo</a></div>}
@@ -701,65 +889,286 @@ function ScheduleChanges({schedule}:{schedule:ScheduleData|null}){
   </details>;
 }
 function PortalHome({ data }: { data: Screen }) {
-  const { auth: {user}, dependents, selectedStudentId: studentId, academic, schedule, achievements, events } = data;
-  const selected = dependents.find(item => item.id === studentId);
-  const tuition=selected?.financialAccess?data.financial?.charges.filter(c=>c.studentId===selected.id&&c.kind==="recurring"&&!c.cancelledAt)
-    .map(c=>({...c,balance:BigInt(c.originalCents)-BigInt(c.discountCents)-BigInt(c.paidCents)}))
-    .filter(c=>c.balance>0n).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0]:undefined;
-  const notifications = data.inbox?.items.slice(0,3) ?? [];
-  const upcoming = events?.filter(item => item.state === "published" && Date.parse(item.endsAt) > Date.now())
-    .sort((a,b) => a.startsAt.localeCompare(b.startsAt)).slice(0,3);
-  return <>
-    {achievements?.birthday && <p role="status">Feliz aniversário! A equipe da escola deseja um ótimo novo ciclo.</p>}
-    {tuition&&<a className="portal-card" href="/portal/financeiro/">Mensalidade em aberto · {formatCents(String(tuition.balance))} · vencimento em {formatDate(tuition.dueDate)}</a>}
-    <div className="portal-welcome">
-      <div><p className="eyebrow">{dependents.length>1?"Acompanhamento familiar":"Minha jornada"}</p><h1>{selected?.academicAccess ? "Bom treino" : "Olá"}, {user.name.split(/\s+/)[0]}</h1></div>
-      {selected?.academicAccess && <div className="portal-selected-summary"><small>Perfil selecionado</small>
-        <a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>{selected.preferredName || selected.fullName} ↗</a>
-      </div>}
-    </div>
-    {selected?.academicAccess ? <>
-      <ScheduleChanges schedule={schedule}/>
-      {academic && <>
-        <JourneyOverview key={studentId} academic={academic} schedule={schedule} studentId={studentId}/>
-        <section className="portal-home-section"><div className="portal-section-heading"><h2>Suas modalidades</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/progresso/`}>Ver evolução</a></div>
-          {academic.enrollments.length ? <div className="portal-modality-list">{academic.enrollments.map(item => <article className="portal-modality-card" key={item.id}>
-            <div className="portal-modality-top">
-              {/krav|bukan|shen.?zhen|kung.?fu/i.test(item.disciplineName) && (/krav|bukan/i.test(item.disciplineName)
-                ? <img alt="" width="42" height="42" src="/branding/krav-maga-bukan-vertical.webp"/>
-                : <><img className="portal-logo-dark" alt="" width="42" height="42" src="/branding/shen-zhen-tao-symbol-dark.webp"/>
-                    <img className="portal-logo-light" alt="" width="42" height="42" src="/branding/shen-zhen-tao-symbol-light.webp"/></>)}
-              <div><span className={`portal-status portal-status-${item.status}`}>{item.status === "active" ? "Matrícula ativa" : item.status === "suspended" ? "Suspensa" : "Encerrada"}</span><h3>{item.disciplineName}</h3></div></div>
-            <p><span>Graduação atual</span><strong>{item.graduation?.name ?? "Ainda não registrada"}</strong></p>
-            <p><span>Início</span><strong>{formatDate(item.startDate)}</strong></p>
-          </article>)}</div> : <p className="portal-empty" role="status">A escola ainda não cadastrou matrículas para exibir.</p>}
-        </section>
-        <StudyStart key={studentId} user={user.id} student={studentId}/><div className="portal-home-columns">
-          <section className="portal-home-section"><div className="portal-section-heading"><h2>Conquistas recentes</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/conquistas/`}>Ver todas</a></div>
-            {achievements ? achievements.awards.length ? <ul className="portal-home-list">{achievements.awards.slice(0, 3).map(item => <li key={item.id}><span aria-hidden="true">{achievementSymbols[item.definition.icon] ?? "✦"}</span><div><strong>{item.definition.name}</strong><small>{formatDate(item.awardedOn)}</small></div></li>)}</ul> : <p className="portal-empty">Ainda não há conquistas registradas.</p> : null}
-          </section>
-          <section className="portal-home-section"><div className="portal-section-heading"><h2>Avisos recentes</h2><a href="/portal/notifications/">Ver notificações</a></div>
-            {notifications.length ? <ul className="portal-home-list">{notifications.map(item => <li key={item.id}><span aria-hidden="true">•</span><div><strong>{item.title}</strong><small>{item.studentName} · {new Date(item.createdAt).toLocaleDateString("pt-BR")}</small><a href={item.href}>{item.message}</a></div></li>)}</ul> : <p className="portal-empty" role="status">Não há avisos recentes para este perfil.</p>}
-          </section>
+  const {
+    auth: { user },
+    dependents,
+    selectedStudentId: studentId,
+    academic,
+    schedule,
+    achievements,
+    events,
+  } = data;
+  const selected = dependents.find((item) => item.id === studentId);
+  const tuition = selected?.financialAccess
+    ? data.financial?.charges
+        .filter((c) => c.studentId === selected.id && c.kind === "recurring" && !c.cancelledAt)
+        .map((c) => ({ ...c, balance: BigInt(c.originalCents) - BigInt(c.discountCents) - BigInt(c.paidCents) }))
+        .filter((c) => c.balance > 0n)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+    : undefined;
+  const notifications = data.inbox?.items.filter((n) => n.studentId === studentId).slice(0, 3) ?? [];
+  const next = schedule?.nextClass ?? academic?.nextClass;
+  const base = "/portal/alunos/" + encodeURIComponent(studentId) + "/";
+  const upcoming = events
+    ?.filter((item) => item.state === "published" && Date.parse(item.endsAt) > Date.now())
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .slice(0, 3);
+  return (
+    <>
+      {achievements?.birthday && (
+        <p role="status">Feliz aniversário! A equipe da escola deseja um ótimo novo ciclo.</p>
+      )}
+      <div className="j-hero">
+        <img src="/images/tradicao.webp" alt="" fetchPriority="high" />
+        <div>
+          <small>{dependents.length > 1 ? "Acompanhamento familiar" : "Minha jornada"}</small>
+          <h1>
+            {selected?.academicAccess ? "Bom treino" : "Olá"},{" "}
+            {(selected?.preferredName || selected?.fullName || user.name).trim().split(/\s+/)[0]}!
+          </h1>
+          {selected?.academicAccess && (
+            <>
+              <a className="j-next" href={base + "horarios/"}>
+                <PortalIcon name="calendar" />
+                <span>
+                  {next ? (
+                    <>
+                      Próxima aula · {formatDate(next.date)} às {next.startsAt}
+                      <strong>{next.disciplineName}</strong>
+                    </>
+                  ) : schedule ? (
+                    "Sem aula agendada"
+                  ) : (
+                    "Agenda indisponível"
+                  )}
+                </span>
+              </a>
+              <div className="j-hero-actions">
+                {selected.kind === "student" && !new URLSearchParams(location.search).has("presenca") && (
+                  <a className="button" href="/portal/?presenca=1">
+                    <PortalIcon name="scan" />
+                    Check-in
+                  </a>
+                )}
+                <a href={base + "horarios/"}>
+                  Ver agenda <PortalIcon name="arrow" />
+                </a>
+              </div>
+            </>
+          )}
         </div>
-        <section className="portal-home-section"><div className="portal-section-heading"><h2>Próximos eventos</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/eventos/`}>Ver eventos</a></div>
-          {upcoming?.length ? <ul className="portal-home-list">{upcoming.map(item => <li key={item.id}>
-            <span><PortalIcon name="calendar"/></span><div><strong>{item.name}</strong><small>{new Date(item.startsAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</small></div>
-          </li>)}</ul> : <p className="portal-empty">{events ? "Nenhum evento próximo publicado." : "Consulte a agenda de eventos."}</p>}
-        </section>
-        <section className="portal-home-section"><div className="portal-section-heading"><h2>Acesso rápido</h2></div><div className="portal-quick-links">
-          <a href={`/portal/alunos/${encodeURIComponent(studentId)}/biblioteca/`}><PortalIcon name="training"/><span>Biblioteca de treinos</span></a><a href={`/portal/alunos/${studentId}/biblioteca/?lista=documentos`}><PortalIcon name="training"/><span>Documentos e orientações</span></a>
-          <a href={`/portal/alunos/${encodeURIComponent(studentId)}/carteirinha/`}><PortalIcon name="progress"/><span>Carteirinha digital</span></a>
-          {selected.financialAccess&&<a href="/portal/financeiro/"><PortalIcon name="card"/><span>Financeiro da família</span></a>}<a href={`/portal/alunos/${encodeURIComponent(studentId)}/frequencia/`}><PortalIcon name="calendar"/><span>Histórico de frequência</span></a>
-        </div></section>
-      </>}
-    </> : selected?.financialAccess ? <div className="portal-card"><h2>Financeiro da família</h2><p>Consulte planos, cobranças e pagamentos dos dependentes autorizados.</p></div> : <div className="portal-card portal-empty" role="status">{selected ? "Este perfil não tem acesso acadêmico habilitado." : "A escola ainda não vinculou um aluno a esta conta."} Se precisar de ajuda, fale com a secretaria.</div>}
-  </>;
+      </div>
+      {tuition && (
+        <a className="j-tuition" href="/portal/financeiro/">
+          <PortalIcon name="card" />
+          Mensalidade em aberto · {formatCents(String(tuition.balance))} · vencimento em {formatDate(tuition.dueDate)}
+        </a>
+      )}
+      {selected?.academicAccess ? (
+        <>
+          <ScheduleChanges schedule={schedule} />
+          {academic && (
+            <>
+              <JourneyOverview key={studentId} academic={academic} studentId={studentId} />
+              <section className="j-sports">
+                <div className="portal-section-heading">
+                  <h2>Minhas modalidades</h2>
+                  <a href={`/portal/alunos/${encodeURIComponent(studentId)}/progresso/`}>Ver evolução</a>
+                </div>
+                {academic.enrollments.length ? (
+                  <div className="portal-modality-list">
+                    {academic.enrollments.map((item) => (
+                      <a
+                        className="j-block j-sport"
+                        key={item.id}
+                        href={base + "progresso/?modalidade=" + item.disciplineId}
+                      >
+                        <div className="portal-modality-top">
+                          {/krav|bukan|shen.?zhen|kung.?fu/i.test(item.disciplineName) &&
+                            (/krav|bukan/i.test(item.disciplineName) ? (
+                              <img alt="" width="42" height="42" src={bukanShield.src} style={{ mixBlendMode: "normal" }} />
+                            ) : (
+                              <>
+                                <img
+                                  className="portal-logo-dark"
+                                  alt=""
+                                  width="42"
+                                  height="42"
+                                  src="/branding/shen-zhen-tao-symbol-dark.webp"
+                                />
+                                <img
+                                  className="portal-logo-light"
+                                  alt=""
+                                  width="42"
+                                  height="42"
+                                  src="/branding/shen-zhen-tao-symbol-light.webp"
+                                />
+                              </>
+                            ))}
+                          <div>
+                            <span className="j-enrollment" data-status={item.status}>
+                              {item.status === "active"
+                                ? "Matrícula ativa"
+                                : item.status === "suspended"
+                                  ? "Suspensa"
+                                  : "Encerrada"}
+                            </span>
+                            <h3>{item.disciplineName}</h3>
+                          </div>
+                        </div>
+                        <div className="j-grade-name">
+                          <PortalIcon name="award" />
+                          {item.graduation?.name ?? "Graduação ainda não registrada"}
+                          <PortalIcon name="arrow" />
+                        </div>
+                        <small>
+                          Desde {formatDate(item.startDate)} · {item.attendance.attended}{" "}
+                          {item.attendance.attended === 1 ? "presença" : "presenças"}
+                        </small>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="portal-empty" role="status">
+                    A escola ainda não cadastrou matrículas para exibir.
+                  </p>
+                )}
+              </section>
+              <StudyStart key={studentId} user={user.id} student={studentId} />
+              <div className="portal-home-columns">
+                <section className="portal-home-section">
+                  <div className="portal-section-heading">
+                    <h2>Conquistas recentes</h2>
+                    <a href={`/portal/alunos/${encodeURIComponent(studentId)}/conquistas/`}>Ver todas</a>
+                  </div>
+                  {achievements ? (
+                    achievements.awards.length ? (
+                      <ul className="portal-home-list">
+                        {achievements.awards.slice(0, 3).map((item) => (
+                          <li key={item.id}>
+                            <span aria-hidden="true">{achievementSymbols[item.definition.icon] ?? "✦"}</span>
+                            <div>
+                              <strong>{item.definition.name}</strong>
+                              <small>{formatDate(item.awardedOn)}</small>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="portal-empty">Ainda não há conquistas registradas.</p>
+                    )
+                  ) : null}
+                </section>
+                <section className="portal-home-section">
+                  <div className="portal-section-heading">
+                    <h2>Avisos recentes</h2>
+                    <a href="/portal/notifications/">Ver notificações</a>
+                  </div>
+                  {notifications.length ? (
+                    <ul className="portal-home-list">
+                      {notifications.map((item) => (
+                        <li key={item.id}>
+                          <span aria-hidden="true">•</span>
+                          <div>
+                            <strong>{item.title}</strong>
+                            <small>{new Date(item.createdAt).toLocaleDateString("pt-BR")}</small>
+                            <a href={item.href}>{item.message}</a>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="portal-empty" role="status">
+                      Não há avisos recentes para este perfil.
+                    </p>
+                  )}
+                </section>
+              </div>
+              <section className="portal-home-section">
+                <div className="portal-section-heading">
+                  <h2>Próximos eventos</h2>
+                  <a href={`/portal/alunos/${encodeURIComponent(studentId)}/eventos/`}>Ver eventos</a>
+                </div>
+                {upcoming?.length ? (
+                  <ul className="portal-home-list">
+                    {upcoming.map((item) => (
+                      <li key={item.id}>
+                        <span>
+                          <PortalIcon name="calendar" />
+                        </span>
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small>
+                            {new Date(item.startsAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                          </small>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="portal-empty">
+                    {events ? "Nenhum evento próximo publicado." : "Consulte a agenda de eventos."}
+                  </p>
+                )}
+              </section>
+              <section className="portal-home-section">
+                <div className="portal-section-heading">
+                  <h2>Acesso rápido</h2>
+                </div>
+                <div className="portal-quick-links">
+                  {data.auth.storeEnabled && (
+                    <a href="/loja/">
+                      <PortalIcon name="card" />
+                      <span>Loja · retirada na escola</span>
+                    </a>
+                  )}
+                  <a href={`/portal/alunos/${encodeURIComponent(studentId)}/biblioteca/`}>
+                    <PortalIcon name="training" />
+                    <span>Biblioteca de treinos</span>
+                  </a>
+                  <a href={`/portal/alunos/${studentId}/biblioteca/?lista=documentos`}>
+                    <PortalIcon name="training" />
+                    <span>Documentos e orientações</span>
+                  </a>
+                  <a href={`/portal/alunos/${encodeURIComponent(studentId)}/carteirinha/`}>
+                    <PortalIcon name="progress" />
+                    <span>Carteirinha digital</span>
+                  </a>
+                  {selected.financialAccess && (
+                    <a href="/portal/financeiro/">
+                      <PortalIcon name="card" />
+                      <span>Financeiro da família</span>
+                    </a>
+                  )}
+                  <a href={`/portal/alunos/${encodeURIComponent(studentId)}/frequencia/`}>
+                    <PortalIcon name="calendar" />
+                    <span>Histórico de frequência</span>
+                  </a>
+                </div>
+              </section>
+            </>
+          )}
+        </>
+      ) : selected?.financialAccess ? (
+        <div className="portal-card">
+          <h2>Financeiro da família</h2>
+          <p>Consulte planos, cobranças e pagamentos dos dependentes autorizados.</p>
+        </div>
+      ) : (
+        <div className="portal-card portal-empty" role="status">
+          {selected
+            ? "Este perfil não tem acesso acadêmico habilitado."
+            : "A escola ainda não vinculou um aluno a esta conta."}{" "}
+          Se precisar de ajuda, fale com a secretaria.
+        </div>
+      )}
+    </>
+  );
 }
-
 
 function ContractRequests({ studentId, csrf, initial }: { studentId: string; csrf: string; initial: ContractOverview }) {
   const [data, setData] = useState(initial);
+
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const path = `dependents/${encodeURIComponent(studentId)}/contract`;
@@ -778,20 +1187,61 @@ function ContractRequests({ studentId, csrf, initial }: { studentId: string; csr
 
 function formatDate(value: string) { return value.split("-").reverse().join("/"); }
 
-type PortalNotification = { id:string; studentId:string; studentName:string; category:string; title:string; message:string; href:string; createdAt:string; readAt:string|null };
-function NotificationBell({count}: {count: number | null}) {
-  return <a className="portal-notification-link" href="/portal/notifications/" aria-label={count===null?"Notificações":`Notificações, ${count} não lidas`}>
-    <PortalIcon name="bell"/><span>Notificações</span>{count !== null && count > 0 && <span className="portal-notification-count">{count > 99 ? "99+" : count}</span>}
-  </a>;
+type PortalNotification = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  category: string;
+  title: string;
+  message: string;
+  href: string;
+  createdAt: string;
+  readAt: string | null;
+};
+function NotificationBell({ count }: { count: number | null }) {
+  return (
+    <a
+      className="portal-notification-link"
+      href="/portal/notifications/"
+      aria-label={count === null ? "Notificações" : `Notificações, ${count} não lidas`}
+    >
+      <PortalIcon name="bell" />
+      <span>Notificações</span>
+      {count !== null && count > 0 && <span className="portal-notification-count">{count > 99 ? "99+" : count}</span>}
+    </a>
+  );
 }
-function NotificationCenter({csrf, initial}:{csrf:string; initial:PortalNotification[]}) {
-  const [items,setItems] = useState(initial);
-  const [unreadOnly,setUnreadOnly] = useState(false);
-  const [message,setMessage] = useState("");
-  const [busy,setBusy] = useState(false);
+const notificationKinds: Record<string, [string, string]> = {
+  announcement: ["bell", "Comunicado"],
+  tuition_upcoming: ["card", "Mensalidade"],
+  tuition_overdue: ["card", "Mensalidade"],
+  payment_confirmed: ["card", "Pagamento"],
+  graduation_recorded: ["award", "Graduação"],
+  contract_decision: ["user", "Matrícula"],
+  store_pickup: ["bag", "Pedido"],
+  event_registration: ["calendar", "Evento"],
+  training: ["training", "Treinamento"],
+};
+
+function NotificationCenter({
+  csrf,
+  initial,
+  updateCount,
+  multiple,
+}: {
+  csrf: string;
+  initial: PortalNotification[];
+  updateCount: (count: number) => void;
+  multiple: boolean;
+}) {
+  const [items, setItems] = useState(initial);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
   async function load(filter = unreadOnly) {
     const result = await api<Inbox>(filter ? "notifications?unread=true" : "notifications");
     setItems(result.items);
+    updateCount(result.unreadCount);
   }
   async function toggleFilter() {
     setBusy(true);
@@ -801,31 +1251,121 @@ function NotificationCenter({csrf, initial}:{csrf:string; initial:PortalNotifica
       setUnreadOnly(!unreadOnly);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível filtrar os avisos.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
-  async function mark(id:string){setBusy(true);setMessage("");try{await api(`notifications/read/${encodeURIComponent(id)}`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await load();}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível marcar como lida.");}finally{setBusy(false);}}
-  async function markAll(){setBusy(true);setMessage("");try{await api("notifications/read-all",{method:"POST",headers:{"X-CSRF-Token":csrf}});await load();}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível marcar todas como lidas.");}finally{setBusy(false);}}
-  return <><div className="portal-toolbar portal-inbox-tools">
-    <button type="button" role="switch" aria-checked={unreadOnly} className="portal-unread" disabled={busy} onClick={toggleFilter}>
-      <span aria-hidden="true"/>Somente não lidas
-    </button><button className="button" disabled={busy||!items.some(item=>!item.readAt)} onClick={()=>void markAll()}>Marcar todas como lidas</button></div>
-    {items.length ? <ul className="portal-record-list portal-inbox-list">
-      {items.map(item => <li className="portal-card" key={item.id}>
-        <div>
-          <strong>{item.title}</strong>
-          <p>{item.message}</p>
-          <small>{item.studentName} · {new Date(item.createdAt).toLocaleString("pt-BR")}</small>
-        </div>
-        <div className="portal-inbox-actions">
-          <a href={item.href}>Abrir informação ↗</a>
-          {item.readAt ? <span><PortalIcon name="check"/> Lida</span> :
-            <button type="button" disabled={busy} onClick={() => void mark(item.id)}>
-              Marcar como lida
-            </button>}
-        </div>
-      </li>)}
-    </ul> : <p role="status">Não há notificações neste filtro.</p>}
-    {message&&<p role="alert">{message}</p>}</>;
+  async function mark(id: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await api(`notifications/read/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf },
+      });
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível marcar como lida.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function markAll() {
+    setBusy(true);
+    setMessage("");
+    try {
+      await api("notifications/read-all", { method: "POST", headers: { "X-CSRF-Token": csrf } });
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível marcar todas como lidas.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const groups = new Map<string, PortalNotification[]>();
+  for (const item of items) {
+    const day = new Date(item.createdAt).toLocaleDateString("pt-BR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day)?.push(item);
+  }
+  return (
+    <>
+      <div className="j-mail-tools">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={unreadOnly}
+          className="portal-unread"
+          disabled={busy}
+          onClick={toggleFilter}
+        >
+          <span aria-hidden="true" />
+          Somente não lidas
+        </button>
+        <button
+          className="j-link"
+          disabled={busy || !items.some((item) => !item.readAt)}
+          onClick={() => void markAll()}
+        >
+          Marcar todas como lidas
+        </button>
+      </div>
+      {message && <p role="alert">{message}</p>}
+      <div className="j-inbox" aria-busy={busy}>
+        {items.length ? (
+          [...groups].map(([day, notices]) => (
+            <section key={day}>
+              <h2>{day}</h2>
+              <ul className="j-block j-list">
+                {notices.map((item) => {
+                  const [icon, label] = notificationKinds[item.category] ?? ["bell", "Aviso"];
+                  return (
+                    <li key={item.id} className="j-letter" data-read={Boolean(item.readAt)}>
+                      <span className="j-symbol" data-icon={icon}>
+                        <PortalIcon name={icon} />
+                      </span>
+                      <div>
+                        <small>
+                          {label} ·{" "}
+                          <time dateTime={item.createdAt}>
+                            {new Date(item.createdAt).toLocaleTimeString("pt-BR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </time>
+                          {multiple && " · " + item.studentName}
+                        </small>
+                        <a data-recipient={item.studentId} href={item.href}>
+                          <strong>{item.title}</strong> <PortalIcon name="arrow" />
+                        </a>
+                        <p>{item.message}</p>
+                      </div>
+                      <div className="j-read">
+                        <small>{item.readAt ? "Lida" : "Não lida"}</small>
+                        {!item.readAt && (
+                          <button className="j-link" type="button" disabled={busy} onClick={() => void mark(item.id)}>
+                            Marcar como lida
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
+        ) : (
+          <p className="portal-empty" role="status">
+            Não há notificações neste filtro.
+          </p>
+        )}
+      </div>
+    </>
+  );
 }
 
 function formatCents(value: string) {
@@ -834,41 +1374,231 @@ function formatCents(value: string) {
 }
 function paymentMethod(value: string) { return ({ cash: "Dinheiro", pix: "Pix", debit_card: "Débito", credit_card: "Crédito", bank_transfer: "Transferência", other: "Outro" } as Record<string, string>)[value] ?? value; }
 
-function FinancialDashboard({ data }: { data: FinancialData }) {
-  const [studentFilter, setStudentFilter] = useState("");
+function FinancialDashboard({ data, selected }: { data: FinancialData; selected: string }) {
+  const [studentFilter, setStudentFilter] = useState(data.students.some((s) => s.id === selected) ? selected : "");
   const scopedCharges = data.charges.filter((item) => !studentFilter || item.studentId === studentFilter);
   const scopedContracts = data.contracts.filter((item) => !studentFilter || item.studentId === studentFilter);
   const scopedPurchases = data.purchases.filter((item) => !studentFilter || item.studentId === studentFilter);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  const charges = scopedCharges.map((charge) => ({ ...charge, balance: BigInt(charge.originalCents) - BigInt(charge.discountCents) - BigInt(charge.paidCents) }))
-    .filter((charge) => !charge.cancelledAt).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  const history = scopedCharges
+    .map((charge) => ({
+      ...charge,
+      balance: BigInt(charge.originalCents) - BigInt(charge.discountCents) - BigInt(charge.paidCents),
+    }))
+    .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  const charges = history.filter((charge) => !charge.cancelledAt);
   const outstanding = charges.filter((charge) => charge.balance > 0n);
   const overdue = outstanding.filter((charge) => charge.dueDate < today);
   const upcoming = outstanding.filter((charge) => charge.dueDate >= today);
-  return <>
-    <label>Exibir financeiro de<select value={studentFilter} onChange={(event) => setStudentFilter(event.target.value)}><option value="">Todos os dependentes autorizados</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}</select></label>
-    <h2>Resumo</h2><div className="portal-grid portal-summary">
-      <article className="portal-card"><span className="eyebrow">Em aberto</span><strong>{formatCents(String(outstanding.reduce((sum, item) => sum + item.balance, 0n)))}</strong><p>{outstanding.length} cobrança(s)</p></article>
-      <article className="portal-card"><span className="eyebrow">Em atraso</span><strong>{formatCents(String(overdue.reduce((sum, item) => sum + item.balance, 0n)))}</strong><p>{overdue.length} cobrança(s)</p></article>
-      <article className="portal-card"><span className="eyebrow">A vencer</span><strong>{formatCents(String(upcoming.reduce((sum, item) => sum + item.balance, 0n)))}</strong><p>{upcoming.length} cobrança(s)</p></article>
-      <article className="portal-card"><span className="eyebrow">Pessoas vinculadas</span><strong>{data.students.length}</strong><p>Com autorização financeira</p></article>
-    </div>
-    <h2>Planos e valores acordados</h2>{scopedContracts.length ? <div className="portal-grid">{scopedContracts.map((plan) => <article className="portal-card" key={plan.id}>
-      <h3>{plan.planName} · {plan.studentName}</h3><p><strong>{formatCents(plan.agreedCents)}</strong> a cada {plan.intervalMonths} mês(es)</p>
-      <p>Vigência: {formatDate(plan.startsOn)}{plan.endsOn ? ` até ${formatDate(plan.endsOn)}` : " · em andamento"} · vencimento dia {plan.dueDay}</p>
-      <ul>{plan.modalities.map((item) => <li key={item.name}>{item.name}: {item.weeklyLessons} aula(s) por semana</li>)}</ul>
-    </article>)}</div> : <p className="portal-empty">Nenhum acordo financeiro registrado.</p>}
-    <h2>Cobranças e pagamentos</h2>{charges.length ? <ul className="portal-record-list">{charges.map((charge) => <li className="portal-card" key={charge.id}>
-      <strong>{charge.description} · {charge.studentName}</strong><span>Vencimento: {formatDate(charge.dueDate)}{charge.periodStart ? ` · período ${formatDate(charge.periodStart)}` : ""}</span>
-      <span>Valor: {formatCents(charge.originalCents)}{BigInt(charge.discountCents) ? ` · desconto ${formatCents(charge.discountCents)}${charge.discountSource === "family" && charge.discountSnapshot ? ` · Desconto família: ${charge.discountSnapshot.familyGroupName ?? "grupo registrado"}${charge.discountSnapshot.discountPercent ? ` · ${charge.discountSnapshot.discountPercent}%` : ""}` : charge.discountReason ? ` (${charge.discountReason})` : ""}` : ""}</span>
-      <span>Pago: {formatCents(charge.paidCents)} · saldo: {formatCents(String(charge.balance))} · {charge.balance === 0n ? "Quitada" : charge.dueDate < today ? "Em atraso" : "Em aberto"}</span>
-      {charge.payments.length > 0 && <ul>{charge.payments.map((payment, index) => <li key={`${payment.paymentDate}:${index}`}>{payment.reversedAt ? "Estornado" : "Pagamento"}: {formatCents(payment.amountCents)} em {formatDate(payment.paymentDate)} · {paymentMethod(payment.method)}{payment.reversalReason ? ` · motivo: ${payment.reversalReason}` : ""}</li>)}</ul>}
-    </li>)}</ul> : <p className="portal-empty">Nenhuma cobrança registrada.</p>}
-    <h2>Compras registradas</h2>{scopedPurchases.length ? <ul className="portal-record-list">{scopedPurchases.map((sale) => <li className="portal-card" key={sale.id}>
-      <strong>{sale.studentName} · {formatCents(sale.amountCents)}</strong><span>{new Date(sale.purchasedAt).toLocaleDateString("pt-BR")}{sale.reversed ? " · Venda estornada" : sale.orderStatus ? ` · Pedido: ${sale.orderStatus === "ready" ? "Pronto para retirada" : sale.orderStatus === "completed" ? "Retirado/concluído" : sale.orderStatus}` : " · Venda direta"}</span>
-      <ul>{sale.items.map((item, index) => <li key={`${item.name}:${index}`}>{item.name} × {item.quantity} · {formatCents(item.unitCents)} cada</li>)}</ul>
-    </li>)}</ul> : <p className="portal-empty">Nenhuma compra ou reserva vinculada.</p>}
-  </>;
+  const next = upcoming.at(-1);
+  const total = (rows: typeof charges) => formatCents(String(rows.reduce((sum, item) => sum + item.balance, 0n)));
+  const areas = data.students.length;
+  return (
+    <>
+      {areas > 1 && (
+        <div className="j-filters">
+          <label>
+            Exibir financeiro de
+            <select value={studentFilter} onChange={(event) => setStudentFilter(event.target.value)}>
+              <option value="">Todos os dependentes autorizados</option>
+              {data.students.map((student) => (
+                <option key={student.id} value={student.id}>
+                  {student.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <div className="j-finances">
+        <section className="j-money" aria-label="Resumo financeiro" aria-live="polite">
+          <div className="j-block">
+            <Metric
+              label="Em aberto"
+              icon="card"
+              value={total(outstanding)}
+              detail={outstanding.length + " " + (outstanding.length === 1 ? "cobrança" : "cobranças")}
+            />
+            <div className="j-split">
+              <div>
+                <span>Em atraso</span>
+                <strong data-state={overdue.length ? "absent" : undefined}>{total(overdue)}</strong>
+                <small>
+                  {overdue.length} {overdue.length === 1 ? "cobrança" : "cobranças"}
+                </small>
+              </div>
+              <div>
+                <span>A vencer</span>
+                <strong>{total(upcoming)}</strong>
+                <small>
+                  {upcoming.length} {upcoming.length === 1 ? "cobrança" : "cobranças"}
+                </small>
+              </div>
+            </div>
+            <div className="j-due">
+              <Metric
+                label="Próxima cobrança"
+                icon="calendar"
+                value={next ? formatCents(String(next.balance)) : "—"}
+                detail={
+                  next ? next.description + " · vence em " + formatDate(next.dueDate) : "Sem cobranças a vencer"
+                }
+              />
+            </div>
+            <small>
+              {areas === 1 ? "1 pessoa vinculada" : areas + " pessoas vinculadas"} com autorização financeira
+            </small>
+          </div>
+        </section>
+        <section className="j-block j-plans">
+          <h2>Planos e valores acordados</h2>
+          {scopedContracts.length ? (
+            <div>
+              {scopedContracts.map((plan) => (
+                <article key={plan.id}>
+                  <div className="j-row">
+                    <div>
+                      <strong>{plan.planName}</strong>
+                      <small>{plan.studentName}</small>
+                    </div>
+                    <span className="j-tag" data-state={plan.active ? "present" : undefined}>
+                      {plan.active ? "Ativo" : "Inativo"}
+                    </span>
+                  </div>
+                  <div className="j-row">
+                    <strong>
+                      {formatCents(plan.agreedCents)}{" "}
+                      {plan.intervalMonths === 1 ? "por mês" : "a cada " + plan.intervalMonths + " meses"}
+                    </strong>
+                    <span>Vence dia {plan.dueDay}</span>
+                  </div>
+                  <small>
+                    Vigência de {formatDate(plan.startsOn)}
+                    {plan.endsOn ? " até " + formatDate(plan.endsOn) : " · sem término informado"}
+                  </small>
+                  {plan.modalities.map((item) => (
+                    <small key={item.name}>
+                      {item.name} · {item.weeklyLessons} {item.weeklyLessons === 1 ? "aula" : "aulas"} por semana
+                    </small>
+                  ))}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="portal-empty">Nenhum acordo financeiro registrado.</p>
+          )}
+        </section>
+      </div>
+      <h2>Cobranças e pagamentos</h2>
+      {history.length ? (
+        <ul className="j-block j-list">
+          {history.map((charge) => {
+            const paid = charge.balance === 0n;
+            const partial = !paid && BigInt(charge.paidCents) > 0n;
+            const late = charge.dueDate < today;
+            const state = charge.cancelledAt
+              ? "Cancelada"
+              : paid
+                ? "Quitada"
+                : partial
+                  ? late
+                    ? "Parcial em atraso"
+                    : "Parcial"
+                  : late
+                    ? "Em atraso"
+                    : "Em aberto";
+            return (
+              <li key={charge.id}>
+                <details className="j-payment">
+                  <summary>
+                    <div>
+                      <strong>{charge.description}</strong>
+                      <small>
+                        {areas > 1 && charge.studentName + " · "}Vencimento em {formatDate(charge.dueDate)}
+                      </small>
+                    </div>
+                    <span
+                      className="j-tag"
+                      data-state={charge.cancelledAt ? undefined : paid ? "present" : late ? "absent" : "late"}
+                    >
+                      {state}
+                    </span>
+                    <strong>
+                      {formatCents(
+                        charge.cancelledAt ? charge.originalCents : paid ? charge.paidCents : String(charge.balance),
+                      )}
+                    </strong>
+                    <i aria-hidden="true" />
+                  </summary>
+                  <div className="j-breakdown">
+                    <strong>{charge.studentName}</strong>
+                    {charge.periodStart && <span>Início do período · {formatDate(charge.periodStart)}</span>}
+                    {charge.cancelledAt && (
+                      <span>Cancelada em {new Date(charge.cancelledAt).toLocaleDateString("pt-BR")}</span>
+                    )}
+                    <span>
+                      Valor: {formatCents(charge.originalCents)}
+                      {BigInt(charge.discountCents)
+                        ? ` · desconto ${formatCents(charge.discountCents)}${charge.discountSource === "family" && charge.discountSnapshot ? ` · Desconto família: ${charge.discountSnapshot.familyGroupName ?? "grupo registrado"}${charge.discountSnapshot.discountPercent ? ` · ${charge.discountSnapshot.discountPercent}%` : ""}` : charge.discountReason ? ` (${charge.discountReason})` : ""}`
+                        : ""}
+                    </span>
+                    <span>
+                      Pago: {formatCents(charge.paidCents)}
+                      {!charge.cancelledAt && " · saldo: " + formatCents(String(charge.balance))}
+                    </span>
+                    {charge.payments.length > 0 && (
+                      <ul>
+                        {charge.payments.map((payment, index) => (
+                          <li key={`${payment.paymentDate}:${index}`}>
+                            {payment.reversedAt ? "Estornado" : "Pagamento"}: {formatCents(payment.amountCents)} em{" "}
+                            {formatDate(payment.paymentDate)} · {paymentMethod(payment.method)}
+                            {payment.reversalReason ? ` · motivo: ${payment.reversalReason}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="portal-empty">Nenhuma cobrança registrada.</p>
+      )}
+      <h2 id="compras" tabIndex={-1}>
+        Compras registradas
+      </h2>
+      {scopedPurchases.length ? (
+        <ul className="portal-record-list">
+          {scopedPurchases.map((sale) => (
+            <li className="portal-card" key={sale.id}>
+              <strong>
+                {sale.studentName} · {formatCents(sale.amountCents)}
+              </strong>
+              <span>
+                {new Date(sale.purchasedAt).toLocaleDateString("pt-BR")}
+                {sale.reversed
+                  ? " · Venda estornada"
+                  : sale.orderStatus
+                    ? ` · Pedido: ${sale.orderStatus === "ready" ? "Pronto para retirada" : sale.orderStatus === "completed" ? "Retirado/concluído" : sale.orderStatus}`
+                    : " · Venda direta"}
+              </span>
+              <ul>
+                {sale.items.map((item, index) => (
+                  <li key={`${item.name}:${index}`}>
+                    {item.name} × {item.quantity} · {formatCents(item.unitCents)} cada
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="portal-empty">Nenhuma compra ou reserva vinculada.</p>
+      )}
+    </>
+  );
 }
 
 function formatPercentage(value: number) { return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)}%`; }
@@ -899,7 +1629,7 @@ function LibraryPage({data,studentId,csrf,onRefresh}:{data:LibraryData|null;stud
         && (r.title+" "+r.description).toLocaleLowerCase("pt-BR").includes(search));
       if(!routines.length)return null;
       const sessions=data.routines.sessions.filter(s=>s.disciplineId===discipline&&routines.some(r=>r.id===s.routineId));
-      return <><h2>Rotinas de treino</h2>
+      return <><h2>Rotinas marciais</h2>
   <div className="portal-grid">{routines.map(routine=><article className="portal-card" key={routine.id}><h3>{routine.title}</h3>{favorite(routine.id)}{routine.description&&<p>{routine.description}</p>}<p>{routine.estimatedMinutes?`Duração estimada: ${routine.estimatedMinutes} minutos · `:""}{routine.weeklyFrequency?`Prática recomendada: ${routine.weeklyFrequency} vez(es) por semana`:"Frequência não definida"}</p>
     {routine.targets.filter(t=>t.disciplineId===discipline).map(target=><p key={`${target.disciplineId}:${target.graduationId}:${target.classId}`}>{target.disciplineName} · {target.graduationName}{target.className?` · ${target.className}`:""}</p>)}
     <details onToggle={e=>{if(e.currentTarget.open)visit(routine.id)}}><summary>Consultar exercícios</summary><ol>{routine.exercises.map(exercise=><li key={exercise.id}><strong>{exercise.name}</strong><p>{exercise.instructions}</p><p>{exercise.sets?`${exercise.sets} série(s) · `:""}{exercise.repetitions?`${exercise.repetitions} repetição(ões) · `:""}{exercise.durationSeconds?`${exercise.durationSeconds} s · `:""}{exercise.restSeconds!==null?`${exercise.restSeconds} s de descanso · `:""}<strong>{supervisionLabel(exercise.supervision)}</strong></p>{exercise.material&&<p><a href={`/portal/alunos/${studentId}/biblioteca/?material=${exercise.material.id}`}>Abrir {exercise.material.title}</a></p>}</li>)}</ol></details>
@@ -976,37 +1706,171 @@ function AcademicDashboard({ academic }: { academic: Academic }) {
   </>;
 }
 
+const attendanceCodes: Record<string, string> = { present: "P", late: "A", absent: "F", excused: "J" };
+const monthTitle = (month: string) =>
+  new Date(month + "-01T12:00:00Z").toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+function AttendanceCalendar({ items, month }: { items: AttendanceData["items"]; month: string }) {
+  const start = new Date(month + "-01T12:00:00Z");
+  const days = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+  const records = new Map<number, string[]>();
+  for (const item of items) {
+    if (!item.date.startsWith(month)) continue;
+    const day = Number(item.date.slice(-2));
+    records.set(day, [...(records.get(day) ?? []), item.status]);
+  }
+  return (
+    <>
+      <ol className="j-calendar" aria-label={monthTitle(month)}>
+        {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((label) => (
+          <li key={label}>{label}</li>
+        ))}
+        {Array.from({ length: days }, (_, index) => {
+          const day = index + 1;
+          const marks = [...new Set(records.get(day))];
+          return (
+            <li
+              key={day}
+              style={!index ? { gridColumnStart: start.getUTCDay() + 1 } : undefined}
+              aria-label={day + " · " + (marks.map(attendanceLabel).join(", ") || "Sem registro nesta consulta")}
+            >
+              {day}
+              <span>
+                {marks.map((mark) => (
+                  <b key={mark} data-state={mark}>
+                    {attendanceCodes[mark]}
+                  </b>
+                ))}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="j-key">
+        {Object.entries(attendanceCodes).map(([key, value]) => (
+          <span key={key}>
+            <b data-state={key}>{value}</b>
+            {attendanceLabel(key)}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function AttendancePage({ academic, attendance }: { academic: Academic; attendance: AttendanceData | null }) {
-  const [disciplineId, setDisciplineId] = useState("");
+  const [disciplineId, setDisciplineId] = useState(() => {
+    const id = new URLSearchParams(location.search).get("modalidade");
+    return academic.enrollments.find((item) => item.disciplineId === id)?.disciplineId ?? "";
+  });
+  const [limit, setLimit] = useState<number>(() =>
+    Number.isInteger(history.state?.shown) ? history.state.shown : 12,
+  );
   const items = attendance?.items.filter((item) => !disciplineId || item.disciplineId === disciplineId) ?? [];
-  const selectedSummary = disciplineId ? academic.enrollments.find((item) => item.disciplineId === disciplineId)?.attendance : academic.attendance;
-  return <>
-    <label className="portal-filter">Filtrar por modalidade
-      <select value={disciplineId} onChange={(event) => setDisciplineId(event.currentTarget.value)}>
-        <option value="">Todas as modalidades</option>
-        {[...new Map(academic.enrollments.map((item) => [item.disciplineId, item])).values()].map((item) => <option key={item.disciplineId} value={item.disciplineId}>{item.disciplineName}</option>)}
-      </select>
-    </label>
-    <div className="portal-grid portal-summary" aria-live="polite">
-      <article className="portal-card">
-        <span className="eyebrow">Neste mês</span>
-        <strong>{selectedSummary?.monthlyPercentage == null ? "Sem registros" : formatPercentage(selectedSummary.monthlyPercentage)}</strong>
-        {selectedSummary?.monthlyPercentage != null && <progress aria-label="Frequência do mês" value={selectedSummary.monthlyPercentage} max={100}/>}
-      </article>
-      <article className="portal-card">
-        <span className="eyebrow">Total de presenças</span>
-        <strong>{selectedSummary?.attended ?? 0}</strong>
-        <p>Em {selectedSummary?.recorded ?? 0} chamadas contabilizadas.</p>
-      </article>
-    </div>
-    <p className="portal-help">O cálculo usa somente chamadas registradas de aulas realizadas. Aulas futuras, canceladas, sem chamada e justificadas não entram como falta.</p>
-    <h2>Histórico de frequência</h2>
-    {!attendance ? null : items.length ? <ul className="portal-record-list">{items.map((item, index) => <li className="portal-card" key={`${item.date}:${item.startsAt}:${item.className}:${index}`}>
-      <span>{item.disciplineName} · {item.className}</span><strong>{attendanceLabel(item.status)}</strong>
-      <time dateTime={`${item.date}T${item.startsAt}`}>{formatDate(item.date)} às {item.startsAt}</time>
-    </li>)}</ul> : <p className="portal-empty" role="status">Não há chamadas registradas para esta seleção.</p>}
-    {attendance?.limited && <p className="portal-help">Exibimos as 300 chamadas mais recentes.</p>}
-  </>;
+  const selectedSummary = disciplineId
+    ? academic.enrollments.find((item) => item.disciplineId === disciplineId)?.attendance
+    : academic.attendance;
+  const months = [...new Set(items.map((item) => item.date.slice(0, 7)))].sort().reverse();
+  const [period, setPeriod] = useState(() => {
+    const requested = new URLSearchParams(location.search).get("periodo");
+    return months.find((month) => month === requested) ?? "";
+  });
+  function filter(discipline: string, month: string) {
+    const url = new URL(location.href);
+    if (discipline) url.searchParams.set("modalidade", discipline);
+    else url.searchParams.delete("modalidade");
+    if (month) url.searchParams.set("periodo", month);
+    else url.searchParams.delete("periodo");
+    history.replaceState({ ...history.state, shown: 12 }, "", url);
+    setDisciplineId(discipline);
+    setPeriod(month);
+    setLimit(12);
+  }
+  const visible = period ? items.filter((item) => item.date.startsWith(period)) : items;
+  return (
+    <>
+      <div className="j-filters">
+        <label>
+          Filtrar por modalidade
+          <select value={disciplineId} onChange={(event) => filter(event.currentTarget.value, "")}>
+            <option value="">Todas as modalidades</option>
+            {[...new Map(academic.enrollments.map((item) => [item.disciplineId, item])).values()].map((item) => (
+              <option key={item.disciplineId} value={item.disciplineId}>
+                {item.disciplineName}
+              </option>
+            ))}
+          </select>
+        </label>
+        {months.length > 0 && (
+          <label>
+            Período do histórico
+            <select value={period} onChange={(event) => filter(disciplineId, event.currentTarget.value)}>
+              <option value="">Todos os registros</option>
+              {months.map((month) => (
+                <option key={month} value={month}>
+                  {monthTitle(month)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {selectedSummary && (
+        <section className="j-block j-stats j-totals" aria-live="polite">
+          <MonthSummary summary={selectedSummary} />
+          <Metric label="Presenças acumuladas" value={selectedSummary.attended} icon="check" />
+          <Metric label="Chamadas contabilizadas" value={selectedSummary.recorded} icon="calendar" />
+        </section>
+      )}
+      {!attendance ? null : visible.length ? (
+        <div className="j-attendance">
+          <section className="j-block">
+            <h2>{monthTitle(period || months[0])}</h2>
+            <AttendanceCalendar items={items} month={period || months[0]} />
+            <p className="portal-help">
+              Somente chamadas registradas. Aulas futuras, canceladas, justificadas ou sem chamada não contam como
+              falta.
+            </p>
+          </section>
+          <section className="j-block">
+            <h2>Histórico de frequência</h2>
+            <ul className="j-history">
+              {visible.slice(0, limit).map((item, index) => (
+                <li key={item.date + item.startsAt + index}>
+                  <div>
+                    <strong>{item.disciplineName}</strong>
+                    <small>{item.className !== item.disciplineName ? item.className : null}</small>
+                    <time dateTime={item.date + "T" + item.startsAt}>
+                      {formatDate(item.date)} às {item.startsAt}
+                    </time>
+                  </div>
+                  <span className="j-tag" data-state={item.status}>
+                    {attendanceLabel(item.status)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {visible.length > limit && (
+              <button
+                className="j-link"
+                onClick={() => {
+                  history.replaceState({ ...history.state, shown: limit + 12 }, "");
+                  setLimit(limit + 12);
+                }}
+              >
+                Mostrar mais ({visible.length - limit})
+              </button>
+            )}
+          </section>
+        </div>
+      ) : (
+        <p className="portal-empty" role="status">
+          Não há chamadas registradas para esta seleção.
+        </p>
+      )}
+      {attendance?.limited && <p className="portal-help">Exibimos as 300 chamadas mais recentes.</p>}
+    </>
+  );
 }
 
 function SchedulePage({ academic, schedule, events, studentId }: { events: SchoolEvent[] | null; studentId:string; academic: Academic; schedule: ScheduleData | null }) {
@@ -1036,70 +1900,220 @@ function SchedulePage({ academic, schedule, events, studentId }: { events: Schoo
   </>;
 }
 
-function ProgressionPage({ progression,student,csrf }: { progression: ProgressionData | null;student:string;csrf:string }) {
+function ProgressionPage({
+  progression,
+  student,
+  csrf,
+}: {
+  progression: ProgressionData | null;
+  student: string;
+  csrf: string;
+}) {
   const [disciplineId, setDisciplineId] = useState("");
   const modalities = progression?.modalities ?? [];
   const requested = new URLSearchParams(location.search).get("modalidade");
-  const selected = disciplineId || modalities.find(item => item.disciplineId === requested)?.disciplineId || modalities[0]?.disciplineId || "";
+  const selected =
+    disciplineId ||
+    modalities.find((item) => item.disciplineId === requested)?.disciplineId ||
+    modalities[0]?.disciplineId ||
+    "";
   const current = modalities.find((item) => item.disciplineId === selected);
-  const historyOnly=new URLSearchParams(location.search).get("aba")==="historico";
+  const historyOnly = new URLSearchParams(location.search).get("aba") === "historico";
+  const track=progression?.journal?.tracks.find(t=>t.discipline===selected);
   const tenure = current?.tenure;
+  const civilOnly=track?.objective.uncertain || track?.objective.policy==="exclude";
+  const sequence = current?.journey ?? [];
+  const now = sequence.findIndex((belt) => belt.id === current?.current?.id);
+  const confirmed = sequence[now];
   const events = progression?.events.filter((item) => item.disciplineId === selected) ?? [];
-  return <>
-    {!progression ? null : modalities.length ? <>
-      <label className="portal-filter">Modalidade
-        <select value={selected} onChange={(event) => setDisciplineId(event.currentTarget.value)}>
-          {modalities.map((item) => <option key={item.disciplineId} value={item.disciplineId}>{item.disciplineName}</option>)}
-        </select>
-      </label>
-      {!historyOnly?<><article className="portal-card portal-grade"><div><span className="eyebrow">Graduação atual · {current?.disciplineName}</span>
-        <h3>{current?.current?.name ?? "Ainda não registrada"}</h3>
-        {current?.current && <p>Registro em {formatDate(current.current.date)}</p>}</div>
-        {current?.current && <GraduationBelt color={current.current.color}/>}
-      </article>
-      {current?.journey?.length&&<section className="portal-card"><h3>Jornada das faixas</h3>
-        <ol className="study-path">{current.journey.map((belt,index)=>{
-          const now=current.journey!.findIndex(b=>b.id===current.current?.id);
-          const records=events.filter(event=>event.newLevelId===belt.id);
-          return <li key={belt.id} aria-current={now===index?"step":undefined}>
-            <i className="study-belt" style={{backgroundColor:belt.color??undefined}}/>
-            <strong>{belt.name}</strong>
-            <small>{now===index?"Atual":now<0?"":index===now+1?"Próxima":index<now?"Anterior":"Futura"}</small>
-            {belt.months!=null&&index+1<current.journey!.length&&<small>Mínimo de {belt.months} meses</small>}
-            {records.map(r=><details key={r.id}><summary>{formatDate(r.promotionDate)}</summary>{eventTypeLabel(r.eventType)} · {r.previousLevel?r.previousLevel+" → ":""}{r.newLevel}
-            {r.certificates?.map((id,i)=><a key={id} href={`/portal/alunos/${student}/certificados/?registro=${id}`}>Certificado relacionado {i+1} →</a>)}</details>)}
-            {index<=now&&<a href={`/portal/alunos/${student}/biblioteca/?modalidade=${selected}&faixa=${belt.id}`}>Estudar · {belt.name}</a>}
-          </li>
-        })}</ol>
-        <a href={"/portal/alunos/"+student+"/certificados/"}>Consultar certificados →</a>
-      </section>}
-      {tenure && <section className="portal-card belt-time" aria-label="Permanência na faixa">
-        <span className="eyebrow">Tempo na graduação</span>
-        <h3>{tenure.next ? 'Próxima graduação · '+tenure.next : tenure.status === 'maximum' ? 'Graduação máxima cadastrada' :
-          tenure.status === 'review' ? 'Sequência oficial ainda não vinculada' : 'Data de graduação não informada'}</h3>
-        {tenure.percent !== null && <progress aria-label="Tempo cumprido na faixa" max={100} value={tenure.percent}/>}
-        <div>
-          {tenure.elapsed !== null && <span>{tenure.elapsed} {tenure.elapsed === 1 ? "dia cumprido" : "dias cumpridos"}</span>}
-          {tenure.remaining !== null && <strong>{tenure.remaining === 0 ? 'Prazo mínimo atingido' : tenure.remaining === 1 ? '1 dia restante' : tenure.remaining+' dias restantes'}</strong>}
-        </div>
-        {tenure.due && <p>Prazo mínimo de {tenure.months} {tenure.months === 1 ? "mês" : "meses"} em {formatDate(tenure.due)}.</p>}
-        {tenure.status === 'maximum' && <p>Sem prazo definido para uma próxima graduação.</p>}
-      </section>}
-      <Curriculum key={student} student={student} csrf={csrf} discipline={selected}/>
-      <AssessmentHistory assessments={progression.assessments.filter((item) => item.disciplineId === selected)} />
-      </>:<>
-      <h2>Histórico de graduações</h2>
-      {events.length ? <ol className="portal-record-list">{events.map((event) => <li className="portal-card" key={event.id}>
-        <span>{eventTypeLabel(event.eventType)}</span><strong>{event.previousLevel ? `${event.previousLevel} → ` : ""}{event.newLevel}</strong>
-        <time dateTime={event.promotionDate}>{formatDate(event.promotionDate)}</time>
-      </li>)}</ol> : <p className="portal-empty" role="status">Ainda não há graduações registradas nesta modalidade.</p>}
-      {progression.limited && <p className="portal-help">Exibimos os 300 registros mais recentes.</p>}
-      </>}
-    </> : <p className="portal-empty" role="status">Não há modalidades vinculadas para consultar progressão.</p>}
-    <p className="portal-help">A tela apresenta somente registros confirmados pela escola. Ela não calcula datas futuras de promoção nem elegibilidade para exame.</p>
-  </>;
+  return (
+    <>
+      {!progression ? null : modalities.length ? (
+        <>
+          <div className="j-filters">
+            <label>
+              Modalidade
+              <select
+                value={selected}
+                onChange={(event) => {
+                  const url = new URL(location.href);
+                  url.searchParams.set("modalidade", event.currentTarget.value);
+                  url.searchParams.delete("resumo");
+                  history.replaceState(history.state, "", url);
+                  setDisciplineId(event.currentTarget.value);
+                }}
+              >
+                {modalities.map((item) => (
+                  <option key={item.disciplineId} value={item.disciplineId}>
+                    {item.disciplineName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!historyOnly ? (
+            <>
+              <div className="j-rank">
+                <section className="j-block j-level">
+                  <small>Graduação atual · {current?.disciplineName}</small>
+                  <h2>{current?.current?.name ?? "Ainda não registrada"}</h2>
+                  {confirmed?.color && /^#[0-9a-f]{6}$/i.test(confirmed.color) ? (
+                    <GraduationBelt color={confirmed.color} />
+                  ) : (
+                    <div className="j-neutral">
+                      <PortalIcon name="award" />
+                      {confirmed ? "Cor não informada" : "Sem vínculo com a sequência oficial"}
+                    </div>
+                  )}
+                  {current?.current && <small>Registro em {formatDate(current.current.date)}</small>}
+                </section>
+                {tenure && (
+                  <section className="j-block j-tenure" aria-label="Permanência na faixa">
+                    <span className="eyebrow">Tempo na graduação</span>
+                    {(tenure.status !== "review" || !current?.current) && (
+                      <h3>
+                        {tenure.next
+                          ? "Próxima graduação · " + tenure.next
+                          : tenure.status === "maximum"
+                            ? "Graduação máxima cadastrada"
+                            : tenure.status === "review"
+                              ? "Sequência oficial ainda não vinculada"
+                              : "Data de graduação não informada"}
+                      </h3>
+                    )}
+                    {!civilOnly && tenure.percent !== null && (
+                      <progress aria-label="Tempo cumprido na faixa" max={100} value={tenure.percent} />
+                    )}
+                    <div>
+                      {tenure.elapsed !== null && (
+                        <span className={tenure.status === "review" ? "j-days" : undefined}>
+                          {tenure.elapsed} {tenure.elapsed === 1 ? "dia corrido" : "dias corridos"}
+                        </span>
+                      )}
+                      {!civilOnly && tenure.remaining !== null && (
+                        <strong>
+                          {tenure.remaining === 0
+                            ? "Prazo mínimo atingido"
+                            : tenure.remaining === 1
+                              ? "1 dia restante"
+                              : tenure.remaining + " dias restantes"}
+                        </strong>
+                      )}
+                    </div>
+                    {!civilOnly && tenure.due && (
+                      <p>
+                        Prazo mínimo de {tenure.months} {tenure.months === 1 ? "mês" : "meses"} em{" "}
+                        {formatDate(tenure.due)}.
+                      </p>
+                    )}
+                    {tenure.status === "maximum" && <p>Sem prazo definido para uma próxima graduação.</p>}
+                  </section>
+                )}
+              </div>
+              {track&&progression.journal&&<MartialJourney key={student+selected} data={progression.journal} track={track} student={student}/>}
+              {sequence.length > 0 && (
+                <section className="j-block j-road">
+                  <h2>Jornada das faixas</h2>
+                  <ol className="j-steps">
+                    {sequence.map((belt, index) => {
+                      const records = events.filter((event) => event.newLevelId === belt.id);
+                      const label =
+                        now === index
+                          ? "Atual"
+                          : records.length
+                            ? "Registrada"
+                            : now < 0
+                              ? "Etapa " + (index + 1)
+                              : index === now + 1
+                                ? "Próxima"
+                                : index < now
+                                  ? "Etapa anterior"
+                                  : "Futura";
+                      return (
+                        <li key={belt.id} aria-current={now === index ? "step" : undefined}>
+                          <span
+                            className="j-stripe"
+                            aria-hidden="true"
+                            style={{ backgroundColor: belt.color ?? undefined }}
+                          />
+                          <div>
+                            <small>{label}</small>
+                            <strong>{belt.name}</strong>
+                            {belt.months != null && index + 1 < sequence.length && (
+                              <small>
+                                Mínimo de {belt.months} {belt.months === 1 ? "mês" : "meses"}
+                              </small>
+                            )}
+                            {records.map((r) => (
+                              <details key={r.id}>
+                                <summary>{formatDate(r.promotionDate)}</summary>
+                                {eventTypeLabel(r.eventType)} · {r.previousLevel ? r.previousLevel + " → " : ""}
+                                {r.newLevel}
+                                {r.certificates?.map((id, i) => (
+                                  <a key={id} href={`/portal/alunos/${student}/certificados/?registro=${id}`}>
+                                    Certificado relacionado {i + 1} →
+                                  </a>
+                                ))}
+                              </details>
+                            ))}
+                            {index <= now && (
+                              <a
+                                aria-label={"Estudar · " + belt.name}
+                                href={`/portal/alunos/${student}/biblioteca/?modalidade=${selected}&faixa=${belt.id}`}
+                              >
+                                Estudar →
+                              </a>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="j-extras">
+                    <a href={"/portal/alunos/" + student + "/certificados/"}>Consultar certificados →</a>
+                    <a href={"/portal/alunos/" + student + "/conquistas/"}>Minhas conquistas →</a>
+                  </div>
+                </section>
+              )}
+              <div id="estudo-atual"><Curriculum key={student + selected} student={student} csrf={csrf} discipline={selected} /></div>
+              <AssessmentHistory
+                assessments={progression.assessments.filter((item) => item.disciplineId === selected)}
+              />
+            </>
+          ) : (
+            <>
+              <h2>Histórico de graduações</h2>
+              {events.length ? (
+                <ol className="j-block j-list j-promotions">
+                  {events.map((event) => (
+                    <li className="j-row" key={event.id}>
+                      <span>{eventTypeLabel(event.eventType)}</span>
+                      <strong>
+                        {event.previousLevel ? `${event.previousLevel} → ` : ""}
+                        {event.newLevel}
+                      </strong>
+                      <time dateTime={event.promotionDate}>{formatDate(event.promotionDate)}</time>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="portal-empty" role="status">
+                  Ainda não há graduações registradas nesta modalidade.
+                </p>
+              )}
+              {progression.limited && <p className="portal-help">Exibimos os 300 registros mais recentes.</p>}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="portal-empty" role="status">
+          Não há modalidades vinculadas para consultar progressão.
+        </p>
+      )}
+      <p className="portal-help">Prazos de permanência não garantem promoção ou elegibilidade para exame.</p>
+    </>
+  );
 }
-
 
 function AssessmentHistory({ assessments }: { assessments: SharedAssessment[] }) {
   const series = new Map<string, { label: string; entries: Array<{ id: string; date: string; value: string | number }> }>();
@@ -1114,7 +2128,7 @@ function AssessmentHistory({ assessments }: { assessments: SharedAssessment[] })
     }
   }
   const comparable = [...series.entries()].filter(([, item]) => item.entries.length > 1);
-  return <section>
+  return <section className="j-assessments">
     <h2>Avaliações compartilhadas</h2>
     {assessments.length === 0 ? <p className="portal-empty">Ainda não há avaliações compartilhadas nesta modalidade.</p> :
       <ol className="portal-record-list">{assessments.map((item) => <li className="portal-card" key={item.id}>
@@ -1174,7 +2188,7 @@ function AchievementsPage({ data, academic }: { data: AchievementData | null; ac
         <h3>Hall da Fama pessoal</h3>
         <ol className="study-path">
           {data.promotions?.filter(p=>visible(p.disciplineId)).map(p=><li key={p.id}>
-            <i className="study-belt" style={{backgroundColor:p.color??undefined}}/>
+            <PortalIcon name="award"/>
             <strong>{p.name}</strong><small>{p.discipline}</small>
             <time dateTime={p.day}>{formatDate(p.day)}</time>
           </li>)}
@@ -1246,4 +2260,30 @@ function SchoolCertificatesPortalPage({ certificates, studentId }: { certificate
       {item.status === "active" && <button type="button" className="button" disabled={Boolean(downloading)} onClick={() => void download(item)}>{downloading === item.id ? "Preparando PDF…" : "Baixar PDF"}</button>}
     </li>)}</ul> : <p className="portal-empty" role="status">Ainda não há certificados emitidos para este aluno.</p>}
   </section>;
+}
+
+function CheckIn({id,token}:{id:string;token:string}){
+ const [sessions,setSessions]=useState<{name:string;id:string;time:string;date:string}[]>([]);
+ const [info,setInfo]=useState("Buscando aulas elegíveis…");
+ const [pending,setPending]=useState(false);
+ const path="dependents/"+encodeURIComponent(id)+"/check-in";
+ useEffect(()=>{
+   const controller=new AbortController();
+   api<typeof sessions>(path,{signal:controller.signal}).then(items=>{
+     setSessions(items);
+     setInfo(items.length?"Confirme a aula em que você está presente.":"Nenhuma aula disponível para check-in agora.");
+   }).catch(()=>{if(!controller.signal.aborted)setInfo("Não foi possível consultar a chamada. Use sua conta de aluno ou procure o professor.")});
+   return ()=>controller.abort();
+ },[path]);
+ async function confirm(sessionId:string){
+   setPending(true);
+   try{
+     await api(path+"/confirm",{method:"POST",headers:{"X-CSRF-Token":token},body:JSON.stringify({sessionId})});
+     setSessions([]);setInfo("Presença registrada.");
+   }catch{setInfo("Não foi possível confirmar. Confira se a chamada está aberta ou se a presença já foi registrada.")}
+   finally{setPending(false)}
+ }
+ return <section className="portal-home-section" style={{marginBottom:"1.5rem"}}><h2>Check-in na escola</h2><p role="status">{info}</p>
+ {sessions.map(s=><button className="button" key={s.id} disabled={pending} onClick={()=>void confirm(s.id)}>
+ Confirmar · {s.name} · {s.date.split('-').reverse().join('/')} às {s.time}</button>)}</section>
 }

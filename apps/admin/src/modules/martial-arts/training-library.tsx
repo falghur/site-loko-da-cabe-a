@@ -1,3 +1,4 @@
+import {useTrainingFilter} from "./context";
 import {useLocation} from "react-router-dom";
 import { Modal } from "../../components/modal";
 import { useStudentSearch } from "./student-search";
@@ -63,6 +64,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
   const [notify,setNotify]=useState<string[]>([]);
   const [order,setOrder]=useState(0);
   const [classId, setClassId] = useState("");
+  const filter=useTrainingFilter();
   const [stateFilter, setStateFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -104,6 +106,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     if(match){setActiveTab("materials");setSearch(match.title)}
   },[route.key,route.state,list.data]);
   const materials = (list.data?.items ?? []).filter(item => {
+    if(filter.active&&!item.targets.some(t=>filter.match(t.disciplineId,t.graduationId)))return false;
     const query = search.trim().toLocaleLowerCase("pt-BR");
     return !query || [item.title, item.description, item.categoryName, ...item.targets.map(target => `${target.disciplineName} ${target.graduationName} ${target.className ?? ""}`)]
       .some(value => value.toLocaleLowerCase("pt-BR").includes(query));
@@ -265,6 +268,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     <PageHeading title="Conteúdos de treinamento" description="Salve um rascunho para anexar a capa, os vídeos e os materiais complementares."
       actions={<Button className="primary" onClick={openNewMaterial}>Novo material</Button>} />
+    {options.data&&filter.controls(options.data.disciplines,options.data.graduations)}
     <SchoolTabs label="Gestão da biblioteca" items={tabs} active={activeTab} onChange={setActiveTab} idPrefix="training-library" />
     {notice && <p role="status" aria-live="polite">{notice}</p>}
 
