@@ -64,6 +64,11 @@ export class TrainingRoutines {
 
   async listAdmin(org: string, state?: string) { return { items: await this.routineRows(org, { state }) }; }
 
+  async targetsForAccess(org:string,id:string){
+    const {rows}=await this.db.execute<Target>(sql`SELECT discipline_id AS "disciplineId",graduation_id AS "graduationId",class_id AS "classId"
+      FROM platform.training_routine_targets WHERE organization_id=${org} AND routine_id=${id}`);
+    return rows;
+  }
   async options(org: string) {
     const [library, materials] = await Promise.all([
       this.library.options(org),
@@ -213,6 +218,7 @@ export class TrainingRoutines {
       ORDER BY s.started_at DESC,s.id DESC LIMIT 50`);
     const safeSessions = [];
     for (const session of sessions) {
+      if(!output.some(r=>r.id===session.routineId && (r.targets as Target[]).some(t=>t.disciplineId===session.disciplineId)))continue;
       const rows = [];
       for (const row of session.exerciseRows) {
         const materialId = row.exerciseSnapshot.referencedMaterialId;

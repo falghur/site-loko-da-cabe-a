@@ -32,7 +32,7 @@ const primary = photos[selected];
     {photos.length > 1 && <ol class="gallery-thumbnails">
       {photos.map((photo, index) => <li>
         <a href={photo.main} data-medium={photo.medium} data-srcset={photo.srcset} data-alt={photo.alt}
-          aria-label={`Foto ${index + 1}: ${photo.alt}`} aria-current={index === selected ? "true" : undefined}>
+          title={photo.id?vehicle.transparency?.photoGroups?.[photo.id]:undefined} aria-label={`Foto ${index + 1}: ${photo.alt}`} aria-current={index === selected ? "true" : undefined}>
           <img src={photo.thumb} alt="" width={photo.width} height={photo.height} loading="lazy" decoding="async" />
         </a>
       </li>)}
@@ -50,6 +50,7 @@ const primary = photos[selected];
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
         </button>
       </nav>}
+      <button data-zoom type="button" aria-pressed="false" style="position:absolute;left:16px;top:16px;z-index:4;background:#141414;color:white;padding:.8rem;border-radius:24px">Zoom 2×</button>
       <div class="photo-track">
         <img data-neighbor="-1" alt="" draggable="false" />
         <img data-large alt="" draggable="false" />
@@ -125,7 +126,11 @@ const primary = photos[selected];
       });
       const track = dialog.querySelector<HTMLElement>(".photo-track")!;
       const neighbors = track.querySelectorAll<HTMLImageElement>("[data-neighbor]");
+      const zoom=dialog.querySelector<HTMLButtonElement>("[data-zoom]")!;
+      function magnify(on:boolean){large!.style.scale=on?"2":"1";zoom.setAttribute("aria-pressed",String(on))}
+      zoom.onclick=()=>magnify(zoom.getAttribute("aria-pressed")!=="true");
       const updatePhotos = () => {
+        magnify(false);
         large.src = enlarge.href;
         large.alt = main.alt;
         if (items.length < 2) return;

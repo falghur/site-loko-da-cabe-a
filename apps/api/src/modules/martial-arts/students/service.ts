@@ -1,3 +1,5 @@
+import {ImageProcessing} from "../../../core/media/image-processing.js";
+import type {portraitInput} from "./contracts.js";
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from '@platform/database';
 import type { z } from 'zod';
@@ -10,6 +12,63 @@ type Student=z.infer<typeof studentInput>; type Guardian=z.infer<typeof guardian
 export class Students {
   constructor(@Inject(DatabaseService) private readonly database:DatabaseService) {}
   private get db(){return this.database.connections.martialArts.db;}
+  private readonly processor=new ImageProcessing();
+  async portrait(org:string,student:string){
+    const {rows:[row]}=await this.db.execute(sql`SELECT coalesce(p.revision,0) AS revision,p.ciphertext IS NOT NULL AS present,
+      s.date_of_birth>(now() AT TIME ZONE 'America/Sao_Paulo')::date-interval '18 years' AS minor
+      FROM platform.students s LEFT JOIN platform.card_portraits p ON p.organization_id=s.organization_id AND p.student_id=s.id
+      WHERE s.organization_id=${org} AND s.id=${student}`);
+    if(!row)throw new NotFoundException();
+    return row;
+  }
+  async changePortrait(org:string,student:string,actor:string,x:z.infer<typeof portraitInput>){
+    const guardian=x.action==="authorize"?x.guardianId:null;
+    let encrypted:string|null=null;
+    if(x.action==="authorize"){
+      const variants=await this.processor.process(Buffer.from(x.image,"base64"));
+      const thumb=variants.find(v=>v.name==="thumb");
+      if(!thumb)throw new ConflictException("Foto indisponível.");
+      encrypted=encryptStudentPrivateText(thumb.data.toString("base64"),org,student,"portrait");
+    }
+    return this.db.transaction(async tx=>{
+      const {rows:[record]}=await tx.execute(sql`SELECT date_of_birth>(now() AT TIME ZONE 'America/Sao_Paulo')::date-interval '18 years' AS minor
+        FROM platform.students WHERE organization_id=${org} AND id=${student} FOR UPDATE`);
+      if(!record)throw new NotFoundException();
+      if(x.action==="authorize"){
+        if(record.minor===null||Boolean(record.minor)!==Boolean(guardian))throw new ConflictException("Confira a autorização do titular ou responsável.");
+        if(guardian){
+          const {rows:[verified]}=await tx.execute(sql`SELECT 1 FROM platform.student_guardians WHERE organization_id=${org}
+           AND student_id=${student} AND guardian_id=${guardian} AND authorized_contact FOR SHARE`);
+          if(!verified)throw new ConflictException("Responsável sem vínculo de contato autorizado.");
+        }
+      }
+      const {rows:[last]}=await tx.execute(sql`SELECT revision FROM platform.card_portraits WHERE organization_id=${org} AND student_id=${student}`);
+      if((last?.revision??0)!==x.revision)throw new ConflictException("Atualize a ficha antes de alterar a foto.");
+      const revision=x.revision+1;
+      await tx.execute(sql`INSERT INTO platform.card_portraits(organization_id,student_id,revision,guardian_id,ciphertext)
+        VALUES(${org},${student},${revision},${guardian},${encrypted})
+        ON CONFLICT(organization_id,student_id) DO UPDATE SET ciphertext=excluded.ciphertext,revision=excluded.revision,guardian_id=excluded.guardian_id`);
+      await tx.execute(sql`INSERT INTO platform.card_portrait_events(organization_id,student_id,revision,actor_id,action,guardian_id)
+        VALUES(${org},${student},${revision},${actor},${x.action},${guardian})`);
+      return {revision};
+    });
+  }
+
+  async birthdays(org:string){
+    const {rows}=await this.db.execute(sql`
+      WITH calendar AS (SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))::date AS today)
+      SELECT s.id,coalesce(nullif(s.preferred_name,''),s.full_name) AS name,to_char(today+i,'DD/MM') AS day,array_agg(DISTINCT c.name) AS classes
+      FROM calendar CROSS JOIN generate_series(0,29) i
+      JOIN platform.students s ON s.organization_id=${org} AND s.status='active'
+      JOIN platform.enrollments e ON e.organization_id=s.organization_id AND e.student_id=s.id AND e.status='active'
+      JOIN platform.enrollment_classes ec ON ec.organization_id=e.organization_id AND ec.enrollment_id=e.id
+      JOIN platform.classes c ON c.organization_id=ec.organization_id AND c.id=ec.class_id
+      WHERE ec.ended_at IS NULL AND today BETWEEN e.start_date AND coalesce(e.end_date,'infinity') AND s.date_of_birth<=today-interval '18 years'
+        AND to_char(s.date_of_birth,'MMDD')=to_char(today+i,'MMDD')
+      GROUP BY today,i,s.id,s.preferred_name,s.full_name ORDER BY i,name`);
+    return rows;
+  }
+
   async list(org:string,query:Listing){
     const pattern=`%${(query.search??'').replace(/[\\%_]/g,'\\$&')}%`;
     const {rows}=await this.db.execute(sql`SELECT id,full_name AS "fullName",preferred_name AS "preferredName",status,revision,created_at AS "createdAt" FROM platform.students WHERE organization_id=${org} AND (${!query.search} OR full_name ILIKE ${pattern} ESCAPE '\\') AND (${query.status??null}::text IS NULL OR status=${query.status??null}) ORDER BY full_name,id LIMIT 21 OFFSET ${(query.page-1)*20}`);
@@ -95,6 +154,14 @@ export class Students {
     const {rows:[student]}=await tx.execute(sql`SELECT revision FROM platform.students WHERE organization_id=${org} AND id=${studentId} FOR UPDATE`);if(!student)throw new NotFoundException('Aluno não encontrado.');
     const {rows:[guardian]}=await tx.execute(sql`SELECT id FROM platform.guardians WHERE organization_id=${org} AND id=${input.guardianId} FOR SHARE`);if(!guardian)throw new NotFoundException('Responsável não encontrado.');
     await tx.execute(sql`INSERT INTO platform.student_guardians (organization_id,student_id,guardian_id,relationship,authorized_contact,responsible_payer) VALUES (${org},${studentId},${input.guardianId},${input.relationship},${input.authorizedContact},${input.responsiblePayer??false}) ON CONFLICT (organization_id,student_id,guardian_id) DO UPDATE SET relationship=excluded.relationship,authorized_contact=excluded.authorized_contact,responsible_payer=excluded.responsible_payer`);
+    if(!input.authorizedContact){
+      await tx.execute(sql`WITH revoked AS (
+        UPDATE platform.card_portraits SET ciphertext=NULL,guardian_id=NULL,revision=revision+1
+          WHERE organization_id=${org} AND student_id=${studentId} AND guardian_id=${input.guardianId} AND ciphertext IS NOT NULL
+          RETURNING revision
+      ) INSERT INTO platform.card_portrait_events(organization_id,student_id,revision,actor_id,action,guardian_id)
+        SELECT ${org},${studentId},revision,${actor},'revoke',${input.guardianId} FROM revoked`);
+    }
     const revision=Number(student.revision)+1;
     await tx.execute(sql`UPDATE platform.students SET revision=${revision},updated_at=now() WHERE organization_id=${org} AND id=${studentId}`);
     await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'student',${studentId},'guardian_linked',${revision})`);

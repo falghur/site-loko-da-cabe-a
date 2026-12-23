@@ -13,6 +13,7 @@ const destinations = {
   contracts: ["Solicitações de contrato", "/martial-arts/portal-access?aba=requests"],
   orders: ["Novos pedidos da loja", "/martial-arts/store/orders"],
   events: ["Inscrições em eventos", "/martial-arts/events?aba=registrations"],
+  tasks: ["Acompanhamentos comerciais", "/automotive/leads?agenda=1"],
   leads: ["Novos interessados", "/automotive/leads"],
   visits: ["Solicitações de visita", "/automotive/visits"],
   radar: ["Interesses ativos no radar", "/automotive/radar?section=interests"],

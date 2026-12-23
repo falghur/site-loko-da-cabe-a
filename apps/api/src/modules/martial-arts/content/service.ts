@@ -2,7 +2,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import { sql } from '@platform/database';
 import type { z } from 'zod';
 import { DatabaseService } from '../../../core/database/database.service.js';
-import type { disciplineInput, settingsInput, instructorInput } from './contracts.js';
+import type { editorialInput, disciplineInput, settingsInput, instructorInput } from './contracts.js';
 
 type Settings = z.infer<typeof settingsInput>;
 type Discipline = z.infer<typeof disciplineInput>;
@@ -11,6 +11,86 @@ type Instructor = z.infer<typeof instructorInput>;
 export class SchoolContent {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
   private get db() { return this.database.connections.martialArts.db; }
+  private async facultyChoices(org:string){
+    const {rows:people}=await this.db.execute<{id:string;name:string}>(sql`SELECT id,name FROM platform.instructors WHERE organization_id=${org} AND active AND published ORDER BY name`);
+    const {rows:events}=await this.db.execute<{id:string;name:string;slug:string|null}>(sql`SELECT e.id,e.name,d.slug FROM platform.school_events e
+      LEFT JOIN platform.classes c ON c.organization_id=e.organization_id AND c.id=e.class_id
+      LEFT JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=coalesce(e.discipline_id,c.discipline_id)
+      WHERE e.organization_id=${org} AND e.website_visible AND e.state IN ('published','completed')
+      AND ((e.discipline_id IS NULL AND e.class_id IS NULL) OR
+        (d.active AND d.published AND d.slug IN ('shen-zhen-tao','krav-maga-bukan'))) ORDER BY e.starts_at DESC`);
+    return {people,events};
+  }
+  async editorialOptions(org:string,plans:boolean){
+    const {rows}=await this.db.execute(sql`SELECT DISTINCT ON (id) id,revision,state,content
+      FROM platform.school_editorial_versions WHERE organization_id=${org} ORDER BY id,revision DESC LIMIT 300`);
+    const {rows:media}=await this.db.execute(sql`SELECT id,title FROM platform.video_media WHERE organization_id=${org}
+      AND visibility='public' AND published AND publication_authorized AND state='ready' AND (gallery_visible OR homepage_visible) ORDER BY title LIMIT 100`);
+    const configured=process.env.MARTIAL_ARTS_APP_ORIGIN;
+    const origin=configured&&URL.canParse(configured)?new URL(configured):null;
+    const site=origin&&origin.origin===configured&&(origin.protocol==="https:"||
+      (origin.protocol==="http:"&&/^(localhost|127[.]0[.]0[.]1|[a-z0-9-]+[.]localhost)$/.test(origin.hostname)))?origin.origin:null;
+    return {...await this.facultyChoices(org),items:rows,media,site,plans:plans?(await this.offers(org)):[]};
+  }
+  private async offers(org:string){
+    const {rows}=await this.db.execute(sql`SELECT p.id,p.name,p.price_cents::text AS price,p.revision,p.interval_months AS months,p.target_audience AS audience,
+      jsonb_agg(jsonb_build_object('discipline',l.discipline_id,'weekly',l.weekly_lessons) ORDER BY l.discipline_id) AS targets
+      FROM platform.financial_plans p JOIN platform.financial_plan_disciplines l ON l.organization_id=p.organization_id AND l.plan_id=p.id
+      WHERE p.organization_id=${org} AND p.active AND p.available_for_enrollment AND p.archived_at IS NULL
+      GROUP BY p.organization_id,p.id ORDER BY p.name LIMIT 100`);
+    return rows;
+  }
+  async saveEditorial(org:string,actor:string,v:z.infer<typeof editorialInput>){
+    const c=v.content;
+    if(c.facultyId&&v.state!=="archived"){
+      const {people,events}=await this.facultyChoices(org);
+      if(!people.some(p=>p.id===c.facultyId)||(c.eventId&&!events.some(e=>e.id===c.eventId)))throw new ConflictException("Escolha um professor e um evento publicados.");
+    }
+    const {rows:[row]}=await this.db.execute(sql`INSERT INTO platform.school_editorial_versions(organization_id,id,revision,actor_id,state,content)
+      SELECT ${org},${v.id},${v.revision+1},${actor},${v.state},${JSON.stringify(c)}::jsonb
+      WHERE ${v.revision}=coalesce((SELECT max(revision) FROM platform.school_editorial_versions WHERE organization_id=${org} AND id=${v.id}),0)
+      AND (${v.state==='archived'} OR (
+       (${!c.discipline} OR EXISTS(SELECT 1 FROM platform.disciplines WHERE organization_id=${org} AND id=${c.discipline} AND active AND published))
+       AND (${!c.photo} OR EXISTS(SELECT 1 FROM platform.school_media WHERE organization_id=${org} AND id=${c.photo} AND published AND removed_at IS NULL))
+       AND (${!c.video} OR EXISTS(SELECT 1 FROM platform.video_media WHERE organization_id=${org} AND id=${c.video}
+          AND visibility='public' AND published AND publication_authorized AND state='ready'
+          AND CASE WHEN ${c.kind==='hero'} THEN homepage_visible AND category='institutional' AND source_type='upload' ELSE gallery_visible END))
+       AND (${!c.plan} OR EXISTS(SELECT 1 FROM platform.financial_plans WHERE organization_id=${org} AND id=${c.plan} AND revision=${c.planRevision}
+          AND active AND available_for_enrollment AND archived_at IS NULL))))
+      ON CONFLICT DO NOTHING RETURNING id,revision`);
+    if(!row)throw new ConflictException("Confira a versão, o plano, a modalidade e as autorizações de mídia.");
+    return row;
+  }
+  async publicEditorial(org:string,disciplines:string[],photos:string[]){
+    const {rows}=await this.db.execute<{id:string;content:z.infer<typeof editorialInput>["content"]}>(sql`
+      WITH current AS (SELECT DISTINCT ON (id) id,state,content FROM platform.school_editorial_versions
+        WHERE organization_id=${org} AND state<>'draft' ORDER BY id,revision DESC)
+      SELECT id,content FROM current CROSS JOIN (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS today) clock
+      WHERE state='published' AND coalesce((content->>'starts')::date,today)<=today AND coalesce((content->>'ends')::date,today)>=today
+        AND (content->>'video' IS NULL OR EXISTS(SELECT 1 FROM platform.video_media v WHERE v.organization_id=${org} AND v.id=(content->>'video')::uuid
+          AND visibility='public' AND published AND publication_authorized AND v.state='ready'
+          AND CASE WHEN content->>'kind'='hero' THEN homepage_visible AND category='institutional' AND source_type='upload' ELSE gallery_visible END))
+      ORDER BY (content->>'order')::int,id LIMIT 300`);
+    const plans=rows.some(r=>r.content.plan)?await this.offers(org):[];
+    const choices=rows.some(r=>r.content.facultyId)?await this.facultyChoices(org):null;
+    return rows.flatMap(({id,content})=>{
+      const {plan,planRevision,eventId,...entry}=content;
+      const event=choices?.events.find(e=>e.id===eventId);
+      if(entry.facultyId&&!choices?.people.some(p=>p.id===entry.facultyId)||eventId&&!event)return [];
+      if(entry.discipline&&!disciplines.includes(entry.discipline)||entry.photo&&!photos.includes(entry.photo))return [];
+      const offer=plans.find(p=>p.id===plan&&p.revision===planRevision);
+      if(plan&&!offer)return [];
+      return [{...entry,event,id,offer:offer?{price:offer.price,months:offer.months,targets:offer.targets,audience:offer.audience}:null}];
+    });
+  }
+  async publicBelts(org:string){
+    const {rows}=await this.db.execute(sql`SELECT b.discipline_id AS discipline,b.name,b.color,b.minimum_months AS months
+      FROM platform.progression_levels b JOIN platform.fixed_modalities f ON f.organization_id=b.organization_id AND f.discipline_id=b.discipline_id
+      JOIN platform.disciplines d ON d.organization_id=b.organization_id AND d.id=b.discipline_id
+      WHERE b.organization_id=${org} AND b.active AND b.official_position IS NOT NULL AND d.active AND d.published
+      ORDER BY b.discipline_id,b.official_position`);
+    return rows;
+  }
   async settings(org: string) {
     const {rows:[row]} = await this.db.execute(sql`SELECT name,introduction,history,philosophy,values_text AS "valuesText",homepage_text AS "homepageText",telephone,whatsapp,whatsapp_message AS "whatsappMessage",email,address,social_url AS "socialUrl",social_links AS "socialLinks",business_hours AS "businessHours",timezone,experimental_enabled AS "experimentalEnabled",published,homepage_hero_media_id AS "homepageHeroMediaId",about_school_media_id AS "aboutSchoolMediaId",trial_class_media_id AS "trialClassMediaId",revision FROM platform.school_settings WHERE organization_id=${org}`);
     return row ?? null;

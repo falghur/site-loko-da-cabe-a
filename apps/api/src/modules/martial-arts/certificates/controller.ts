@@ -33,6 +33,23 @@ function parse<T>(schema: { safeParse(value: unknown): { success: true; data: T 
 @UseFilters(SchoolErrors)
 export class AdminSchoolCertificatesController {
   constructor(@Inject(SchoolAccess) private readonly access: SchoolAccess, @Inject(SchoolCertificates) private readonly certificates: SchoolCertificates) {}
+  private async linkAccess(request:AuthRequest,org:string,write:boolean){
+    await this.access.authorize(request,org,"martial_arts.certificates.read");
+    await this.access.authorize(request,org,"martial_arts.graduation.manage",write);
+    return this.access.authorize(request,org,"martial_arts.certificates.manage",write);
+  }
+  @Get(":id/progression") @Header("Cache-Control","no-store, private")
+  async links(@Req() request:AuthRequest,@Param("organizationId") raw:string,@Param("id") id:string){
+    const org=parse(uuid,raw);
+    await this.linkAccess(request,org,false);
+    return this.certificates.progression(org,parse(uuid,id));
+  }
+  @Put(":id/progression") @Header("Cache-Control","no-store, private")
+  async link(@Req() request:AuthRequest,@Param("organizationId") raw:string,@Param("id") id:string,@Body() body:unknown){
+    const org=parse(uuid,raw),actor=await this.linkAccess(request,org,true);
+    const input=parse(z.strictObject({revision:z.number().int().nonnegative(),progression:uuid.nullable()}),body);
+    return this.certificates.progression(org,parse(uuid,id),{actor,...input});
+  }
   @Get("templates") @Header("Cache-Control", "no-store, private")
   async templates(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
     const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.certificates.read"); return this.certificates.templates(org);

@@ -549,3 +549,5 @@ body:has(.stock-dialog[open]) { overflow: hidden; }
   .report-period .chart-select svg:first-child { display: none; }
   .content .report-period .chart-select select { padding-inline: .5rem 1.5rem; }
 }
+
+#training-library-panel-materials td:nth-child(2) .school-status { white-space: nowrap; min-width: max-content; }

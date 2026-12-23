@@ -132,11 +132,21 @@ export class Enrollments {
     `);
     if(latestCharge?.periodStart&&latestCharge.periodStart>=input.startsOn)
       throw new ConflictException('A vigência precisa começar depois do último período de cobrança já gerado.');
+    if(input.cycleChange){
+      if(input.cycleChange.decision==="next"){
+        const {rows:[period]}=await tx.execute(sql`SELECT
+          (${input.startsOn}::date=(date_trunc('month',${clock.today}::date)+interval '1 month')::date AND interval_months=1) AS valid
+          FROM platform.student_plans WHERE organization_id=${org} AND id=${replacedPlan.id}`);
+        if(!period?.valid)throw new ConflictException("O próximo ciclo mensal começa no primeiro dia do mês seguinte. Revise a data e a periodicidade.");
+      }else if(input.cycleChange.decision==="scheduled"){
+        if(input.startsOn<=clock.today)throw new ConflictException("Selecione uma vigência futura.");
+      }else if(input.startsOn!==clock.today)throw new ConflictException("Para uma mudança imediata, use a data de hoje.");
+    }
     const endDate=previousDate(input.startsOn);
     await tx.execute(sql`UPDATE platform.student_plans SET ends_on=${endDate},revision=revision+1
       WHERE organization_id=${org} AND id=${replacedPlan.id} AND revision=${replacedPlan.revision}`);
     await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type,details)
-      VALUES (${org},${actor},'student_plan',${replacedPlan.id},'scheduled_change',${JSON.stringify({effectiveOn:input.startsOn,newPlanId:input.planId})}::jsonb)`);
+      VALUES (${org},${actor},'student_plan',${replacedPlan.id},'scheduled_change',${JSON.stringify({effectiveOn:input.startsOn,newPlanId:input.planId,cycle:input.cycleChange})}::jsonb)`);
   }else if(overlappingPlans.length){
     throw new ConflictException('O aluno já tem um contrato ativo. Selecione-o para programar a substituição com uma data efetiva.');
   }
@@ -234,7 +244,7 @@ export class Enrollments {
   await tx.execute(sql`INSERT INTO platform.finance_events (organization_id,actor_id,resource_type,resource_id,event_type,details)
     VALUES (${org},${actor},'student_plan',${studentPlanId},'agreement_created',${JSON.stringify({
       planId:input.planId,planName:plan.name,agreedCents:String(input.agreedCents),priceOverrideReason:input.priceOverrideReason,
-      startsOn:input.startsOn,replacesStudentPlanId:replacedPlan?.id??null,
+      startsOn:input.startsOn,cycle:input.cycleChange,replacesStudentPlanId:replacedPlan?.id??null,
     })}::jsonb)`);
   return {studentPlanId,enrollmentIds:[...selectedEnrollmentIds],startsOn:input.startsOn};
  }
@@ -371,6 +381,34 @@ export class Enrollments {
   const {rows:[discipline]}=await tx.execute(sql`SELECT id FROM platform.disciplines WHERE organization_id=${org} AND id=${input.disciplineId} FOR SHARE`);if(!discipline)throw new ConflictException('Modalidade não encontrada.');
   const {rows:[duplicate]}=await tx.execute(sql`SELECT id FROM platform.enrollments WHERE organization_id=${org} AND student_id=${input.studentId} AND discipline_id=${input.disciplineId} AND status IN ('active','suspended') AND (${id}::uuid IS NULL OR id<>${id}::uuid) LIMIT 1`);if(duplicate&&input.status!=='ended')throw new ConflictException('Já existe matrícula ativa ou suspensa nesta modalidade.');
   let saved:string;
+  if(id&&input.lifecycle){
+    const change=input.lifecycle;
+    const {rows:[before]}=await tx.execute(sql`SELECT status,revision,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today
+      FROM platform.enrollments WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} FOR UPDATE`);
+    if(!before||before.status===input.status)throw new ConflictException("Confira a situação atual da matrícula.");
+    const today=String(before.today);
+    if(input.status==="suspended"&&(!change.expectedReturn||change.expectedReturn<=today))
+      throw new ConflictException("Informe a previsão de retorno após hoje.");
+    if(change.decision==="suspend"&&input.status!=="suspended"||change.decision==="end"&&(input.status!=="ended"||input.endDate!==today))
+      throw new ConflictException("Revise a decisão financeira e a data de término.");
+    if(!change.plan&&change.decision!=="keep")throw new ConflictException("Selecione o contrato vigente.");
+    if(change.plan){
+      const {rows:[plan]}=await tx.execute(sql`SELECT sp.id,sp.ends_on AS finish,
+        (SELECT count(*) FROM platform.student_plan_enrollments other WHERE other.organization_id=sp.organization_id AND other.student_plan_id=sp.id) AS links
+        FROM platform.student_plans sp JOIN platform.student_plan_enrollments link
+        ON link.organization_id=sp.organization_id AND link.student_plan_id=sp.id
+        WHERE sp.organization_id=${org} AND sp.id=${change.plan} AND link.enrollment_id=${id}
+          AND sp.active AND sp.starts_on<=${today} AND (sp.ends_on IS NULL OR sp.ends_on>=${today}) FOR UPDATE OF sp`);
+      if(!plan)throw new ConflictException("O contrato selecionado não está vigente hoje.");
+      if(change.decision==="end"){
+        if(Number(plan.links)!==1)throw new ConflictException("Substitua o acordo combinado preservando as demais modalidades.");
+        await tx.execute(sql`UPDATE platform.student_plans SET ends_on=${today},revision=revision+1 WHERE organization_id=${org} AND id=${change.plan}`);
+      }
+    }
+    const details={...change,enrollment:id,previous:before.status,status:input.status,effective:today,revision:input.revision+1};
+    await tx.execute(sql`INSERT INTO platform.finance_events(organization_id,actor_id,resource_type,resource_id,event_type,details)
+      VALUES(${org},${actor},'enrollment',${id},'lifecycle',${JSON.stringify(details)}::jsonb)`);
+  }
   if(id){const {rows:[row]}=await tx.execute(sql`UPDATE platform.enrollments SET start_date=${input.startDate},end_date=${input.endDate},status=${input.status},observations=${input.observations},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND student_id=${input.studentId} AND discipline_id=${input.disciplineId} AND revision=${input.revision} RETURNING id`);if(!row)throw new ConflictException('Matrícula ausente ou alterada. Atualize e tente novamente.');saved=String(row.id);}
   else {if(input.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.enrollments (organization_id,student_id,discipline_id,start_date,end_date,status,observations) VALUES (${org},${input.studentId},${input.disciplineId},${input.startDate},${input.endDate},${input.status},${input.observations}) RETURNING id`);saved=String(row.id);}
   await tx.execute(sql`INSERT INTO platform.enrollment_status_history (organization_id,enrollment_id,status,actor_id) VALUES (${org},${saved},${input.status},${actor})`);

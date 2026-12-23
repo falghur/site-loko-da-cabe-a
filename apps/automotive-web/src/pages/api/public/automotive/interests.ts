@@ -3,7 +3,7 @@ import { z } from "zod";
 import { publicOrganization } from "../../../../features/catalog/live";
 
 export const prerender = false;
-const submission = z.strictObject({
+const submission = z.strictObject({ trade:z.record(z.string(),z.unknown()).optional(),
   submissionKey: z.uuid(), vehicleSlug: z.string().max(120).nullable(), name: z.string().max(120),
   upcomingArrivalId: z.uuid().nullable().optional(),
   phone: z.string().max(32), email: z.string().max(254).nullable(), message: z.string().max(2000).nullable(),
@@ -18,8 +18,11 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const organizationId = publicOrganization();
   if (!organizationId) return Response.json({ erro: "O canal de atendimento ainda não está configurado." }, { status: 503, headers });
-  const raw = await request.text();
-  if (Buffer.byteLength(raw) > 10_000) return Response.json({ erro: "Formulário muito longo." }, { status: 413, headers });
+  const reader=request.body?.getReader();if(!reader)return Response.json({erro:"Requisição vazia."},{status:400,headers});
+  const chunks:Uint8Array[]=[];let size=0;
+  while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>820000)return Response.json({erro:"Limite de envio excedido."},{status:413,headers});chunks.push(value)}
+  const raw=Buffer.concat(chunks).toString("utf8");
+  if (Buffer.byteLength(raw) > 820000) return Response.json({ erro: "Formulário muito longo." }, { status: 413, headers });
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return Response.json({ erro: "Formulário inválido." }, { status: 400, headers }); }
   const parsedBody = typeof body === "object" && body !== null && "vehicleSlug" in body && (body as { vehicleSlug: unknown }).vehicleSlug === ""

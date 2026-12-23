@@ -6,7 +6,8 @@ import { matchVehicle, type RadarCriteria, type RadarVehicle } from "./matching.
 type Db = DatabaseService["connections"]["automotive"]["db"];
 export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export const projection = sql`v.id, v.slug, v.category_key AS category, b.name AS brand, m.name AS model,
+export const projection = sql`v.id, v.slug, EXISTS(SELECT 1 FROM platform.commercial_current c WHERE c.organization_id=v.organization_id AND c.kind='price' AND c.id=v.id
+ AND c.payload->>'published'='true' AND (c.payload->>'previous')::bigint>v.price_cents AND (c.payload->>'next')::bigint=v.price_cents) AS reduced, v.category_key AS category, b.name AS brand, m.name AS model,
   v.version, v.model_year AS "modelYear", to_jsonb(v.price_cents) AS price,
   v.mileage, v.transmission, v.fuel, v.body_type AS "bodyType",
   v.publication_status AS publication, v.commercial_status AS status, v.archived_at AS "archivedAt"`;

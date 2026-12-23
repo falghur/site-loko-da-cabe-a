@@ -40,3 +40,14 @@ export const planLifecycleInput = z.strictObject({
   revision: revision.min(1),
   action: z.enum(['activate', 'deactivate', 'archive', 'delete']),
 });
+
+export const batchInput=z.strictObject({
+ id:uuid,confirmed:z.literal(true),payer:uuid.nullable(),
+ entries:z.array(paymentInput.extend({charge:uuid,balance:amount.min(1)})).min(1).max(100)
+}).refine(v=>new Set(v.entries.map(e=>e.charge.toLowerCase())).size===v.entries.length);
+export const expenseInput=z.strictObject({
+ id:uuid,revision,description:z.string().trim().min(1).max(250),category:z.string().trim().min(1).max(75),
+ amountCents:amount.min(1),date:z.iso.date(),method:paymentInput.shape.method.nullable(),
+ notes:z.string().trim().max(500).nullable(),reason:z.string().trim().max(500).nullable()
+}).refine(v=>!v.revision||!!v.reason);
+export const cashPeriod=z.strictObject({from:z.iso.date(),to:z.iso.date()}).refine(v=>v.from<=v.to);

@@ -1,5 +1,9 @@
 # Design system — Guara Motors
 
+## Escopo da revisão de experiência do GOAL 20
+
+O sistema visual Automotive permanece inalterado. As telas de artes marciais usam a Direção 3, o contraste dos temas existentes e os símbolos das respectivas modalidades. A jornada de faixas combina texto, cores cadastradas e identificação do passo atual. A navegação inferior respeita áreas seguras. A comunicação de estados e restrições deve permanecer legível sem depender de cor. Consulte as [evidências locais](GOAL_20_RELATORIO.md).
+
 ## Direção pública aprovada — Stitch Refined
 
 O site público da Guara Motors segue [Stitch Refined](../apps/automotive-web/DESIGN.md). Esse guia tem precedência sobre as direções públicas anteriores registradas abaixo. A aprovação mantém a identidade do painel administrativo e da Shen Zhen Tao.
@@ -155,3 +159,11 @@ Para GOAL 18C.2, reutilize a leitura antecipada da preferência, o controle aces
 ### Navegação pública Automotive — Modelo C
 
 O kit `navegacao-18c.zip` define o cabeçalho fixo e arredondado. O bloco principal reúne Início, Veículos e Radar. Mais agrupa Sobre, Vídeos e Contato. Agendar visita e o seletor de tema ficam no grupo de ações. No celular, o menu inclui todos os destinos e mantém a ação principal visível. As âncoras consideram a altura do cabeçalho.
+
+### Continuação do GOAL 20 na Shen Zhen Tao
+
+O guia de início tem uma prévia identificada como ilustrativa. A capa infantil vem da publicação aprovada. As faixas usam elementos nativos expansíveis. A carteirinha reserva um recorte quadrado arredondado somente se houver fotografia autorizada. O restante do espaço continua disponível para o nome quando não houver foto.
+
+## Guara Motors · descoberta e vitrine
+
+Manter Plus Jakarta Sans e os tokens atuais de fundo e ação. A faixa compacta da garagem identifica listas locais. O estado comercial fica junto ao preço e a visita ganha texto separado. Usar diferenças de contraste e rótulos na comparação, preservar a busca visível no celular e limitar a marca textual a duas linhas no cabeçalho compacto. [Evidências](GOAL_21.md).

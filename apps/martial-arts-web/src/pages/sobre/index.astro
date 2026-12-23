@@ -1,4 +1,5 @@
 ---
+import Editorial from "../../components/Editorial.astro";
 import Base from '../../layouts/Base.astro';
 import ContentState from '../../components/ContentState.astro';
 import { loadContent } from '../../lib/live';
@@ -40,4 +41,5 @@ const sections = school ? [['História', school.history], ['Filosofia', school.p
       </article>)}</div>
     </section>}
   </>}
+{data&&data.editorial.some(e=>["tour","story","method"].includes(e.kind))&&<div class="section"><Editorial data={data} items={data.editorial.filter(e=>["tour","story","method"].includes(e.kind))}/></div>}
 </Base>

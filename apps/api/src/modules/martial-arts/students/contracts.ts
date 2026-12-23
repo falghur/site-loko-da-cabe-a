@@ -22,3 +22,8 @@ export const createStudentInput = studentInput.extend({
     ]),
   }).optional(),
 });
+
+export const portraitInput=z.discriminatedUnion("action",[
+ z.strictObject({action:z.literal("authorize"),revision,consent:z.literal(true),guardianId:uuid.nullable(),image:z.string().max(700000).regex(/^[A-Za-z0-9+/]+={0,2}$/)}),
+ z.strictObject({action:z.enum(["remove","revoke"]),revision})
+]);

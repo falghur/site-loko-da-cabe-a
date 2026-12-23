@@ -1,3 +1,5 @@
+import {Curriculum} from "./Curriculum";
+import { Experience, Referral, TrainingShelf, type Catalog, type Lesson } from "./TrainingShelf";
 import { PortalPushPreferences } from "./PortalPushPreferences";
 import { portalRoute } from "../lib/portal-navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -7,10 +9,10 @@ import { ClassCalendar } from "./ClassCalendar";
 
 type Mode = "home" | "login" | "activate" | "recover" | "profile" | "attendance" | "schedule" | "progression" | "achievements" | "events" | "certificates" | "card" | "financial" | "notifications" | "library";
 type Certificate = { id:string; certificateType:"participation"|"completion"; status:"active"|"revoked"; issuedAt:string; revokedAt:string|null; certificateTitle:string; eventName:string; eventDate:string; workloadHours:string };
-type SchoolEvent = {timezone:string;id:string;name:string;description:string;eventType:string;startsAt:string;endsAt:string;location:string;capacity:number|null;confirmedCount:number;paid:boolean;priceCents:number;state:string;disciplineId:string|null;disciplineName:string|null;registrationOpensAt:string;registrationClosesAt:string;registration:{id:string;status:string;attendanceStatus:string;participationConfirmedAt:string|null;chargeId:string|null}|null};
+type SchoolEvent = {participationNotes?:string;timezone:string;id:string;name:string;description:string;eventType:string;startsAt:string;endsAt:string;location:string;capacity:number|null;confirmedCount:number;paid:boolean;priceCents:number;state:string;disciplineId:string|null;disciplineName:string|null;registrationOpensAt:string;registrationClosesAt:string;registration:{id:string;status:string;attendanceStatus:string;participationConfirmedAt:string|null;chargeId:string|null}|null};
 type Achievement = { id:string; achievementId:string; definition:{name:string;description:string;icon:string;disciplineId:string|null}; awardedOn:string; message:string };
 type UpcomingAchievement = { id:string; name:string; description:string; icon:string; disciplineId:string|null; rule:string; threshold:number; progress:number };
-type AchievementData = { awards:Achievement[]; upcoming:UpcomingAchievement[] };
+type AchievementData = { promotions?:{id:string;disciplineId:string;discipline:string;name:string;color:string|null;day:string}[];birthday?:boolean;canSuggest?:boolean;challenges?:{id:string;title:string;target:number;total:number;ends:string}[]; years?:Array<{year:number;kind:string;total:number}>;canExport?:boolean; awards:Achievement[]; upcoming:UpcomingAchievement[] };
 const achievementSymbols: Record<string, string> = { Award: "✦", Medal: "✧", Star: "★", Shield: "⬡", Heart: "♥", Target: "◎" };
 type User = { id: string; name: string; email: string | null; username: string | null };
 type AttendanceSummary = { recorded: number; attended: number; monthlyRecorded: number; monthlyAttended: number; monthlyPercentage: number | null };
@@ -35,6 +37,7 @@ type AttendanceData = {
   limited: boolean;
 };
 export type ScheduleData = {
+  changes?: NonNullable<Academic["nextClass"]>[];
   classes: Academic["classes"];
   upcoming: NonNullable<Academic["nextClass"]>[];
   nextClass: Academic["nextClass"];
@@ -49,19 +52,19 @@ type SharedAssessment = {
 type ProgressionData = {
   assessments: SharedAssessment[];
   modalities: Array<{ disciplineId: string; disciplineName: string;
+    journey?:Array<{id:string;name:string;color:string|null;months:number|null}>;
     tenure: { status: 'training'|'ready'|'maximum'|'missing'|'review'; next: string | null; due: string | null;
       months: number | null; elapsed: number | null; remaining: number | null; percent: number | null };
     current: { id: string; name: string; color: string | null; date: string } | null }>;
-  events: Array<{ id: string; disciplineId: string; disciplineName: string; previousLevel: string | null; newLevel: string; promotionDate: string; eventType: string }>;
+  events: Array<{ id: string; disciplineId: string; disciplineName: string; previousLevel: string | null; newLevel: string; newLevelId:string; certificates?:string[]; promotionDate: string; eventType: string }>;
   limited: boolean;
 };
-type LibraryAsset = {id:string;assetType:"image"|"pdf"|"video";displayName:string;mimeType:string;byteSize:number;href:string;thumbnailHref:string|null};
-type LibraryMaterial = {id:string;title:string;description:string;contentMarkdown:string;category:string;assets:LibraryAsset[]};
+type LibraryMaterial = Lesson;
 type RoutineExercise = {id:string;displayOrder:number;name:string;instructions:string;sets:number|null;repetitions:number|null;durationSeconds:number|null;restSeconds:number|null;referencedMaterialId:string|null;supervision:"independent"|"guardian"|"instructor"|"theoretical";material:LibraryMaterial|null;completedAt:string|null};
 type TrainingRoutine = {id:string;title:string;description:string;audience:"all"|"adult"|"child";estimatedMinutes:number|null;weeklyFrequency:number|null;state:"draft"|"published"|"archived";revision:number;targets:Array<{disciplineId:string;disciplineName:string;graduationId:string;graduationName:string;classId:string|null;className:string|null}>;exercises:RoutineExercise[]};
 type TrainingSession = {id:string;routineId:string;disciplineId:string;routineRevision:number;routineSnapshot:{title:string;description:string;estimatedMinutes:number|null;weeklyFrequency:number|null};startedAt:string;completedAt:string|null;exerciseRows:Array<{exerciseId:string;displayOrder:number;exerciseSnapshot:Omit<RoutineExercise,"material"|"completedAt">;completedAt:string|null;material:LibraryMaterial|null}>};
-type RoutineData = {available:boolean;canRecord:boolean;routines:TrainingRoutine[];sessions:TrainingSession[];counts:Array<{disciplineId:string;completedCount:number}>};
-type LibraryData = { available: boolean; items: LibraryMaterial[]; routines:RoutineData; restriction?: {message:string;detail?:Array<{disciplineName?:string;reason:string;dueDate?:string}>;financialLink?:string} };
+type RoutineData = {study?:Catalog["study"];available:boolean;canRecord:boolean;routines:TrainingRoutine[];sessions:TrainingSession[];counts:Array<{disciplineId:string;completedCount:number}>};
+type LibraryData = Catalog & { available: boolean; items: LibraryMaterial[]; routines:RoutineData; restriction?: {message:string;detail?:Array<{disciplineName?:string;reason:string;dueDate?:string}>;financialLink?:string} };
 type Dependent = {
   id: string; fullName: string; preferredName: string | null; dateOfBirth: string;
   personalAccess: boolean; academicAccess: boolean; financialAccess: boolean; contractAccess: boolean; childAccountAuthorized: boolean;
@@ -134,7 +137,7 @@ async function loadPortal({ mode, studentId }: Route, preferred: string, signal:
     academicAccess && mode === "card" ? read<StudentCard>(base + "card") : null,
     profilePage && selected?.personalAccess ? read<StudentProfile>(base + "profile") : null,
     profilePage && selected?.contractAccess ? read<ContractOverview>(base + "contract") : null,
-    mode === "financial" ? read<FinancialData>("financial") : null,
+    mode === "financial" || (home && selected?.financialAccess) ? read<FinancialData>("financial") : null,
     academicAccess && mode === "library" ? read<Omit<LibraryData,"routines">>("training-library/" + id) : null,
     academicAccess && mode === "library" ? read<RoutineData>("training-routines/" + id) : null,
     read<Inbox>("notifications"),
@@ -168,7 +171,7 @@ export function PortalApp({mode, studentId}: Route) {
       if (request.signal.aborted) return;
       if (push && url.href !== location.href) {
         if (/^\/portal\/login\/?$/.test(location.pathname)) history.replaceState(null, "", url);
-        else history.pushState(null, "", url);
+        else {history.replaceState({...history.state,y:window.scrollY},""); history.pushState(null, "", url);}
       }
       retry.current = null;
       selectedStudent.current = data.selectedStudentId;
@@ -205,7 +208,7 @@ export function PortalApp({mode, studentId}: Route) {
 
   useEffect(() => {
     if (!screen || (!guest && screen.key === 1)) return;
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: history.state?.y??0, behavior: "instant" });
     document.getElementById("portal-content")?.focus({ preventScroll: true });
   }, [guest, screen]);
 
@@ -412,13 +415,17 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
     if (!studentId) return <section className="portal-panel"><h1>Área acadêmica</h1><p role="alert">Selecione um aluno para consultar estas informações.</p></section>;
     return shell(<section className="portal-panel">
       <p className="eyebrow">{academic?.student.name || target?.preferredName || target?.fullName || "Área acadêmica"}</p>
-      <h1>{{library:"Treinos e biblioteca", attendance:"Minha frequência", schedule:"Minha agenda", progression:"Minha evolução", achievements:"Desafios e conquistas", events:"Eventos da escola", certificates:"Certificados"}[mode]}</h1>
+      <h1>{{library:"Minha graduação", attendance:"Minha frequência", schedule:"Minha agenda", progression:"Minha graduação", achievements:"Desafios e conquistas", events:"Eventos da escola", certificates:"Certificados"}[mode]}</h1>
       <div className="portal-toolbar"><a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>Resumo acadêmico</a><a href="/portal/">Trocar aluno</a></div>
       {!target?.academicAccess && <p role="alert">Este acesso não permite consultar informações acadêmicas.</p>}
+      {target?.academicAccess && (mode==="library"||mode==="progression") && <nav className="grade-tabs" aria-label="Minha graduação">
+        {[["Evolução","progresso/"],["Currículo","progresso/?aba=curriculo"],["Técnicas e rotinas","biblioteca/"],["Histórico de graduações","progresso/?aba=historico"]].map(([name,suffix],i)=>
+          <a key={name} href={`/portal/alunos/${studentId}/${suffix}`} aria-current={(mode==="library"?2:new URLSearchParams(location.search).get("aba")==="historico"?3:new URLSearchParams(location.search).get("aba")==="curriculo"?1:0)===i?"page":undefined}>{name}</a>)}
+      </nav>}
       {target?.academicAccess && mode === "library" && <LibraryPage data={library} studentId={studentId} csrf={auth.csrf} onRefresh={async()=>{const [materials,routines]=await Promise.all([api<Omit<LibraryData,"routines">>(`training-library/${encodeURIComponent(studentId)}`),api<RoutineData>(`training-routines/${encodeURIComponent(studentId)}`)]);setLibrary({...materials,routines});}}/>}
       {target?.academicAccess && mode === "attendance" && academic && <AttendancePage academic={academic} attendance={attendance} />}
       {target?.academicAccess && mode === "schedule" && academic && <SchedulePage academic={academic} schedule={schedule} events={schoolEvents} studentId={activeStudentId} />}
-      {target?.academicAccess && mode === "progression" && <ProgressionPage progression={progression} />}
+      {target?.academicAccess && mode === "progression" && (new URLSearchParams(location.search).get("aba")==="curriculo"?<Curriculum key={studentId} student={studentId} csrf={auth.csrf}/>:<ProgressionPage progression={progression} student={studentId} csrf={auth.csrf} />)}
       {target?.academicAccess && mode === "achievements" && academic && <AchievementsPage data={achievements} academic={academic} />}
       {target?.academicAccess && mode === "events" && <SchoolEventsPage data={schoolEvents} studentId={studentId} csrf={auth.csrf} financialAccess={target.financialAccess} busy={busy} setBusy={setBusy} setMessage={setMessage} refresh={async()=>setSchoolEvents(await api<SchoolEvent[]>(`dependents/${encodeURIComponent(studentId)}/events`))} />}
       {target?.academicAccess && mode === "certificates" && <SchoolCertificatesPortalPage certificates={schoolCertificates} studentId={studentId} />}
@@ -426,10 +433,12 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
   }
 
   return shell(<section className="portal-panel"><PortalHome data={data}/>
+    {data.achievements?.canSuggest && data.selectedStudentId && <Experience key={data.selectedStudentId} student={data.selectedStudentId} csrf={csrfToken}/>}
     {dependents.some((item) => item.financialAccess) && <p><a className="button" href="/portal/financeiro/">Abrir financeiro autorizado</a></p>}
     <h2>Acessos escolares</h2>
     {dependents.length ? <div className="portal-grid">{dependents.map((item) => <article className="portal-card" key={item.id}>
       <h3>{item.preferredName || item.fullName}</h3>
+      {dependents.length>1&&item.academicAccess&&<FamilySummary key={item.id} id={item.id}/>}
       <ul>{item.personalAccess && <li>Dados pessoais</li>}{item.academicAccess && <li>Informações acadêmicas</li>}{item.financialAccess && <li>Acesso financeiro autorizado</li>}{item.contractAccess && <li>Solicitações contratuais</li>}</ul>
       {(item.personalAccess || item.academicAccess || item.contractAccess) && <a className="button" href={`/portal/alunos/${encodeURIComponent(item.id)}/`}>Abrir acesso</a>}
       {item.academicAccess && <a className="button" href={`/portal/alunos/${encodeURIComponent(item.id)}/carteirinha/`}>Minha Carteirinha</a>}
@@ -454,8 +463,7 @@ type PortalShellProps = {
 
 const portalGroups = [
   { id: "home", label: "Início", icon: "home" },
-  { id: "library", label: "Treinos", icon: "training" },
-  { id: "progression", label: "Evolução", icon: "progress" },
+  { id: "progression", label: "Graduação", icon: "progress" },
   { id: "schedule", label: "Agenda", icon: "calendar" },
 ] as const;
 
@@ -484,12 +492,11 @@ function PortalShell({ mode, studentId, user, dependents, onStudentChange, onLog
   const studentRoot = studentId ? `/portal/alunos/${encodeURIComponent(studentId)}` : "";
   const groupHrefs: Record<(typeof portalGroups)[number]["id"], string> = {
     home: "/portal/",
-    library: canSeeAcademic ? `${studentRoot}/biblioteca/` : "/portal/",
     progression: canSeeAcademic ? `${studentRoot}/progresso/` : "/portal/",
     schedule: canSeeAcademic ? `${studentRoot}/horarios/` : "/portal/",
   };
   const primaryLinks = portalGroups.filter(group => group.id === "home" || canSeeAcademic).map(group =>
-    <a key={group.id} href={groupHrefs[group.id]} aria-current={mode === group.id ? "page" : undefined}>
+    <a key={group.id} href={groupHrefs[group.id]} aria-current={mode === group.id || (mode==="library" && group.id==="progression") ? "page" : undefined}>
       <PortalIcon name={group.icon}/><span>{group.label}</span>
     </a>
   );
@@ -637,20 +644,82 @@ function JourneyOverview({ academic, schedule, studentId }: { academic: Academic
   </div>;
 }
 
+function StudyStart({student,user}:{student:string;user:string}){
+  const base="/portal/alunos/"+student+"/";
+  const [step,select]=useState(0);
+  const [key,remember]=useState("");
+  useEffect(()=>{
+    let active=true;
+    if(crypto.subtle)void crypto.subtle.digest("SHA-256",new TextEncoder().encode(user+"/"+student)).then(hash=>{
+      if(!active)return;
+      const preference="portal.welcome."+Array.from(new Uint8Array(hash)).join("-");
+      remember(preference);
+      try{select(Number(localStorage.getItem(preference)||0))}catch{/* Preferência apenas nesta tela. */}
+    });
+    return ()=>{active=false};
+  },[student,user]);
+  const [catalog,set]=useState<Catalog>();
+  useEffect(()=>{let active=true;void api<Catalog>("training-library/"+student).then(data=>{if(active)set(data)}).catch(()=>{});return ()=>{active=false}},[student]);
+  const recent=catalog?.study?.find(s=>s.visited);
+  const lesson=catalog?.items.find(i=>i.id===recent?.id)??catalog?.items.find(i=>i.assets.some(a=>a.position>0))??catalog?.items[0];
+  function move(n:number){select(n);try{if(key)localStorage.setItem(key,String(n))}catch{/* Navegação continua em memória. */}}
+  const steps=[["Confira seus dados e as modalidades da matrícula","Meu perfil",base],["Confira os horários das suas aulas e os avisos da escola","Agenda",base+"horarios/"],["Siga as orientações do professor e explore os materiais da sua faixa","Currículo",base+"progresso/?aba=curriculo"]];
+  return <section className="portal-home-section">
+    {steps[step]&&<article className="portal-card"><small>Primeiros passos · {step+1} de 3</small><h2>{steps[step][0]}</h2>
+      <div className="training-levels"><a href={steps[step][2]}>{steps[step][1]} ↗</a><button onClick={()=>move(step+1)}>{step===2?"Concluir":"Continuar"}</button>{step<2&&<button onClick={()=>move(3)}>Dispensar</button>}</div></article>}
+    {lesson&&<div className="portal-section-heading"><a href={base+"biblioteca/?material="+lesson.id}>{recent||lesson.assets.some(a=>a.position)?"Continuar":"Estudar"} · {lesson.title} →</a><a href={base+"progresso/?aba=curriculo"}>Currículo</a></div>}
+  </section>
+}
+
+function FamilySummary({id}:{id:string}){
+  const [open,setOpen]=useState(false);
+  const [summary,show]=useState<string[]>();
+  useEffect(()=>{
+    if(!open)return;
+    const request=new AbortController();
+    const base="dependents/"+encodeURIComponent(id)+"/";
+    const options={signal:request.signal};
+    Promise.all([api<Academic>(base+"academic",options),api<ScheduleData>(base+"schedule",options)]).then(([data,schedule])=>{
+      const next=schedule.nextClass;
+      if(!request.signal.aborted)show([
+        ...data.enrollments.filter(e=>e.status==="active").map(e=>e.graduation?.name??"Graduação ainda não registrada"),
+        data.attendance.monthlyRecorded?`${data.attendance.monthlyAttended} de ${data.attendance.monthlyRecorded} chamadas no mês`:"Sem chamadas neste mês",
+        next?`${formatDate(next.date)} · ${next.disciplineName} · ${next.startsAt}`:"Sem aula agendada"
+      ]);
+    }).catch(()=>{if(!request.signal.aborted)show(["Resumo indisponível. Confira o vínculo e tente novamente."])});
+    return ()=>request.abort();
+  },[id,open]);
+  return <details onToggle={e=>{show(undefined);setOpen(e.currentTarget.open)}}><summary>Resumo acadêmico</summary>
+    <div role="status">{summary?summary.map((v,i)=><p key={i}>{v}</p>):"Consultando agenda e frequência…"}</div>
+    <a href={`/portal/alunos/${id}/eventos/`}>Eventos</a>
+  </details>
+}
+function ScheduleChanges({schedule}:{schedule:ScheduleData|null}){
+  if(!schedule?.changes?.length)return null;
+  return <details className="portal-card" open><summary>Alterações nas suas aulas · {schedule.changes.length}</summary>
+    {schedule.changes.map((s,i)=><p key={i}><strong>{s.status==="cancelled"?"Cancelada":"Remarcada"}</strong> · {s.className} · {formatDate(s.date)} às {s.startsAt}</p>)}
+  </details>;
+}
 function PortalHome({ data }: { data: Screen }) {
   const { auth: {user}, dependents, selectedStudentId: studentId, academic, schedule, achievements, events } = data;
   const selected = dependents.find(item => item.id === studentId);
+  const tuition=selected?.financialAccess?data.financial?.charges.filter(c=>c.studentId===selected.id&&c.kind==="recurring"&&!c.cancelledAt)
+    .map(c=>({...c,balance:BigInt(c.originalCents)-BigInt(c.discountCents)-BigInt(c.paidCents)}))
+    .filter(c=>c.balance>0n).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0]:undefined;
   const notifications = data.inbox?.items.slice(0,3) ?? [];
   const upcoming = events?.filter(item => item.state === "published" && Date.parse(item.endsAt) > Date.now())
     .sort((a,b) => a.startsAt.localeCompare(b.startsAt)).slice(0,3);
   return <>
+    {achievements?.birthday && <p role="status">Feliz aniversário! A equipe da escola deseja um ótimo novo ciclo.</p>}
+    {tuition&&<a className="portal-card" href="/portal/financeiro/">Mensalidade em aberto · {formatCents(String(tuition.balance))} · vencimento em {formatDate(tuition.dueDate)}</a>}
     <div className="portal-welcome">
-      <div><p className="eyebrow">Minha jornada</p><h1>{selected?.academicAccess ? "Bom treino" : "Olá"}, {user.name.split(/\s+/)[0]}</h1></div>
+      <div><p className="eyebrow">{dependents.length>1?"Acompanhamento familiar":"Minha jornada"}</p><h1>{selected?.academicAccess ? "Bom treino" : "Olá"}, {user.name.split(/\s+/)[0]}</h1></div>
       {selected?.academicAccess && <div className="portal-selected-summary"><small>Perfil selecionado</small>
         <a href={`/portal/alunos/${encodeURIComponent(studentId)}/`}>{selected.preferredName || selected.fullName} ↗</a>
       </div>}
     </div>
     {selected?.academicAccess ? <>
+      <ScheduleChanges schedule={schedule}/>
       {academic && <>
         <JourneyOverview key={studentId} academic={academic} schedule={schedule} studentId={studentId}/>
         <section className="portal-home-section"><div className="portal-section-heading"><h2>Suas modalidades</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/progresso/`}>Ver evolução</a></div>
@@ -665,7 +734,7 @@ function PortalHome({ data }: { data: Screen }) {
             <p><span>Início</span><strong>{formatDate(item.startDate)}</strong></p>
           </article>)}</div> : <p className="portal-empty" role="status">A escola ainda não cadastrou matrículas para exibir.</p>}
         </section>
-        <div className="portal-home-columns">
+        <StudyStart key={studentId} user={user.id} student={studentId}/><div className="portal-home-columns">
           <section className="portal-home-section"><div className="portal-section-heading"><h2>Conquistas recentes</h2><a href={`/portal/alunos/${encodeURIComponent(studentId)}/conquistas/`}>Ver todas</a></div>
             {achievements ? achievements.awards.length ? <ul className="portal-home-list">{achievements.awards.slice(0, 3).map(item => <li key={item.id}><span aria-hidden="true">{achievementSymbols[item.definition.icon] ?? "✦"}</span><div><strong>{item.definition.name}</strong><small>{formatDate(item.awardedOn)}</small></div></li>)}</ul> : <p className="portal-empty">Ainda não há conquistas registradas.</p> : null}
           </section>
@@ -679,9 +748,9 @@ function PortalHome({ data }: { data: Screen }) {
           </li>)}</ul> : <p className="portal-empty">{events ? "Nenhum evento próximo publicado." : "Consulte a agenda de eventos."}</p>}
         </section>
         <section className="portal-home-section"><div className="portal-section-heading"><h2>Acesso rápido</h2></div><div className="portal-quick-links">
-          <a href={`/portal/alunos/${encodeURIComponent(studentId)}/biblioteca/`}><PortalIcon name="training"/><span>Biblioteca de treinos</span></a>
+          <a href={`/portal/alunos/${encodeURIComponent(studentId)}/biblioteca/`}><PortalIcon name="training"/><span>Biblioteca de treinos</span></a><a href={`/portal/alunos/${studentId}/biblioteca/?lista=documentos`}><PortalIcon name="training"/><span>Documentos e orientações</span></a>
           <a href={`/portal/alunos/${encodeURIComponent(studentId)}/carteirinha/`}><PortalIcon name="progress"/><span>Carteirinha digital</span></a>
-          <a href={`/portal/alunos/${encodeURIComponent(studentId)}/frequencia/`}><PortalIcon name="calendar"/><span>Histórico de frequência</span></a>
+          {selected.financialAccess&&<a href="/portal/financeiro/"><PortalIcon name="card"/><span>Financeiro da família</span></a>}<a href={`/portal/alunos/${encodeURIComponent(studentId)}/frequencia/`}><PortalIcon name="calendar"/><span>Histórico de frequência</span></a>
         </div></section>
       </>}
     </> : selected?.financialAccess ? <div className="portal-card"><h2>Financeiro da família</h2><p>Consulte planos, cobranças e pagamentos dos dependentes autorizados.</p></div> : <div className="portal-card portal-empty" role="status">{selected ? "Este perfil não tem acesso acadêmico habilitado." : "A escola ainda não vinculou um aluno a esta conta."} Se precisar de ajuda, fale com a secretaria.</div>}
@@ -821,26 +890,25 @@ function LibraryPage({data,studentId,csrf,onRefresh}:{data:LibraryData|null;stud
   async function start(routine:TrainingRoutine,disciplineId:string){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions`,{method:"POST",headers:{"X-CSRF-Token":csrf},body:JSON.stringify({routineId:routine.id,disciplineId})});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível iniciar a rotina.");}finally{setBusy(false);}}
   async function complete(session:TrainingSession,exerciseId:string){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions/${encodeURIComponent(session.id)}/exercises/${encodeURIComponent(exerciseId)}/complete`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível registrar o exercício.");}finally{setBusy(false);}}
   async function finish(session:TrainingSession){setBusy(true);setRoutineMessage("");try{await api(`training-routines/${encodeURIComponent(studentId)}/sessions/${encodeURIComponent(session.id)}/finish`,{method:"POST",headers:{"X-CSRF-Token":csrf}});await onRefresh();}catch(error){setRoutineMessage(error instanceof Error?error.message:"Não foi possível concluir a rotina.");}finally{setBusy(false);}}
-  if (!data) return null;
-  if (!data.available) return <><h2>Minha biblioteca</h2><article className="portal-access-state" role="status">
-    <span className="eyebrow">Treinos e materiais</span>
-    <h3>Conteúdo da escola</h3>
-    <p>{data.restriction?.message ?? "A biblioteca ainda não está disponível para este perfil."}</p>
-    <p>Quando a escola liberar materiais e rotinas compatíveis, eles aparecerão nesta área.</p>
-  </article></>;
-  return <><h2>Minha biblioteca</h2>{!data.items.length&&!data.routines.routines.length?<div className="portal-empty" role="status"><p>{data.restriction?.message??"Ainda não há materiais ou rotinas disponíveis para a modalidade e graduação atuais."}</p>{data.restriction?.detail?.length?<ul>{data.restriction.detail.map((item,index)=><li key={`${item.disciplineName??"modalidade"}-${index}`}>{item.disciplineName?`${item.disciplineName}: `:""}{item.reason}{item.dueDate?` (vencimento ${new Date(`${item.dueDate}T12:00:00`).toLocaleDateString("pt-BR")})`:""}</li>)}</ul>:null}{data.restriction?.financialLink&&<a href={data.restriction.financialLink}>Consultar financeiro</a>}</div>:null}<div className="portal-grid">{data.items.map(item=><article className="portal-card" key={item.id}>
-    <span className="eyebrow">{item.category}</span><h3>{item.title}</h3>{item.description&&<p>{item.description}</p>}
-    {item.contentMarkdown&&<div className="portal-library-text"><LibraryMarkdown source={item.contentMarkdown}/></div>}
-    {item.assets.map(asset=><div key={asset.id} className="portal-library-asset">{asset.assetType==="image"&&asset.thumbnailHref?<a href={asset.href} target="_blank" rel="noreferrer"><img src={asset.thumbnailHref} alt={asset.displayName} loading="lazy"/></a>:asset.assetType==="video"?<video controls preload="metadata" poster={asset.thumbnailHref??undefined} src={asset.href}/>:<a href={asset.href} rel="noreferrer">Abrir PDF · {asset.displayName}</a>}</div>)}
-  </article>)}</div><h2>Rotinas de treino</h2>{!data.routines.routines.length&&<p className="portal-empty" role="status">Não há rotinas elegíveis para as graduações atuais.</p>}
-  <div className="portal-grid">{data.routines.routines.map(routine=><article className="portal-card" key={routine.id}><h3>{routine.title}</h3>{routine.description&&<p>{routine.description}</p>}<p>{routine.estimatedMinutes?`Duração estimada: ${routine.estimatedMinutes} minutos · `:""}{routine.weeklyFrequency?`Prática recomendada: ${routine.weeklyFrequency} vez(es) por semana`:"Frequência não definida"}</p>
-    {routine.targets.map(target=><p key={`${target.disciplineId}:${target.graduationId}:${target.classId}`}>{target.disciplineName} · {target.graduationName}{target.className?` · ${target.className}`:""}</p>)}
-    <ol>{routine.exercises.map(exercise=><li key={exercise.id}><strong>{exercise.name}</strong><p>{exercise.instructions}</p><p>{exercise.sets?`${exercise.sets} série(s) · `:""}{exercise.repetitions?`${exercise.repetitions} repetição(ões) · `:""}{exercise.durationSeconds?`${exercise.durationSeconds} s · `:""}{exercise.restSeconds!==null?`${exercise.restSeconds} s de descanso · `:""}<strong>{supervisionLabel(exercise.supervision)}</strong></p>{exercise.material&&<article className="portal-card"><h4>Material: {exercise.material.title}</h4>{exercise.material.contentMarkdown&&<div className="portal-library-text"><LibraryMarkdown source={exercise.material.contentMarkdown}/></div>}{exercise.material.assets.map(asset=><div key={asset.id} className="portal-library-asset">{asset.assetType==="video"?<video controls preload="metadata" poster={asset.thumbnailHref??undefined} src={asset.href}/>:<a href={asset.href}>Abrir {asset.assetType==="pdf"?"PDF":"imagem"} · {asset.displayName}</a>}</div>)}</article>}</li>)}</ol>
-    {data.routines.canRecord?Array.from(new Map(routine.targets.map(target=>[target.disciplineId,target])).values()).map(target=><button key={target.disciplineId} className="button" disabled={busy||data.routines.sessions.some(session=>session.routineId===routine.id&&session.disciplineId===target.disciplineId&&!session.completedAt)} onClick={()=>void start(routine,target.disciplineId)}>Iniciar · {target.disciplineName}</button>):<p>Responsável autorizado: visualização somente leitura. O aluno registra a própria prática.</p>}
+  if (!data) return <p role="alert">Não foi possível carregar os treinos. Confira a conexão e tente novamente.</p>;
+  if (!data.available) return <p className="portal-empty" role="status">A biblioteca ainda não está disponível para este perfil.</p>;
+  return <>{data.routines.canRecord&&<Referral key={studentId} student={studentId} csrf={csrf}/>}<TrainingShelf data={data} student={studentId} csrf={csrf} canRecord={data.routines.canRecord} finance={data.restriction?.financialLink}
+    markdown={source=><LibraryMarkdown source={source}/>} routineStudy={data.routines.study} routines={(discipline,level,search,include,favorite,visit)=>{
+      const wanted=new URLSearchParams(location.search).get("rotina");
+      const routines=data.routines.routines.filter(r=>include(r.id)&&(!wanted||wanted===r.id)&&r.targets.some(t=>t.disciplineId===discipline&&(!level||t.graduationId===level))
+        && (r.title+" "+r.description).toLocaleLowerCase("pt-BR").includes(search));
+      if(!routines.length)return null;
+      const sessions=data.routines.sessions.filter(s=>s.disciplineId===discipline&&routines.some(r=>r.id===s.routineId));
+      return <><h2>Rotinas de treino</h2>
+  <div className="portal-grid">{routines.map(routine=><article className="portal-card" key={routine.id}><h3>{routine.title}</h3>{favorite(routine.id)}{routine.description&&<p>{routine.description}</p>}<p>{routine.estimatedMinutes?`Duração estimada: ${routine.estimatedMinutes} minutos · `:""}{routine.weeklyFrequency?`Prática recomendada: ${routine.weeklyFrequency} vez(es) por semana`:"Frequência não definida"}</p>
+    {routine.targets.filter(t=>t.disciplineId===discipline).map(target=><p key={`${target.disciplineId}:${target.graduationId}:${target.classId}`}>{target.disciplineName} · {target.graduationName}{target.className?` · ${target.className}`:""}</p>)}
+    <details onToggle={e=>{if(e.currentTarget.open)visit(routine.id)}}><summary>Consultar exercícios</summary><ol>{routine.exercises.map(exercise=><li key={exercise.id}><strong>{exercise.name}</strong><p>{exercise.instructions}</p><p>{exercise.sets?`${exercise.sets} série(s) · `:""}{exercise.repetitions?`${exercise.repetitions} repetição(ões) · `:""}{exercise.durationSeconds?`${exercise.durationSeconds} s · `:""}{exercise.restSeconds!==null?`${exercise.restSeconds} s de descanso · `:""}<strong>{supervisionLabel(exercise.supervision)}</strong></p>{exercise.material&&<p><a href={`/portal/alunos/${studentId}/biblioteca/?material=${exercise.material.id}`}>Abrir {exercise.material.title}</a></p>}</li>)}</ol></details>
+    {data.routines.canRecord?Array.from(new Map(routine.targets.filter(t=>t.disciplineId===discipline).map(target=>[target.disciplineId,target])).values()).map(target=><button key={target.disciplineId} className="button" disabled={busy||sessions.some(session=>session.routineId===routine.id&&session.disciplineId===target.disciplineId&&!session.completedAt)} onClick={()=>void start(routine,target.disciplineId)}>Iniciar · {target.disciplineName}</button>):<p>Responsável autorizado: visualização somente leitura. O aluno registra a própria prática.</p>}
   </article>)}</div>
-  {data.routines.sessions.length>0&&<><h2>Meu histórico de prática</h2><div className="portal-grid">{data.routines.sessions.map(session=><article className="portal-card" key={session.id}><h3>{session.routineSnapshot.title}</h3><p>{session.completedAt?`Concluída em ${new Date(session.completedAt).toLocaleString("pt-BR")}`:`Iniciada em ${new Date(session.startedAt).toLocaleString("pt-BR")}`} · {session.exerciseRows.filter(row=>row.completedAt).length}/{session.exerciseRows.length} exercícios</p><ol>{session.exerciseRows.map(row=><li key={row.exerciseId}><strong>{row.exerciseSnapshot.name}</strong> · {row.completedAt?"Concluído":"Pendente"}<p>{row.exerciseSnapshot.instructions}</p><p>{supervisionLabel(row.exerciseSnapshot.supervision)}{row.exerciseSnapshot.supervision==="instructor"?" · requer acompanhamento de instrutor; não equivale a verificação do instrutor":""}</p>{row.material?<p>Material autorizado: {row.material.title}</p>:row.exerciseSnapshot.referencedMaterialId?<p>Material indisponível para o acesso atual.</p>:null}{data.routines.canRecord&&!session.completedAt&&<button type="button" disabled={busy||Boolean(row.completedAt)} onClick={()=>void complete(session,row.exerciseId)}>Marcar exercício como concluído</button>}</li>)}</ol>{data.routines.canRecord&&!session.completedAt&&session.exerciseRows.length>0&&session.exerciseRows.every(row=>Boolean(row.completedAt))&&<button className="button" disabled={busy} onClick={()=>void finish(session)}>Concluir rotina</button>}</article>)}</div></>}
+  {sessions.length>0&&<><h2>Meu histórico de prática</h2><div className="portal-grid">{sessions.map(session=><article className="portal-card" key={session.id}><h3>{session.routineSnapshot.title}</h3><p>{session.completedAt?`Concluída em ${new Date(session.completedAt).toLocaleString("pt-BR")}`:`Iniciada em ${new Date(session.startedAt).toLocaleString("pt-BR")}`} · {session.exerciseRows.filter(row=>row.completedAt).length}/{session.exerciseRows.length} exercícios</p><ol>{session.exerciseRows.map(row=><li key={row.exerciseId}><strong>{row.exerciseSnapshot.name}</strong> · {row.completedAt?"Concluído":"Pendente"}<p>{row.exerciseSnapshot.instructions}</p><p>{supervisionLabel(row.exerciseSnapshot.supervision)}{row.exerciseSnapshot.supervision==="instructor"?" · requer acompanhamento de instrutor; não equivale a verificação do instrutor":""}</p>{row.material?<p>Material autorizado: {row.material.title}</p>:row.exerciseSnapshot.referencedMaterialId?<p>Material indisponível para o acesso atual.</p>:null}{data.routines.canRecord&&!session.completedAt&&<button type="button" disabled={busy||Boolean(row.completedAt)} onClick={()=>void complete(session,row.exerciseId)}>Marcar exercício como concluído</button>}</li>)}</ol>{data.routines.canRecord&&!session.completedAt&&session.exerciseRows.length>0&&session.exerciseRows.every(row=>Boolean(row.completedAt))&&<button className="button" disabled={busy} onClick={()=>void finish(session)}>Concluir rotina</button>}</article>)}</div></>}
   {data.routines.counts.length>0&&<p className="portal-empty">Sessões concluídas por modalidade: {data.routines.counts.map(count=>{const name=data.routines.routines.flatMap(routine=>routine.targets).find(target=>target.disciplineId===count.disciplineId)?.disciplineName??"Modalidade vinculada";return `${name}: ${count.completedCount}`;}).join(" · ")}</p>}
   <p className="portal-empty">As conclusões são autodeclaradas. Não registram presença, avaliação de instrutor nem elegibilidade automática para graduação.</p>{routineMessage&&<p role="alert">{routineMessage}</p>}</>;
+    }}/></>;
 }
 
 function supervisionLabel(value:RoutineExercise["supervision"]){return ({independent:"Prática independente",guardian:"Com supervisão de responsável",instructor:"Com supervisão de instrutor",theoretical:"Estudo teórico"} as const)[value];}
@@ -946,6 +1014,7 @@ function SchedulePage({ academic, schedule, events, studentId }: { events: Schoo
   for (const item of academic.classes) byClass.set(item.classId, [...(byClass.get(item.classId) ?? []), item]);
   return <>
     <h2>Meus horários</h2>
+    <ScheduleChanges schedule={schedule}/>
     {schedule && <ClassCalendar lessons={schedule.upcoming} next={schedule.nextClass} events={events ?? []} eventLink={`/portal/alunos/${encodeURIComponent(studentId)}/eventos/`}/>}
     {schedule?.nextClass ? <article className="portal-card portal-next-class"><span className="eyebrow">Próxima aula</span>
       <h3>{schedule.nextClass.disciplineName} · {schedule.nextClass.className}</h3>
@@ -967,12 +1036,13 @@ function SchedulePage({ academic, schedule, events, studentId }: { events: Schoo
   </>;
 }
 
-function ProgressionPage({ progression }: { progression: ProgressionData | null }) {
+function ProgressionPage({ progression,student,csrf }: { progression: ProgressionData | null;student:string;csrf:string }) {
   const [disciplineId, setDisciplineId] = useState("");
   const modalities = progression?.modalities ?? [];
   const requested = new URLSearchParams(location.search).get("modalidade");
   const selected = disciplineId || modalities.find(item => item.disciplineId === requested)?.disciplineId || modalities[0]?.disciplineId || "";
   const current = modalities.find((item) => item.disciplineId === selected);
+  const historyOnly=new URLSearchParams(location.search).get("aba")==="historico";
   const tenure = current?.tenure;
   const events = progression?.events.filter((item) => item.disciplineId === selected) ?? [];
   return <>
@@ -982,11 +1052,27 @@ function ProgressionPage({ progression }: { progression: ProgressionData | null 
           {modalities.map((item) => <option key={item.disciplineId} value={item.disciplineId}>{item.disciplineName}</option>)}
         </select>
       </label>
-      <article className="portal-card portal-grade"><div><span className="eyebrow">Graduação atual · {current?.disciplineName}</span>
+      {!historyOnly?<><article className="portal-card portal-grade"><div><span className="eyebrow">Graduação atual · {current?.disciplineName}</span>
         <h3>{current?.current?.name ?? "Ainda não registrada"}</h3>
         {current?.current && <p>Registro em {formatDate(current.current.date)}</p>}</div>
         {current?.current && <GraduationBelt color={current.current.color}/>}
       </article>
+      {current?.journey?.length&&<section className="portal-card"><h3>Jornada das faixas</h3>
+        <ol className="study-path">{current.journey.map((belt,index)=>{
+          const now=current.journey!.findIndex(b=>b.id===current.current?.id);
+          const records=events.filter(event=>event.newLevelId===belt.id);
+          return <li key={belt.id} aria-current={now===index?"step":undefined}>
+            <i className="study-belt" style={{backgroundColor:belt.color??undefined}}/>
+            <strong>{belt.name}</strong>
+            <small>{now===index?"Atual":now<0?"":index===now+1?"Próxima":index<now?"Anterior":"Futura"}</small>
+            {belt.months!=null&&index+1<current.journey!.length&&<small>Mínimo de {belt.months} meses</small>}
+            {records.map(r=><details key={r.id}><summary>{formatDate(r.promotionDate)}</summary>{eventTypeLabel(r.eventType)} · {r.previousLevel?r.previousLevel+" → ":""}{r.newLevel}
+            {r.certificates?.map((id,i)=><a key={id} href={`/portal/alunos/${student}/certificados/?registro=${id}`}>Certificado relacionado {i+1} →</a>)}</details>)}
+            {index<=now&&<a href={`/portal/alunos/${student}/biblioteca/?modalidade=${selected}&faixa=${belt.id}`}>Estudar · {belt.name}</a>}
+          </li>
+        })}</ol>
+        <a href={"/portal/alunos/"+student+"/certificados/"}>Consultar certificados →</a>
+      </section>}
       {tenure && <section className="portal-card belt-time" aria-label="Permanência na faixa">
         <span className="eyebrow">Tempo na graduação</span>
         <h3>{tenure.next ? 'Próxima graduação · '+tenure.next : tenure.status === 'maximum' ? 'Graduação máxima cadastrada' :
@@ -998,15 +1084,17 @@ function ProgressionPage({ progression }: { progression: ProgressionData | null 
         </div>
         {tenure.due && <p>Prazo mínimo de {tenure.months} {tenure.months === 1 ? "mês" : "meses"} em {formatDate(tenure.due)}.</p>}
         {tenure.status === 'maximum' && <p>Sem prazo definido para uma próxima graduação.</p>}
-        <p>A graduação depende da avaliação e aprovação do professor.</p>
       </section>}
+      <Curriculum key={student} student={student} csrf={csrf} discipline={selected}/>
       <AssessmentHistory assessments={progression.assessments.filter((item) => item.disciplineId === selected)} />
+      </>:<>
       <h2>Histórico de graduações</h2>
       {events.length ? <ol className="portal-record-list">{events.map((event) => <li className="portal-card" key={event.id}>
         <span>{eventTypeLabel(event.eventType)}</span><strong>{event.previousLevel ? `${event.previousLevel} → ` : ""}{event.newLevel}</strong>
         <time dateTime={event.promotionDate}>{formatDate(event.promotionDate)}</time>
       </li>)}</ol> : <p className="portal-empty" role="status">Ainda não há graduações registradas nesta modalidade.</p>}
       {progression.limited && <p className="portal-help">Exibimos os 300 registros mais recentes.</p>}
+      </>}
     </> : <p className="portal-empty" role="status">Não há modalidades vinculadas para consultar progressão.</p>}
     <p className="portal-help">A tela apresenta somente registros confirmados pela escola. Ela não calcula datas futuras de promoção nem elegibilidade para exame.</p>
   </>;
@@ -1050,6 +1138,19 @@ function AssessmentHistory({ assessments }: { assessments: SharedAssessment[] })
   </section>;
 }
 
+function YearReview({data}:{data:AchievementData}){
+ const [year,set]=useState(data.years?.[0]?.year);
+ if(!year)return null;
+ const labels:Record<string,string>={classes:"Aulas frequentadas",promotions:"Promoções registradas",events:"Eventos frequentados",techniques:"Registros de domínio confirmado",starts:"Inícios de matrícula",awards:"Conquistas"};
+ const rows=data.years?.filter(row=>row.year===year)??[];
+ const text=["Retrospectiva · "+year,...rows.map(r=>labels[r.kind]+" · "+r.total)].join("\n");
+ return <section className="portal-card"><h3>Retrospectiva marcial</h3>
+ <label className="portal-filter">Ano<select value={year} onChange={e=>set(Number(e.target.value))}>{[...new Set(data.years?.map(r=>r.year))].map(y=><option key={y}>{y}</option>)}</select></label>
+ <p>Todas as modalidades · somente registros disponíveis</p>
+ <div className="portal-grid">{rows.map(r=><div key={r.kind}><strong>{r.total}</strong> {labels[r.kind]}</div>)}</div>
+ {data.canExport&&<a download={"retrospectiva-"+year+".txt"} href={"data:text/plain;charset=utf-8,"+encodeURIComponent(text)}>Salvar resumo individual</a>}</section>
+}
+
 function AchievementsPage({ data, academic }: { data: AchievementData | null; academic: Academic }) {
   const [discipline, setDiscipline] = useState("");
   const modalities = academic.enrollments.map(item => ({ id: item.disciplineId, name: item.disciplineName }))
@@ -1064,6 +1165,22 @@ function AchievementsPage({ data, academic }: { data: AchievementData | null; ac
       </select>
     </label>
     {!data ? null : <>
+      {data.birthday && <p role="status">Feliz aniversário! Que seu novo ciclo seja cheio de boas experiências na escola.</p>}
+      {data.challenges?.map(item=><article className="portal-card" key={item.id}><small>Desafio coletivo · até {item.ends.split("-").reverse().join("/")}</small><h3>{item.title}</h3>
+        <progress aria-label={item.title} max={item.target} value={Math.min(item.total,item.target)}/> {item.total} de {item.target} participantes</article>)}
+      <YearReview data={data}/>
+      <section className="portal-card">
+        <span className="eyebrow">Reconhecimentos da escola</span>
+        <h3>Hall da Fama pessoal</h3>
+        <ol className="study-path">
+          {data.promotions?.filter(p=>visible(p.disciplineId)).map(p=><li key={p.id}>
+            <i className="study-belt" style={{backgroundColor:p.color??undefined}}/>
+            <strong>{p.name}</strong><small>{p.discipline}</small>
+            <time dateTime={p.day}>{formatDate(p.day)}</time>
+          </li>)}
+        </ol>
+        <a href={`/portal/alunos/${academic.student.id}/progresso/?aba=historico`}>Conferir registros e correções →</a>
+      </section>
       <h3>Conquistas recebidas</h3>
       {data.awards.filter(item => visible(item.definition.disciplineId)).length ?
         <ol className="portal-record-list">{data.awards.filter(item => visible(item.definition.disciplineId)).map(item =>
@@ -1082,6 +1199,13 @@ function AchievementsPage({ data, academic }: { data: AchievementData | null; ac
   </section>;
 }
 
+function CalendarDownload({event}:{event:SchoolEvent}){
+ const time=(s:string)=>new Date(s).toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
+ const clean=(s:string)=>s.replace(/([\\,;])/g,"\\$1").replace(/[\r\n]+/g," ");
+ const calendar=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Shen Zhen Tao//Eventos//PT","BEGIN:VEVENT","UID:"+event.id+"@portal","DTSTAMP:"+time(new Date().toISOString()),"DTSTART:"+time(event.startsAt),"DTEND:"+time(event.endsAt),"SUMMARY:"+clean(event.name),"LOCATION:"+clean(event.location??""),"END:VEVENT","END:VCALENDAR",""].join("\r\n");
+ return <a download="evento.ics" href={"data:text/calendar;charset=utf-8,"+encodeURIComponent(calendar)}>Adicionar à agenda</a>
+}
+
 function SchoolEventsPage({data,studentId,csrf,financialAccess,busy,setBusy,setMessage,refresh}:{data:SchoolEvent[]|null;studentId:string;csrf:string;financialAccess:boolean;busy:boolean;setBusy:(value:boolean)=>void;setMessage:(value:string)=>void;refresh:()=>Promise<void>}) {
   const [discipline,setDiscipline]=useState("");
   const modalities=Array.from(new Map(data?.flatMap(item=>item.disciplineId?[ [item.disciplineId,{id:item.disciplineId,name:item.disciplineName??"Modalidade"}] ]:[])??[]).values());
@@ -1089,7 +1213,7 @@ function SchoolEventsPage({data,studentId,csrf,financialAccess,busy,setBusy,setM
   if (!data) return null;
   const now=Date.now();const visible=data.filter(item=>!discipline||!item.disciplineId||item.disciplineId===discipline);
   const label=(event:SchoolEvent)=>event.registration?.participationConfirmedAt?"Participação confirmada":event.registration?.attendanceStatus==="absent"?"Ausência registrada":event.registration?.status==="pending"?"Aguardando aprovação":event.registration?.status==="confirmed"?"Inscrição confirmada":event.registration?.status==="rejected"?"Inscrição recusada":event.registration?.status==="canceled"?"Inscrição cancelada":null;
-  return <section><h2>Eventos</h2><label className="portal-filter">Modalidade<select value={discipline} onChange={e=>setDiscipline(e.currentTarget.value)}><option value="">Todas</option>{modalities.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{visible.length===0&&<p className="portal-empty" role="status">Não há eventos disponíveis para este perfil.</p>}<div className="portal-grid">{visible.map(event=>{const status=label(event);const opens=Date.parse(event.registrationOpensAt),closes=Date.parse(event.registrationClosesAt);const full=event.capacity!==null&&event.confirmedCount>=event.capacity;const available=event.state==="published"&&now<Date.parse(event.endsAt)&&!status&&now>=opens&&now<=closes&&!full;return <article className="portal-card" key={event.id}><span className="eyebrow">{event.eventType}</span><h3>{event.name}</h3>{event.description&&<p>{event.description}</p>}<p><time dateTime={event.startsAt}>{new Date(event.startsAt).toLocaleString("pt-BR")}</time> – {new Date(event.endsAt).toLocaleString("pt-BR")}</p>{event.location&&<p>Local: {event.location}</p>}<p>{event.capacity===null?"Sem limite de vagas":`${event.confirmedCount}/${event.capacity} vagas confirmadas`}{full?" · Lotado":""}</p><p>{event.paid?financialAccess?`Participação paga · R$ ${(event.priceCents/100).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:"Participação paga":"Participação gratuita"}</p>{status?<p role="status">{status}</p>:available?<button type="button" className="button" disabled={busy} onClick={()=>void request(event)}>Solicitar inscrição</button>:<p className="portal-empty" role="status">{event.state==="canceled"?"Evento cancelado":event.state==="completed"?"Evento concluído":full?"Sem vagas":now<opens?"Inscrições ainda não abriram":"Inscrições encerradas"}</p>}</article>;})}</div></section>;
+  return <section><h2>Eventos</h2><label className="portal-filter">Modalidade<select value={discipline} onChange={e=>setDiscipline(e.currentTarget.value)}><option value="">Todas</option>{modalities.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{visible.length===0&&<p className="portal-empty" role="status">Não há eventos disponíveis para este perfil.</p>}<div className="portal-grid">{visible.map(event=>{const status=label(event);const opens=Date.parse(event.registrationOpensAt),closes=Date.parse(event.registrationClosesAt);const full=event.capacity!==null&&event.confirmedCount>=event.capacity;const available=event.state==="published"&&now<Date.parse(event.endsAt)&&!status&&now>=opens&&now<=closes&&!full;return <article className="portal-card" key={event.id}><span className="eyebrow">{event.eventType}</span><h3>{event.name}</h3>{event.state==="published"&&<CalendarDownload event={event}/>}{event.registration?.status==="confirmed"&&event.state==="published"&&<a href={`/portal/alunos/${studentId}/biblioteca/?evento=${event.id}`}>Consultar materiais do evento</a>}{event.description&&<p>{event.description}</p>}{event.participationNotes&&<details><summary>Orientações</summary><p>{event.participationNotes}</p></details>}<p><time dateTime={event.startsAt}>{new Date(event.startsAt).toLocaleString("pt-BR")}</time> – {new Date(event.endsAt).toLocaleString("pt-BR")}</p>{event.location&&<p>Local: {event.location}</p>}<p>{event.capacity===null?"Sem limite de vagas":`${event.confirmedCount}/${event.capacity} vagas confirmadas`}{full?" · Lotado":""}</p><p>{event.paid?financialAccess?`Participação paga · R$ ${(event.priceCents/100).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:"Participação paga":"Participação gratuita"}</p>{status?<p role="status">{status}</p>:available?<button type="button" className="button" disabled={busy} onClick={()=>void request(event)}>Solicitar inscrição</button>:<p className="portal-empty" role="status">{event.state==="canceled"?"Evento cancelado":event.state==="completed"?"Evento concluído":full?"Sem vagas":now<opens?"Inscrições ainda não abriram":"Inscrições encerradas"}</p>}</article>;})}</div></section>;
 }
 
 function SchoolCertificatesPortalPage({ certificates, studentId }: { certificates: Certificate[] | null; studentId: string }) {
@@ -1110,9 +1234,12 @@ function SchoolCertificatesPortalPage({ certificates, studentId }: { certificate
     } catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível baixar o certificado."); }
     finally { setDownloading(""); }
   }
+  const selectedId=new URLSearchParams(location.search).get("registro");
+  const related=certificates?.find(c=>c.id===selectedId&&c.status==="active");
+  const list=related?[related,...(certificates??[]).filter(c=>c.id!==related.id)]:certificates;
   return <section><h2>Meus certificados</h2><p>Os certificados e seus arquivos são exclusivos da conta com autorização acadêmica. O acesso não depende da situação das mensalidades.</p>
     {message && <p role="alert">{message}</p>}
-    {!certificates ? null : certificates.length ? <ul className="portal-record-list">{certificates.map(item => <li className="portal-card" key={item.id}>
+    {!list ? null : list.length ? <ul className="portal-record-list">{list.map(item => <li className="portal-card" key={item.id}>{related===item&&<small>Relacionado à graduação</small>}
       <strong>{item.certificateTitle}</strong><span>{item.eventName} · {formatDate(item.eventDate)}</span>
       <span>{item.certificateType === "participation" ? "Participação" : "Conclusão"} · {item.workloadHours} horas</span>
       <span role="status">{item.status === "active" ? "Válido" : "Revogado"}</span>

@@ -1,6 +1,6 @@
 ---
 import type { Content } from '../lib/live';
-const { disciplines } = Astro.props as { disciplines: Content['disciplines'] };
+const { disciplines,kids } = Astro.props as { kids?: Content['gallery'][number]; disciplines: Content['disciplines'] };
 const shen = disciplines.find(item => /shen[-_ ]?zhen/i.test(item.slug));
 const bukan = disciplines.find(item => /bukan|krav[-_ ]?maga/i.test(item.slug));
 const groups = [
@@ -12,14 +12,14 @@ const groups = [
 <div class="school-cards">
   {groups.map(({ title, discipline, kind }) => discipline && <article class:list={["school-card", kind === "bukan" && "krav"]}>
     <div class:list={['school-card-art', `school-card-art--${kind}`]}>
-      {discipline.photoMediaId ? <img class="school-card-photo" src={`/media/${discipline.photoMediaId}/medium`} alt={discipline.photoAlt ?? ''} loading="lazy" decoding="async" /> :
+      {kind==="kids"&&kids?<img class="school-card-photo" src={"/media/"+kids.id+"/medium"} alt={kids.alt} loading="lazy" decoding="async"/>:discipline.photoMediaId ? <img class="school-card-photo" src={`/media/${discipline.photoMediaId}/medium`} alt={discipline.photoAlt ?? ''} loading="lazy" decoding="async" /> :
         <div class="training-art" aria-hidden="true"></div>}
     </div>
     <div class="school-card-copy">
       <p class="eyebrow">{discipline.name}</p>
       <h3>{title}</h3>
       {discipline.summary && <p>{discipline.summary}</p>}
-      <a href={`/modalidades/${discipline.slug}/`}>Conhecer modalidade <span aria-hidden="true">↗</span></a>
+      <a href={kind==="kids"?"/kung-fu-infantil/":`/modalidades/${discipline.slug}/`}>Conhecer modalidade <span aria-hidden="true">↗</span></a>
     </div>
   </article>)}
   {disciplines.filter(d => d !== shen && d !== bukan).map(d => <article class="school-card">

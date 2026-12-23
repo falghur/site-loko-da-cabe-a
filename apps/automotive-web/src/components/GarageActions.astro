@@ -1,0 +1,8 @@
+---
+const {slug,sold,detail=false}=Astro.props as {slug:string;sold:boolean;detail?:boolean};
+---
+<div class="gm-tools" data-viewed={detail?slug:undefined}>
+ <button type="button" data-list="favoritos" data-id={slug} aria-pressed="false">Favoritar</button>
+ <button type="button" data-list="comparar" data-id={slug} aria-pressed="false">Comparar</button>
+ {!sold&&<button type="button" data-list="visita" data-id={slug} aria-pressed="false">+ Visita</button>}
+</div>

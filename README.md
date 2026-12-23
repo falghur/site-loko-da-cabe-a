@@ -1,5 +1,7 @@
 # Automotive e Martial Arts
 
+A expansão escolar local está documentada na [matriz do GOAL 20](docs/GOAL_20.md) e no [relatório de homologação](docs/GOAL_20_RELATORIO.md). A aplicação requer o ledger Martial Arts até a migration 078.
+
 Monorepo pnpm/Turborepo para dois produtos independentes. Automotive mantém o site Guara Motors, catálogo público servido pela API e administração autenticada em Astro. As rotas públicas não mostram os veículos demonstrativos históricos. Sem `AUTOMOTIVE_PUBLIC_ORGANIZATION_ID`, o estado é de estoque não configurado.
 
 | Aplicação | Estado | Endereço local padrão |
@@ -334,3 +336,17 @@ python3 -m http.server 8088 --bind 127.0.0.1 --directory /tmp/guara-pages-previe
 ```
 
 Acesse `http://127.0.0.1:8088/`. A hospedagem da aplicação completa segue a arquitetura Docker do projeto.
+
+### Biblioteca de treinamento da Shen Zhen
+
+Após as migrations Core 022 e Martial Arts 070, abra [Conteúdos de treinamento](http://admin.localhost:5173/martial-arts/training-library) com uma conta autorizada. Configure a política financeira e habilite o acesso dos alunos em uma segunda gravação. Crie uma categoria, selecione a modalidade, graduação e turmas existentes, anexe arquivos autorizados ao rascunho e confira a prévia antes de publicar. Mantenha os workers de vídeo e PDF disponíveis para processar os arquivos.
+
+No [Portal do Aluno](http://localhost:4322/portal/), abra **Minha graduação → Técnicas e rotinas**. Com uma matrícula elegível, reproduza e pause o vídeo, feche e reabra o material para verificar a retomada. Consulte as [permissões e políticas da escola](docs/requirements/MARTIAL_ARTS_MANAGEMENT.md).
+
+### Currículos e avaliação técnica
+
+No painel, abra [Treinamento → Currículos](http://admin.localhost:5173/martial-arts/curricula). O [guia do GOAL 19C](docs/requirements/MARTIAL_ARTS_CURRICULUM.md) descreve a publicação, o acompanhamento por turma e a liberação para exame. A versão local exige as migrations Martial Arts 071 a 073.
+
+## Guara Motors · operação comercial local
+
+Consulte a [matriz de escopo](docs/GOAL_21.md) e o [roteiro de operação e testes](docs/GOAL_21_RELATORIO.md). As migrations Core 023 e Automotive 020–021 precisam estar presentes antes de iniciar a API atualizada. Elas não atribuem permissões aos vendedores. A troca e a janela de novidades dependem de ativação em Estoque. A garagem no navegador contém listas pessoais. A presença física é registrada na ficha administrativa.

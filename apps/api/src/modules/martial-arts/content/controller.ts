@@ -3,7 +3,7 @@ import { ArgumentsHost, BadRequestException, Body, Catch, Controller, Get, Heade
 import type { AuthRequest } from '../../../core/auth/auth-request.js';
 import { parse } from '../../automotive/inventory/contracts.js';
 import { SchoolAccess } from './access.js';
-import { disciplineInput, instructorInput, settingsInput, uuid } from './contracts.js';
+import { editorialInput, disciplineInput, instructorInput, settingsInput, uuid } from './contracts.js';
 import { SchoolContent } from './service.js';
 import { SchoolMedia } from '../media/service.js';
 
@@ -51,6 +51,20 @@ export class SchoolErrors {
 @UseFilters(SchoolErrors)
 export class AdminSchoolContentController {
   constructor(@Inject(SchoolAccess) private readonly access:SchoolAccess,@Inject(SchoolContent) private readonly content:SchoolContent) {}
+  @Get('editorial') @Header('Cache-Control','no-store, private')
+  async editorial(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query('plans') plans:string){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,'martial_arts.settings.manage');
+    if(plans==='yes')await this.access.authorize(req,org,'martial_arts.plans.read');
+    return this.content.editorialOptions(org,plans==='yes');
+  }
+  @Put('editorial') @Header('Cache-Control','no-store, private')
+  async edit(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Body() body:unknown){
+    const org=parse(uuid,raw),actor=await this.access.authorize(req,org,'martial_arts.settings.manage',true);
+    const v=parse(editorialInput,body);
+    if(v.content.plan)await this.access.authorize(req,org,'martial_arts.plans.manage',true);
+    return this.content.saveEditorial(org,actor,v);
+  }
   @Get('settings') @Header('Cache-Control','no-store, private')
   async settings(@Req() req:AuthRequest,@Param('organizationId') raw:string) {const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.settings.read');return this.content.settings(org);}
   @Put('settings') @Header('Cache-Control','no-store, private')
@@ -84,6 +98,7 @@ export class PublicSchoolContentController {
     const instructors=(await this.content.instructors(org,true)).map(({id,name,teachingTitle,ranks,classIds,biography,qualifications,graduation,photoMediaId,photoAlt,photoWidth,photoHeight})=>({id,name,teachingTitle,ranks,classIds,biography,qualifications,graduation,photoMediaId,photoAlt,photoWidth,photoHeight}));
     const gallery=(await this.media.list(org,true)).map(({id,alt,width,height,album,modality})=>({id,alt,width,height,album,modality}));
     const assignedImage=(id:unknown)=>typeof id==='string'?gallery.find(photo=>photo.id===id)??null:null;
-    return {school:{name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,socialLinks:socialLinks??(socialUrl?[{name:'Rede social',url:socialUrl}]:[]),businessHours,experimentalEnabled},sectionImages:{homepageHero:assignedImage(homepageHeroMediaId),aboutSchool:assignedImage(aboutSchoolMediaId),trialClass:assignedImage(trialClassMediaId)},disciplines,instructors,schedule:await this.content.publicSchedule(org),scheduleExceptions:await this.content.publicScheduleExceptions(org),gallery};
+    const [editorial,belts]=await Promise.all([this.content.publicEditorial(org,disciplines.map(d=>String(d.id)),gallery.map(p=>String(p.id))),this.content.publicBelts(org)]);
+    return {editorial,belts,school:{name,introduction,history,philosophy,valuesText,homepageText,telephone,whatsapp,whatsappMessage,email,address,socialUrl,socialLinks:socialLinks??(socialUrl?[{name:'Rede social',url:socialUrl}]:[]),businessHours,experimentalEnabled},sectionImages:{homepageHero:assignedImage(homepageHeroMediaId),aboutSchool:assignedImage(aboutSchoolMediaId),trialClass:assignedImage(trialClassMediaId)},disciplines,instructors,schedule:await this.content.publicSchedule(org),scheduleExceptions:await this.content.publicScheduleExceptions(org),gallery};
   }
 }

@@ -1,4 +1,5 @@
 ---
+import Editorial from "../../components/Editorial.astro";
 import Faculty from '../../components/Faculty.astro';
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
@@ -16,4 +17,5 @@ const data = result.state === 'ready' ? result.data : null;
     {result.state !== 'ready' ? <ContentState state={result.state} /> : data?.instructors.length ?
       <Faculty data={data}/> : <p class="empty" role="status">Nenhum professor publicado.</p>}
   </PageIntro>
+{data&&data.editorial.some(e=>["faculty"].includes(e.kind))&&<div class="section"><Editorial data={data} items={data.editorial.filter(e=>["faculty"].includes(e.kind))}/></div>}
 </Base>

@@ -1,3 +1,4 @@
+import {SchoolSearch} from "./school-search";
 import { Notifications } from "./notifications";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LayoutDashboard, LogOut, Menu, Moon, Search, PanelLeft, Sun, Users, X } from "lucide-react";
@@ -177,6 +178,7 @@ export function Shell({ user, choices, modules, inventory, school, busy, onSelec
             </Dropdown.Root>
           </div>
           <div className="toolbar-actions">
+            {selected&&business==="martial_arts"&&<SchoolSearch key={user.id+selected.company.id} pages={school} scope={user.id+"."+selected.company.id} org={selected.company.id}/>}
             {selected && <Notifications key={user.id + selected.company.id} org={selected.company} userId={user.id} />}
             <Button className="icon-button" aria-label={dark ? "Usar tema claro" : "Usar tema escuro"}
               onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</Button>

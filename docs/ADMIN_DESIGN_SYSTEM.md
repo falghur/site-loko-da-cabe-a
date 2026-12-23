@@ -1,5 +1,11 @@
 # Design system da administração
 
+## GOAL 20 · Artes marciais
+
+A busca do cabeçalho abre com Ctrl+K ou ⌘K. Atalhos, densidade e última página ficam no navegador, por conta e organização. As rotas disponíveis continuam subordinadas à sessão. Em Financeiro, a revisão acontece em gaveta, com parâmetros comuns antes dos ajustes individuais e total no botão de confirmação. Os quatro atalhos de período formam duas colunas nas telas estreitas. O editor de conteúdo usa as mesmas superfícies, estados e controles do painel. A prévia é do bloco editorial, não representa o site inteiro.
+
+Ver [capturas de homologação](GOAL_20_RELATORIO.md).
+
 O painel usa a estrutura de navegação do portal do aluno e a paleta do negócio selecionado. A [Guara Motors](../apps/automotive-web/DESIGN.md) usa azul e cinzas frios. A [Shen Zhen Tao](../apps/martial-arts-web/src/styles/portal-sports.css) usa vermelho e cinzas neutros, também na entrada sem módulo definido. O modo escuro usa fundo grafite nos dois casos. O azul dos links fica mais claro para manter contraste sobre os cartões.
 
 As referências de composição foram o formulário de login simples e os padrões de sidebar agrupada e recolhível do shadcn/ui. Foram consultados os recursos de design e ferramentas disponíveis. Huashu Design estava indisponível. [Direção 2](DESIGN_SYSTEM.md) · [Login](https://ui.shadcn.com/blocks/login) · [Sidebar](https://ui.shadcn.com/blocks/sidebar)
@@ -83,3 +89,11 @@ A biblioteca separa materiais, acesso/mensalidades e categorias em abas; filtros
 ## Loja, comunicação e conteúdo institucional — GOAL 17E.3
 
 As telas restantes de Martial Arts usam `PageHeading`, `school-panel`, `SchoolTabs`, `SchoolStatus` e `SchoolTable` com os tokens A+ e Contemporary Tradition. O cadastro de produto divide associação, descrição, preços/variações e publicação. A gestão de estoque mantém números de quantidade e histórico; pedidos e vendas continuam com suas ações e permissões atuais. Avisos separam editor/listagem das preferências internas e push. A administração do portal separa emissão de convites, contas/vínculos e solicitações contratuais; os links de ativação e recuperação continuam temporários e visíveis somente após emissão. Configurações, galeria, vídeos e promoção institucional preservam autorização e publicação de mídia. Tabelas rolam dentro do painel em mobile; formulários reorganizam controles em coluna. Chromium na organização local cobriu 1440/768/390 px em claro/escuro sem overflow, com imagens identificáveis desfocadas nas evidências de documentação. Consulte `screenshots/goal17e3/README.md`. A aprovação visual final permanece com a usuária.
+
+### Continuação do GOAL 20 na Shen Zhen Tao
+
+O editor de abertura restringe os controles a seções permitidas. Os botões de reordenação têm rótulo acessível e funcionam por teclado. A prévia mostra apenas o texto, a capa e os blocos selecionados. Os vínculos de certificados ficam no histórico, em painel lateral. A busca rápida de experimentais omite telefone e dados do questionário.
+
+## Automotive · operação comercial
+
+Manter os acessos existentes a estoque e interessados. Negociações usam colunas por etapa com expansão de um negócio e formulários sob demanda. No celular, manter os grupos empilhados e a navegação inferior. Separar requisitos obrigatórios, recomendações e informação interna na ficha. Exibir dinheiro em reais e identificar o resultado bruto registrado. [Roteiro](GOAL_21_RELATORIO.md).

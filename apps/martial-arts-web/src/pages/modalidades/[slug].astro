@@ -1,4 +1,6 @@
 ---
+import Belts from "../../components/Belts.astro";
+import Editorial from "../../components/Editorial.astro";
 import BukanHistory from '../../components/bukan/BukanHistory.astro';
 import BukanBanner from '../../components/bukan/BukanBanner.astro';
 import ShenBanner from '../../components/shen-zhen-tao/ShenBanner.astro';
@@ -46,9 +48,10 @@ const sections = item ? [
           <img src={`/media/${item.photoMediaId}/main`} alt={item.photoAlt ?? `Fotografia da modalidade ${item.name}`} width={item.photoWidth} height={item.photoHeight} />
         </picture>}
       </div>}
+      {data&&<><Belts data={data} id={item.id}/><Editorial data={data} items={data.editorial.filter(e=>e.discipline===item.id&&["story","method"].includes(e.kind))}/></>}
       <section aria-labelledby="modality-schedule">
         <h2 id="modality-schedule">Turmas e horários</h2>
-        <PublicSchedule schedule={schedule} />
+        <PublicSchedule schedule={schedule} trials={data?.school?.experimentalEnabled} />
       </section>
     </>}
     <div class="public-actions">

@@ -23,6 +23,31 @@ export class SchoolCertificates {
   private readonly storage = new LocalStorage(process.env.MEDIA_STORAGE_ROOT ?? "/var/lib/platform/media");
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
   private get db() { return this.database.connections.martialArts.db; }
+  async progression(org:string,id:string,change?:{actor:string;revision:number;progression:string|null}){
+    return this.db.transaction(async tx=>{
+      const {rows:[cert]}=await tx.execute(sql`SELECT cert.student_id AS student,coalesce(e.discipline_id,c.discipline_id) AS discipline
+        FROM platform.school_certificates cert
+        JOIN platform.school_events e ON e.organization_id=cert.organization_id AND e.id=cert.event_id
+        LEFT JOIN platform.classes c ON c.organization_id=e.organization_id AND c.id=e.class_id
+        WHERE cert.organization_id=${org} AND cert.id=${id} AND cert.status='active' FOR UPDATE OF cert`);
+      if(!cert)throw new NotFoundException();
+      const {rows:items}=await tx.execute(sql`SELECT p.id,d.name AS discipline,l.name AS level,p.promotion_date::text AS day
+        FROM platform.progression_events p
+        JOIN platform.disciplines d ON d.organization_id=p.organization_id AND d.id=p.discipline_id
+        JOIN platform.progression_levels l ON l.organization_id=p.organization_id AND l.discipline_id=p.discipline_id AND l.id=p.new_level_id
+        WHERE p.organization_id=${org} AND p.student_id=${cert.student} AND p.event_type='promotion'
+        AND (${cert.discipline}::uuid IS NULL OR p.discipline_id=${cert.discipline}) ORDER BY p.promotion_date DESC LIMIT 300`);
+      const {rows:[last]}=await tx.execute<{revision:number;progression:string|null}>(sql`SELECT revision,progression_id AS progression
+        FROM platform.certificate_progression_links WHERE organization_id=${org} AND certificate_id=${id} ORDER BY revision DESC LIMIT 1`);
+      const revision=last?.revision??0;
+      if(!change)return {items,revision,progression:last?.progression??null};
+      if(change.revision!==revision||change.progression&&!items.some(p=>p.id===change.progression))
+        throw new ConflictException("Revise a graduação e a versão do vínculo.");
+      await tx.execute(sql`INSERT INTO platform.certificate_progression_links(organization_id,certificate_id,revision,progression_id,actor_id)
+        VALUES(${org},${id},${revision+1},${change.progression},${change.actor})`);
+      return {items,revision:revision+1,progression:change.progression};
+    });
+  }
   private get core() { return this.database.connections.core.db; }
 
   async templates(org: string) {

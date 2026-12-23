@@ -17,3 +17,7 @@ A validação de persistência em PostgreSQL isolado verificou a fila retida par
 ## WhatsApp oficial
 
 A partir da migration 017, novos cadastros podem confirmar o número por mensagem iniciada pelo visitante. Configuração, modelos de marketing, aprovação, estados de entrega, cotas e opt-out estão no [guia de WhatsApp](AUTOMOTIVE_RADAR_WHATSAPP.md). As capturas de validação ficam em [docs/screenshots/radar-whatsapp](../screenshots/radar-whatsapp/).
+
+## Autogestão e redução de preço
+
+O link individual confere acesso ao interesse correspondente. O token no fragmento é apresentado à operação de gestão. Consultar, editar com versão atual, pausar, retomar quando verificado ou cancelar. A edição recalcula correspondências. A preferência específica de redução depende do identificador público do anúncio e do histórico registrado. O telefone isolado não serve de autorização. Vínculos com a ficha comercial exigem confirmação humana e só exibem interesses ativos elegíveis. Continuam valendo consentimento, supressões e limites do canal. Nenhum envio real foi autorizado.

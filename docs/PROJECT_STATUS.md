@@ -1,5 +1,36 @@
 # Estado do projeto
 
+## GOAL 21 · Guara Motors
+
+Expansão local de descoberta, estoque presencial, Radar, visitas, CRM, troca, propostas, fechamento, custos e publicação editorial. Core 023 e Automotive 020–021 aplicadas após validação isolada. Operação depende de permissões e curadoria. Homologação visual humana e implantação pendentes. GM-19 a GM-22 excluídas.
+
+[Matriz das 26 ideias e presença](GOAL_21.md) · [Testes e limites](GOAL_21_RELATORIO.md)
+
+## GOAL 20 · Continuação local
+
+[Matriz das 48 ideias](GOAL_20.md) · [Homologação e capturas](GOAL_20_RELATORIO.md)
+
+A continuação revisou as 24 lacunas e a reutilização do calendário. As migrations 074 a 078 foram preservadas. As aditivas 079 a 082 passaram em banco isolado antes do ambiente local, com conferência de 12 tabelas. A suíte geral do Portal e os cenários focados cobrem família, certificados, foto privada, documentos, inscrição em eventos, comunicação interna, chamada, três decisões de ciclo, pagamentos e editor. Sem publicação externa.
+
+A experiência está disponível localmente. A matriz registra 27 implementações validadas, 20 com configuração operacional pendente e uma reutilização validada. Os cenários adicionais cobriram ausências, boas-vindas, exportação, capítulos de dois vídeos privados, preferências, graduações e filtros de horários. A aprovação visual humana continua pendente. A escola deve conferir autorizações, materiais, perfis, vínculos de certificados e preferências antes de ativar recursos opcionais. Não há autorização de produção.
+
+## GOAL 19C · Currículo e progressão técnica local
+
+- **19C.1** Currículos por organização, modalidade, graduação oficial e público. Módulos ordenados, versões preservadas, prévia, referências privadas e aba própria em Minha graduação. As consultas não alteram resultados acadêmicos.
+- **19C.2** Avaliação por aluno ou por técnica, validação individual, histórico de versões e correções, feedback compartilhado e observação interna. Extensão dos modelos qualitativos e registros acadêmicos existentes.
+- **19C.3** Preparação integrada a Graduações e Exames com permanência do 19B, consulta, domínio obrigatório e decisão explícita de liberação por matrícula e evento. Sem inscrição ou promoção automática.
+- As migrations Martial Arts 071, 072 e 073 foram aplicadas primeiro em PostgreSQL isolado e depois localmente. A comparação de contagens e resumos agregados de 12 tabelas antes e depois preservou os dados, incluindo 102 matrículas, 81 graduações atuais, 135 eventos, 9 exames, 97 participantes, 222 pagamentos e 502 cobranças. Nenhum currículo ou acesso real foi provisionado. A entrega da biblioteca continua conforme configuração local.
+- API e Admin passaram em check, testes unitários (24 + 15) e build. Astro passou em check, build e test-tradition. O Vite do Admin manteve aviso sobre tamanho de chunks. Chromium com autenticação real de teste passou em 390, 768 e 1440 px, temas claro e escuro. Cobertura focada em versões, restrições, papéis, responsáveis, progresso, correções, liberação e preservação de exame. Os testes usaram imagem local de navegador com fontes e dependências do workspace montadas. A suíte geral antiga do portal parou no seletor de navegação “Portal do aluno” ao rodar a imagem antiga. Não foi usada para declarar cobertura deste GOAL. Health/readiness e git diff --check verificados.
+- [Guia de operação e permissões](requirements/MARTIAL_ARTS_CURRICULUM.md) e [capturas](screenshots/19c/). Sem publicação externa.
+
+## Biblioteca de técnicas e rotinas por graduação
+
+O portal reúne Evolução, Técnicas e rotinas e Histórico de graduações. A biblioteca filtra materiais e rotinas pela sequência cadastrada em cada modalidade. A posição do vídeo é privada e independente da avaliação acadêmica. A área administrativa permite indicar o professor, anexar uma capa, pré-visualizar e optar por aviso interno. A caixa de entrada sincroniza as publicações elegíveis na consulta, sem duplicar o aviso por material, destinatário e aluno.
+
+Core 022 adiciona a permissão limitada a turmas vinculadas. Martial Arts 070 registra revisões, responsável, opção de aviso, categoria de notificação e progresso. Ambas aplicadas em desenvolvimento e teste. Sem concessão automática de permissões ou ativação da entrega. Arquivos privados continuam no storage local com Range autenticado e quarentena de PDFs. Consulte [gestão da escola](requirements/MARTIAL_ARTS_MANAGEMENT.md) e [portal](requirements/MARTIAL_ARTS_PORTAL.md).
+
+Validação local com checks e builds de API, Admin e Astro, 24 testes unitários da API, 15 do Admin, scripts públicos de navegação e 32 páginas/larguras no Chromium. O cenário Playwright focado usou bancos isolados, sessões reais, dados sintéticos, duas modalidades, alteração de graduação, turma, matrícula suspensa, permissão limitada, cobrança vencida, pagamento manual, acesso direto, upload, reprodução parcial, retomada, notificação e despublicação. Testes de concorrência de vídeo e segurança de PDFs com ClamAV passaram. [Capturas de 390 e 1440 px](screenshots/treinamento/). O vídeo de teste é monocromático. A suíte integral de navegador do portal teve a sintaxe verificada e não foi executada de ponta a ponta. Upload e reprodução usaram arquivos de teste separados. Não houve envio externo nem implantação.
+
 ## Refinamento institucional da Shen Zhen
 
 - Home com perfis reais, mosaico de até três imagens e chamada para a aula experimental. Galeria com filtros, álbuns manuais e de eventos realizados, ampliação por teclado e gesto. Vídeos com filtros, duração e um player sob demanda. Professores com função, graduações separadas e turmas públicas.

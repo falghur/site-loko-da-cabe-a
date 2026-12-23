@@ -1,0 +1,53 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "./SiteHeader.astro";
+import SiteFooter from "./SiteFooter.astro";
+import {publicOrganization,liveTestimonials} from "../features/catalog/live";
+import {liveContactSettings} from "../features/catalog/contacts";
+import {browserPhoto} from "../features/catalog/photo-path";
+import {z} from "zod";
+const {delivery=false}=Astro.props as {delivery?:boolean};
+const path=delivery?"/entregas/":"/guia/";
+const title=delivery?"Galeria de entregas":"Guia Guara";
+const page=z.coerce.number().int().min(1).max(10000).catch(1).parse(Astro.url.searchParams.get("pagina"));
+const id=Astro.url.searchParams.get("artigo");
+const slug=Astro.url.searchParams.get("veiculo");
+const params=new URLSearchParams({kind:delivery?"delivery":"guide",page:String(page)});
+if(id)params.set("id",id);
+if(slug)params.set("slug",slug);
+const schema=z.object({more:z.boolean(),items:z.array(z.object({id:z.uuid(),title:z.string(),description:z.string(),category:z.string(),body:z.string(),day:z.string().nullable(),video:z.uuid().nullable(),links:z.array(z.object({slug:z.string(),label:z.string(),cover:z.boolean().nullable(),src:z.string(),alt:z.string()}))}))});
+const org=publicOrganization();
+async function read(){
+ if(!org)return {more:false,items:[]};
+ try{
+ const response=await fetch(new URL("/public/automotive/"+org+"/reading?"+params,process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN??"http://api:3000"),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(3000)});
+ if(response.ok)return schema.parse(await response.json());
+ }catch{/* Use the unavailable state below. */}
+ return null;
+}
+const [data,contact,clips]=await Promise.all([read(),liveContactSettings(),delivery&&id?liveTestimonials():[]]);
+const settings=contact.state==="ready"?contact.data:null;
+Astro.response.headers.set("Cache-Control","no-store");
+if(!data)Astro.response.status=503;
+else if(id&&!data.items.length)Astro.response.status=404;
+---
+<BaseLayout title={(id&&data?.items[0]?.title||title)+" | Guara Motors"} description={id&&data?.items[0]?.description||title} publicPath={path}>
+<SiteHeader settings={settings}/><main id="conteudo" class="market-wrap market-page">
+<nav class="market-breadcrumb"><a href="/">Início</a> / <a href={path}>{title}</a></nav>
+<h1>{id&&data?.items[0]?.title||title}</h1>
+{!data?<p>Não foi possível consultar as publicações.</p>:!data.items.length?<p>{delivery?"Nenhuma história publicada para esta seleção.":"Nenhum artigo publicado no momento."}</p>:
+<div class="gm-grid">{data.items.map(article=>{
+ const photo=article.links.find(l=>l.cover);
+ const video=clips.find(v=>v.id===article.video);
+ return <article class="gm-box">
+ {photo&&<img loading="lazy" src={browserPhoto(photo.src,"medium")} alt={photo.alt}/>}
+ <p class="market-label">{article.category} {article.day&&"· "+article.day.split("-").reverse().join("/")}</p>
+ {!id&&<h2><a href={path+"?artigo="+article.id}>{article.title}</a></h2>}
+ <p>{article.description}</p>
+ {id?<><p style="white-space:pre-wrap">{article.body}</p>
+ {video?.playbackUrl?<video style="width:100%" src={video.playbackUrl} controls playsinline preload="none" aria-label={video.title}/>:video?.externalUrl&&<a rel="noopener noreferrer" href={video.externalUrl}>Assistir ao depoimento ↗</a>}
+ <div class="gm-tools">{article.links.map(link=><a href={"/veiculos/"+link.slug+"/"}>{link.label} →</a>)}</div></>:<a href={path+"?artigo="+article.id}>Ler mais →</a>}
+ </article>
+})}</div>}
+<div class="gm-tools">{page>1&&<a href={path+"?pagina="+(page-1)}>Anterior</a>}{data?.more&&<a href={path+"?pagina="+(page+1)}>Próxima</a>}{delivery&&<a href="/radar/">Procurar semelhantes no Radar</a>}<a href="/veiculos/">Consultar estoque</a></div>
+</main><SiteFooter settings={settings}/></BaseLayout>

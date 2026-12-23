@@ -1,0 +1,15 @@
+---
+import {discovery,liveInventory} from "../features/catalog/live";
+import {browserPhoto} from "../features/catalog/photo-path";
+import VehicleCard from "./VehicleCard.astro";
+const [settings,recent]=await Promise.all([discovery(),liveInventory.list({newly:"true",sort:"recent",pageSize:"3"})]);
+const groups=await Promise.all(settings.collections.slice(0,6).map(async c=>{
+ const entry=c.cover?await liveInventory.detail(c.cover):null;
+ return {...c,src:entry?.state==="ready"?browserPhoto(entry.data.cover.src,"medium"):undefined};
+}));
+---
+<section class="market-wrap">
+ <nav class="gm-tools" aria-label="Explorar o estoque"><a href="/veiculos/?onsite=true">Disponíveis para visita</a><a href="/veiculos/?reduced=true">Preços reduzidos</a><a href="/garagem/">Minha garagem</a></nav>
+ {recent.state==="ready"&&recent.data.items.length>0&&<section class="gm-box"><h2>Novas publicações</h2><div class="gm-grid">{recent.data.items.map(vehicle=><VehicleCard vehicle={vehicle} market/>)}</div><a href="/veiculos/?newly=true">Ver novas publicações →</a></section>}
+ {groups.length>0&&<section><h2>Coleções</h2><div class="gm-grid">{groups.map(c=><a class="gm-box" href={"/veiculos/?collection="+c.id}>{c.src&&<img loading="lazy" src={c.src} alt=""/>}<h3>{c.title}</h3><p>{c.description}</p></a>)}</div></section>}
+</section>

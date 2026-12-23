@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import sharp from "sharp";
+import {append} from "../commercial/records.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { sql } from "@platform/database";
 import { authSecret } from "../../../core/auth/auth.service.js";
@@ -100,14 +102,31 @@ export class AutomotiveContacts {
           ${input.name},${input.phone},${input.email},${input.message},${input.submissionKey})
         ON CONFLICT (organization_id,submission_key) DO NOTHING RETURNING id`);
       if (!created) throw new ConflictException("Esta solicitação já foi recebida.");
+      if(input.trade){
+        if(upcomingArrivalId||snapshot?.status==="sold"||!(await tx.execute(sql`SELECT 1 FROM platform.commercial_current WHERE organization_id=${input.organizationId} AND kind='settings' AND id=${input.organizationId} AND payload->>'trade'='true'`)).rows.length)throw new ConflictException("Troca indisponível.");
+        const photos:string[]=[];
+        for(const encoded of input.trade.photos){
+          try{
+            const image=sharp(Buffer.from(encoded,"base64"),{limitInputPixels:16000000,failOn:"warning"});
+            const meta=await image.metadata();
+            if(!["jpeg","png","webp"].includes(meta.format)||(meta.pages??1)>1)throw Error();
+            photos.push((await image.rotate().resize({width:1024,height:1024,fit:"inside",withoutEnlargement:true}).webp({quality:80}).toBuffer()).toString("base64"));
+          }catch{throw new BadRequestException("Fotografia inválida.");}
+        }
+        await append(tx,input.organizationId,"trade",null,{id,revision:0,vehicle:vehicle?String(vehicle.id):null,parent:id,payload:{...input.trade,photos}});
+      }
       await tx.execute(sql`INSERT INTO platform.automotive_lead_events (organization_id,lead_id,event_type,new_state)
         VALUES (${input.organizationId},${id},'submitted',${JSON.stringify({ status: "new", revision: 1 })}::jsonb)`);
       return { accepted: true };
     });
   }
 
-  async notifications(org: string, permissions: string[]) {
+  async notifications(org: string, permissions: string[],actor?:string) {
     const sources = [];
+    if(actor&&permissions.includes("automotive.leads.read"))sources.push(sql`
+      SELECT 'tasks' AS source,count(*)::int AS total,max(greatest(recorded_at,(payload->>'due')::date AT TIME ZONE 'America/Sao_Paulo')) AS latest
+      FROM platform.commercial_current WHERE organization_id=${org} AND kind='task' AND payload->>'seller'=${actor}
+       AND payload->>'status'='Aberta' AND (payload->>'due')::date<=(now() AT TIME ZONE 'America/Sao_Paulo')::date HAVING count(*)>0`);
     if (permissions.includes("automotive.leads.read")) sources.push(sql`
       SELECT 'leads' AS source, count(*)::int AS total, max(created_at) AS latest
       FROM platform.automotive_leads WHERE organization_id=${org} AND status='new' HAVING count(*) > 0`);

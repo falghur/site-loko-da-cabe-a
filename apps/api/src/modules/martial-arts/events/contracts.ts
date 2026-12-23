@@ -11,6 +11,7 @@ export const eventInput = z.strictObject({
   paid: z.boolean(), priceCents: z.number().int().min(0).max(100000000),
   disciplineId: uuid.nullable(), graduationLevelId: uuid.nullable(),
   audience: z.enum(["all", "adult", "child"]), classId: uuid.nullable(),
+  notifyChanges:z.boolean().optional(),
   websiteVisible: z.boolean().default(false),
   participationNotes: z.string().trim().max(3000).default(""),
   photoIds: z.array(uuid).max(24).default([]),
@@ -23,6 +24,6 @@ export const eventInput = z.strictObject({
 
 export const registrationInput = z.strictObject({ studentId: uuid });
 export const adminRegistrationInput = z.strictObject({ studentId: uuid });
-export const decisionInput = z.strictObject({ revision: z.number().int().positive(), action: z.enum(["confirm", "reject"]) });
+export const decisionInput = z.strictObject({ revision: z.number().int().positive(), action: z.enum(["confirm", "reject","cancel"]) });
 export const attendanceInput = z.strictObject({ revision: z.number().int().positive(), status: z.enum(["present", "absent"]), confirmParticipation: z.boolean() });
 export const attendanceBatchInput = z.strictObject({ items: z.array(z.strictObject({ registrationId: uuid, revision: z.number().int().positive(), status: z.enum(["present", "absent"]), confirmParticipation: z.boolean() })).min(1).max(200) });

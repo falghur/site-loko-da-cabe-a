@@ -43,14 +43,20 @@ try { if (localStorage.getItem('shen-zhen-public-theme') === 'dark') document.do
   <div><strong>{name}</strong><span>Escola de artes marciais</span></div>
   <nav aria-label="Links do rodapé">
     <div><strong>Escola</strong>{links.slice(0,4).map(([href,label]) => <a href={href}>{label}</a>)}<a href="/carteirinha/" data-astro-reload>Validar carteirinha</a></div>
-    <div><strong>Explore</strong>{links.slice(4,6).concat(links.slice(7)).map(([href,label]) => <a href={href}>{label}</a>)}</div>
+    <div><strong>Explore</strong><a href="/comece-aqui/">Comece aqui</a>{links.slice(4,6).concat(links.slice(7)).map(([href,label]) => <a href={href}>{label}</a>)}</div>
     <div class="footer-care">
       <strong>Atendimento</strong>
       <SchoolContacts school={school} footer />
       <a href={trialHref}>Aula experimental →</a>
     </div>
   </nav>
-</div></footer> : <footer class:list={{ footer: true, "portal-guest-footer": isPortal }}><strong class="footer-brand">{configured && <SchoolBrandMark className="brand-logo footer-logo" width={56} height={56} />}<span>{name}</span></strong><span>Artes marciais</span>{isPortal || privatePage ? <a href="/contato/">Contato</a> : <nav aria-label="Links do rodapé"><a href="/contato/">Contato</a><a href="/horarios/">Horários</a><a href="/portal/">Portal do Aluno</a></nav>}</footer>}<script>
+</div>
+{routed&&/^\/(sobre|professores|modalidades|kung-fu-infantil|revista)(\/|$)/.test(Astro.url.pathname)&&<nav class="mobile-school-actions" aria-label="Ações rápidas">
+<a href="/horarios/">Horários</a><a href="/contato/">Contato</a>
+{school?.experimentalEnabled&&<a href={trialHref}>Aula experimental</a>}</nav>}
+{routed&&/^\/loja(?:\/[^/]+)?\/?$/.test(Astro.url.pathname)&&!Astro.url.pathname.includes("/carrinho")&&
+<nav class="mobile-school-actions" aria-label="Ações da loja"><a href="/contato/">Contato</a><a href="/loja/carrinho/">Carrinho →</a></nav>}
+</footer> : <footer class:list={{ footer: true, "portal-guest-footer": isPortal }}><strong class="footer-brand">{configured && <SchoolBrandMark className="brand-logo footer-logo" width={56} height={56} />}<span>{name}</span></strong><span>Artes marciais</span>{isPortal || privatePage ? <a href="/contato/">Contato</a> : <nav aria-label="Links do rodapé"><a href="/contato/">Contato</a><a href="/horarios/">Horários</a><a href="/portal/">Portal do Aluno</a></nav>}</footer>}<script>
   if (document.querySelector('link[href="/escola.webmanifest"]')) {
     document.addEventListener('astro:after-swap', () => {
       try {
@@ -63,3 +69,12 @@ try { if (localStorage.getItem('shen-zhen-public-theme') === 'dark') document.do
     }
   }
 </script></body></html>
+
+<style>
+.mobile-school-actions{display:none!important}
+@media(max-width:650px){
+footer:has(.mobile-school-actions){padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+footer .mobile-school-actions{display:flex!important;position:fixed;bottom:0;inset-inline:0;z-index:8;justify-content:space-around;align-items:center;background:var(--paper);color:var(--ink);gap:.35rem;padding:.4rem .45rem calc(.4rem + env(safe-area-inset-bottom));border-top:1px solid #8885}
+footer .mobile-school-actions a{color:inherit;font-weight:700;font-size:.8rem;min-height:44px;display:grid;align-items:center}
+}
+</style>

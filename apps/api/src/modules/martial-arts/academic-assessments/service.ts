@@ -31,7 +31,7 @@ export class AcademicAssessments {
   async templates(org: string, discipline: string) {
     const { rows } = await this.db.execute<Template>(sql`
       SELECT ${templateFields} FROM platform.academic_assessment_templates
-      WHERE organization_id=${org} AND discipline_id=${discipline} ORDER BY name,id`);
+      WHERE curriculum_id IS NULL AND organization_id=${org} AND discipline_id=${discipline} ORDER BY name,id`);
     return rows;
   }
 
@@ -64,7 +64,7 @@ export class AcademicAssessments {
       UPDATE platform.academic_assessment_templates SET class_id=${input.classId},level_id=${input.levelId},
         audience=${input.audience},name=${input.name},description=${input.description},criteria=${criteria}::jsonb,
         active=${input.active},revision=revision+1
-      WHERE organization_id=${org} AND id=${id} AND discipline_id=${input.disciplineId} AND revision=${input.revision}
+      WHERE curriculum_id IS NULL AND organization_id=${org} AND id=${id} AND discipline_id=${input.disciplineId} AND revision=${input.revision}
       RETURNING ${templateFields}`);
     if (!saved) throw new ConflictException("Modelo alterado ou indisponível. Atualize a página.");
     return saved;
@@ -74,7 +74,7 @@ export class AcademicAssessments {
     return this.db.transaction(async (tx) => {
       const { rows: [template] } = await tx.execute<Template>(sql`
         SELECT ${templateFields} FROM platform.academic_assessment_templates
-        WHERE organization_id=${org} AND id=${input.templateId} AND active
+        WHERE curriculum_id IS NULL AND organization_id=${org} AND id=${input.templateId} AND active
           AND revision=${input.templateRevision} FOR SHARE`);
       if (!template) throw new ConflictException("Modelo alterado ou indisponível.");
       if (!validResults(template.criteria, input.results)) throw new BadRequestException("Revise os resultados e as escalas.");
@@ -115,7 +115,7 @@ export class AcademicAssessments {
     return this.db.transaction(async (tx) => {
       const { rows: [current] } = await tx.execute<{ template: Template; published: boolean }>(sql`
         SELECT template_snapshot AS template,published FROM platform.student_assessments
-        WHERE organization_id=${org} AND id=${id} AND revision=${input.revision} FOR UPDATE`);
+        WHERE curriculum_id IS NULL AND organization_id=${org} AND id=${id} AND revision=${input.revision} FOR UPDATE`);
       if (!current) throw new ConflictException("Avaliação alterada ou indisponível.");
       const visibility = "published" in input;
       if (visibility && current.published === input.published) return { id, revision: input.revision, published: current.published };
@@ -139,7 +139,7 @@ export class AcademicAssessments {
     const { rows } = await this.db.execute(sql`
       SELECT id,discipline_id AS "disciplineId",assessed_on::text AS "assessedOn",template_id AS "templateId",
         template_snapshot AS template,results,feedback,internal_notes AS "internalNotes",published,revision
-      FROM platform.student_assessments WHERE organization_id=${org} AND student_id=${studentId}
+      FROM platform.student_assessments WHERE curriculum_id IS NULL AND organization_id=${org} AND student_id=${studentId}
       ORDER BY assessed_on DESC,created_at DESC,id`);
     return rows;
   }

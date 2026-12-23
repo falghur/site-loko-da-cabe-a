@@ -15,7 +15,10 @@ const vehicleResult = slug ? await liveInventory.detail(slug) : null;
 const vehicle = vehicleResult?.state === "ready" ? vehicleResult.data : null;
 const arrivalId = Astro.url.searchParams.get("chegada");
 const arrival = !vehicle && arrivalId ? arrivals.find(item => item.id === arrivalId) : null;
-const selectedContext = vehicle ? [vehicle.brand, vehicle.model, vehicle.version].filter(Boolean).join(" ") : arrival?.title;
+const selection=[...new Set(Astro.url.searchParams.getAll("veiculo"))].slice(0,10);
+const others=await Promise.all(selection.slice(1).map(id=>liveInventory.detail(id)));
+const group=[vehicle,...others.map(v=>v.state==="ready"?v.data:null)].filter(v=>v&&v.status!=="sold");
+const selectedContext=vehicle?group.map(v=>[v?.brand,v?.model,v?.version].filter(Boolean).join(" ")).join(", "):arrival?.title;
 const settings = contact.state === "ready" ? contact.data : null;
 const logo = automotiveLogoUrl(contact.state === "ready" ? contact.images.find(item => item.slot === "logo") : undefined, settings?.commercialName);
 if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
@@ -28,7 +31,9 @@ if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
     <p class="market-page-intro">Conheça os veículos pessoalmente e converse com nossa equipe.</p>
     <div class="visit-layout">
       <section class="market-panel" aria-label="Agendamento">
-        {!schedule ? <>
+        {group.map(v=><p>{v?.brand} {v?.model} · {v?.visit}</p>)}
+        <p>A solicitação depende de confirmação. Não reserva o veículo nem garante sua presença futura.</p>
+        {selection.length!==group.length?<a href="/garagem/?lista=visita">Seleção indisponível. Revise sua lista.</a>:!schedule ? <>
           <h2>Agendamento online indisponível</h2>
           <p>No momento, as visitas não podem ser solicitadas pelo site.</p>
           <div class="visit-alternatives">
@@ -36,7 +41,7 @@ if (!schedule || contact.state === "unavailable") Astro.response.status = 503;
             <a class="market-button market-outline" href="/veiculos/">Ver veículos</a>
           </div>
           <ContactButtons settings={settings} />
-        </> : <VisitRequestForm schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined} />}
+        </> : <VisitRequestForm additional={selection.slice(1)} schedule={schedule} vehicleSlug={vehicle?.slug ?? null} upcomingArrivalId={arrival?.id ?? null} context={selectedContext ?? undefined} />}
       </section>
       <aside class="market-panel">
         <h2>Como funciona a visita</h2>

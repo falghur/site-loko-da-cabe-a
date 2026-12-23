@@ -2,7 +2,7 @@
 import { isStitch } from "../features/storefront/stitch";
 import type { VisitTimeRules } from "../features/catalog/visit-times";
 type Schedule = VisitTimeRules;
-type Props = { schedule: Schedule; vehicleSlug?: string | null; upcomingArrivalId?: string | null; context?: string };
+type Props = { additional?:string[]; schedule: Schedule; vehicleSlug?: string | null; upcomingArrivalId?: string | null; context?: string };
 const { schedule, vehicleSlug = null, upcomingArrivalId = null, context } = Astro.props;
 const arrivalTitle = isStitch(Astro.originPathname) && upcomingArrivalId && !vehicleSlug ? context : undefined;
 const message = vehicleSlug && context
@@ -17,6 +17,7 @@ const weekdays = schedule.weekdays.map(day => dayNames[day % 7]).join(", ");
   {context && <p class="visit-context">Interesse: {context}</p>}
   <p>Atendimento: {weekdays}, das {schedule.openingTime} às {schedule.closingTime} (horário de Brasília). Solicite com pelo menos {schedule.noticeHours} horas de antecedência e até {schedule.advanceDays} dias.</p>
   <form data-visit-form data-visit-rules={JSON.stringify(schedule)} method="post" action="/api/public/automotive/visits">
+    {Astro.props.additional?.map(id=><input type="hidden" name="additional" value={id}/>)}
     <input type="hidden" name="submissionKey" value={submissionKey} /><input type="hidden" name="vehicleSlug" value={vehicleSlug ?? ""} />
     <input type="hidden" name="upcomingArrivalId" value={upcomingArrivalId ?? ""} />
     <label>Data desejada<input class="form-control" name="visitDate" type="date" required /></label>

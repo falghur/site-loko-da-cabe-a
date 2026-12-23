@@ -48,6 +48,7 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
   const [ruleFilter, setRuleFilter] = useState("all");
+  const challenges=useQuery({queryKey:["achievements",org.id,"challenges"],queryFn:()=>request<Array<{id:string;title:string;total:number;target:number;ends:string}>>(root+"/challenges")});
   const definitions = useQuery({ queryKey: ["achievements", org.id], queryFn: () => request<Definition[]>(root + "/definitions") });
   const options = useQuery({ queryKey: ["achievement-options", org.id], queryFn: () => request<{ disciplines: Option[]; students: Array<{ id: string; fullName: string }> }>(`/admin/martial-arts/${org.id}/academic-assessments/options`) });
   const awards = useQuery({ queryKey: ["achievement-awards", org.id, studentId], enabled: !!studentId, queryFn: () => request<AwardRecord[]>(root + "/students/" + studentId) });
@@ -102,6 +103,21 @@ export function AchievementsPage({ org, user }: { org: Organization; user: Ident
   return <main className="school-page">
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
     <PageHeading title="Conquistas verificadas" description="Regras usam registros oficiais. Reconhecimentos manuais exigem justificativa e permanecem auditados; não há recompensas autorrelatadas." />
+    <details className="school-panel"><summary>Desafios coletivos</summary>
+      <p>Cada participante conta uma vez no período. Sem classificação individual.</p>
+      <form className="school-form-grid" onSubmit={async e=>{
+        e.preventDefault();const form=e.currentTarget;const values=new FormData(form);
+        if(await mutate(root+"/challenges","POST",{...Object.fromEntries(values),action:"create",target:Number(values.get("target"))},"Desafio criado."))form.reset();
+      }}>
+        <label>Título<Input required name="title" minLength={3} maxLength={110}/></label>
+        <label>Participação<Select name="source"><option value="attendance">Chamada oficial</option><option value="events">Presença em evento</option><option value="assessments">Avaliação publicada</option><option value="awards">Reconhecimento oficial</option></Select></label>
+        <label>Meta de participantes<Input required name="target" type="number" min={1} max={10000}/></label>
+        <label>Início<Input required name="starts" type="date"/></label><label>Até<Input required name="ends" type="date"/></label>
+        <Button disabled={busy} type="submit">Criar desafio</Button>
+      </form>
+      {challenges.isError && <p role="alert">Não foi possível consultar desafios.</p>}
+      {challenges.data?.map(c=><p key={c.id}>{c.title} · {c.total}/{c.target} · até {c.ends.split("-").reverse().join("/")} <Button disabled={busy} onClick={()=>void mutate(root+"/challenges","POST",{action:"archive",id:c.id},"Desafio arquivado.")}>Arquivar</Button></p>)}
+    </details>
     <SchoolTabs label="Gestão de conquistas" items={tabs} active={activeTab} onChange={setActiveTab} idPrefix="achievements" />
     {notice && !editorOpen && !correction && <p role="status" aria-live="polite">{notice}</p>}
 

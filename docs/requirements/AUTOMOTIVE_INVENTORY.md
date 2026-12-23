@@ -158,3 +158,9 @@ O ensaio usa a API, o proxy Vite, o Chromium e contas descartáveis no cluster `
 Ao escolher marca e modelo, o painel sugere um slug e um código interno de estoque. Ambos incluem um sufixo para distinguir veículos do mesmo modelo. O operador pode editar a sugestão antes de salvar o código ou publicar o slug. O limite de ano acompanha o ano UTC atual mais dois, mantendo a validação da relação entre fabricação e ano-modelo.
 
 O endpoint público `GET /public/automotive/vehicles/options/brands` lista as marcas de veículos visíveis no catálogo da organização autorizada. O filtro público aceita categorias padronizadas de carroceria e reconhece grafias históricas comuns. O texto cadastrado permanece no painel, e a API pública retorna `null` no campo legado `bodyType`. No painel, ano de fabricação, ano-modelo, cor e carroceria usam seletores. Cor e carroceria também aceitam um valor personalizado em **Outro**. Reexibir um veículo oculto preserva sua situação comercial, inclusive vendido. A operação exige a permissão de publicar e o veículo precisa estar fora do arquivo.
+
+## Presença, preparação e preços
+
+Na ficha, abra **Apresentação e preparação**. Registre localização e liberação separadamente, data real de entrada, etapa, responsável, prazo e pendências. O filtro presencial exige presença confirmada, permissão afirmativa e veículo não vendido. Reservados mantêm seu rótulo. Uma previsão de chegada não confirma presença. Registre a transparência por item. Revise o texto público e as categorias das fotos antes de salvar.
+
+Em **Recomendações e prévia**, confira o anúncio sem alterar as exigências da publicação. O histórico de preço passa a registrar mudanças a partir da atualização, com redução exibida só enquanto o preço atual corresponder à mudança elegível. Para custos, lançamentos e reversões consulte o [guia comercial](../GOAL_21_RELATORIO.md).

@@ -159,3 +159,19 @@
 @media (max-width: 700px) {
   .stock-filters.automotive-radar-filters { grid-template-columns: minmax(0, 1fr); }
 }
+.gm-record{overflow-wrap:anywhere;min-width:0}.gm-record summary{cursor:pointer;padding-block:.8rem;font-weight:650}.gm-record details{padding-inline:.5rem}.gm-record button[aria-pressed=true]{outline:2px solid currentColor}
+.gm-fields{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));border:0;min-width:0;padding:1rem 0}
+.gm-fields label{display:grid;align-content:start;gap:.45rem;font-size:.9rem;min-width:0}
+.gm-fields :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;width:100%;min-width:0;padding:.7rem;border:1px solid color-mix(in srgb,currentColor 26%,transparent);background:transparent;color:inherit;border-radius:10px;font:inherit}
+.gm-fields option{background:Canvas;color:CanvasText}.gm-fields [role=switch]{appearance:none;width:44px;height:26px;border-radius:24px;background:#757c89;cursor:pointer;padding:3px}
+.gm-fields [role=switch]:before{content:"";display:block;background:white;border-radius:50%;width:20px;height:20px}
+.gm-fields [role=switch]:checked{background:#2454cf}.gm-fields [role=switch]:checked:before{transform:translateX(18px)}
+.gm-board{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));align-items:start}
+.gm-board>section{min-width:0;background:color-mix(in srgb,currentColor 4%, transparent);border-radius:14px;padding:1rem}
+.gm-board h3{font-size:1rem}.gm-board .stock-card{display:block;min-width:0;margin:.7rem 0;border-top:1px solid color-mix(in srgb,currentColor 16%, transparent)}
+.gm-board summary small{font-weight:400}
+
+.gm-preview{padding:1rem;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:1rem;overflow-wrap:anywhere}
+.gm-preview img{display:block;border-radius:.75rem}
+.gm-preview[data-mode="Início"]{background:#121923;color:white}
+@media(min-width:760px){.gm-preview[data-mode="Catálogo"] img{float:left;width:42%!important;margin-right:1rem}.gm-preview{display:flow-root}}

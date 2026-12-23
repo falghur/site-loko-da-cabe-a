@@ -1,8 +1,9 @@
+import type {MartialTransaction} from "../database-types.js";
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from '@platform/database';
 import type { z } from 'zod';
 import { DatabaseService } from '../../../core/database/database.service.js';
-import type { sessionInput,markInput } from './contracts.js';
+import type { closureInput,sessionInput,markInput } from './contracts.js';
 import { attendanceSummaryQuery } from './credit-query.js';
 type Session=z.infer<typeof sessionInput>;type Mark=z.infer<typeof markInput>;
 // The enclosing query scopes e, ec and cs to the same enrollment and class.
@@ -25,8 +26,27 @@ const attendanceExpectation = sql`(
 export class Attendance {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
  private get db(){return this.database.connections.martialArts.db;}
- async sessions(org:string,from:string,to:string,assignedUserId?:string){const {rows}=await this.db.execute(sql`SELECT cs.id,cs.class_id AS "classId",c.name AS "className",cs.session_date AS date,to_char(cs.starts_at,'HH24:MI') AS "startsAt",to_char(cs.ends_at,'HH24:MI') AS "endsAt",cs.status,cs.revision,(SELECT count(*)::int FROM platform.attendance a WHERE a.organization_id=cs.organization_id AND a.session_id=cs.id) AS "markedCount" FROM platform.class_sessions cs JOIN platform.classes c ON c.organization_id=cs.organization_id AND c.id=cs.class_id WHERE cs.organization_id=${org} AND cs.session_date BETWEEN ${from} AND ${to} AND (${assignedUserId??null}::uuid IS NULL OR EXISTS (SELECT 1 FROM platform.class_instructors ci JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE ci.organization_id=cs.organization_id AND ci.class_id=cs.class_id AND i.platform_user_id=${assignedUserId??null} AND i.active)) ORDER BY cs.session_date DESC,cs.starts_at,cs.id LIMIT 200`);return {items:rows,limited:rows.length===200};}
- async saveSession(org:string,id:string|null,actor:string,input:Session){return this.db.transaction(async tx=>{
+ async sessions(org:string,from:string,to:string,assignedUserId?:string){const {rows}=await this.db.execute(sql`SELECT d.name AS "disciplineName",cs.id,cs.class_id AS "classId",c.name AS "className",cs.session_date AS date,to_char(cs.starts_at,'HH24:MI') AS "startsAt",to_char(cs.ends_at,'HH24:MI') AS "endsAt",cs.status,cs.revision,(SELECT count(*)::int FROM platform.attendance a WHERE a.organization_id=cs.organization_id AND a.session_id=cs.id) AS "markedCount" FROM platform.class_sessions cs JOIN platform.classes c ON c.organization_id=cs.organization_id AND c.id=cs.class_id JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE cs.organization_id=${org} AND cs.session_date BETWEEN ${from} AND ${to} AND (${assignedUserId??null}::uuid IS NULL OR EXISTS (SELECT 1 FROM platform.class_instructors ci JOIN platform.instructors i ON i.organization_id=ci.organization_id AND i.id=ci.instructor_id WHERE ci.organization_id=cs.organization_id AND ci.class_id=cs.class_id AND i.platform_user_id=${assignedUserId??null} AND i.active)) ORDER BY cs.session_date DESC,cs.starts_at,cs.id LIMIT 200`);return {items:rows,limited:rows.length===200};}
+ async closePeriod(org:string,actor:string,input:z.infer<typeof closureInput>){
+   return this.db.transaction(async tx=>{
+     const {rows:[group]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${input.classId} AND active FOR UPDATE`);
+     if(!group)throw new ConflictException("Turma indisponível.");
+     for(const item of input.occurrences){
+       const {rows:[conflict]}=await tx.execute(sql`SELECT 1 WHERE
+         (${item.date}::date+${item.startsAt}::time)<=(now() AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))
+         OR EXISTS(SELECT 1 FROM platform.class_sessions WHERE organization_id=${org} AND class_id=${input.classId}
+           AND ((source_weekly_session_id=${item.source} AND occurrence_date=${item.date}) OR (session_date=${item.date} AND starts_at=${item.startsAt})))`);
+       if(conflict)throw new ConflictException("Há aula já registrada ou iniciada em "+item.date+". Nenhuma alteração realizada.");
+       await this.writeSession(tx,org,null,actor,{classId:input.classId,date:item.date,startsAt:item.startsAt,endsAt:item.endsAt,status:"cancelled",sourceWeeklySessionId:item.source,
+         occurrenceDate:item.date,substituteInstructorId:null,note:input.kind,revision:0});
+     }
+     return {count:input.occurrences.length};
+   });
+ }
+ async saveSession(org:string,id:string|null,actor:string,input:Session){
+   return this.db.transaction(tx=>this.writeSession(tx,org,id,actor,input));
+ }
+ private async writeSession(tx:MartialTransaction,org:string,id:string|null,actor:string,input:Session){
   const sourceWeeklySessionId=input.sourceWeeklySessionId??null,occurrenceDate=input.occurrenceDate??null;
   const {rows:[klass]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${input.classId} FOR SHARE`);if(!klass)throw new NotFoundException('Turma não encontrada.');
   if(input.substituteInstructorId){const {rows:[instructor]}=await tx.execute(sql`SELECT id FROM platform.instructors WHERE organization_id=${org} AND id=${input.substituteInstructorId} AND active FOR SHARE`);if(!instructor)throw new ConflictException('Professor substituto indisponível.');}
@@ -38,7 +58,7 @@ export class Attendance {
   else {if(input.revision!==0)throw new ConflictException('Revisão inválida.');const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.class_sessions (organization_id,class_id,session_date,starts_at,ends_at,status,substitute_instructor_id,note,source_weekly_session_id,occurrence_date,occurrence_weekday,occurrence_starts_at,occurrence_ends_at) VALUES (${org},${input.classId},${input.date},${input.startsAt},${input.endsAt},${input.status},${input.substituteInstructorId},${input.note},${source?.id??null},${occurrenceDate},${source?.weekday??null},${source?.startsAt??null},${source?.endsAt??null}) RETURNING id`);saved=String(row.id);}
   await tx.execute(sql`INSERT INTO platform.student_events (organization_id,actor_id,resource_type,resource_id,event_type,revision) VALUES (${org},${actor},'session',${saved},${id?'updated':'created'},${input.revision+1})`);
   return {id:saved,revision:input.revision+1};
- });}
+ }
  async roster(org:string,sessionId:string){
   const {rows:[session]}=await this.db.execute(sql`SELECT cs.id,cs.class_id AS "classId",c.discipline_id AS "disciplineId",cs.session_date AS date,to_char(cs.starts_at,'HH24:MI') AS "startsAt",to_char(cs.ends_at,'HH24:MI') AS "endsAt",cs.status,cs.revision,cs.substitute_instructor_id AS "substituteInstructorId",cs.note,cs.source_weekly_session_id AS "sourceWeeklySessionId",cs.occurrence_date AS "occurrenceDate",cs.occurrence_weekday AS "occurrenceWeekday",to_char(cs.occurrence_starts_at,'HH24:MI') AS "occurrenceStartsAt",to_char(cs.occurrence_ends_at,'HH24:MI') AS "occurrenceEndsAt" FROM platform.class_sessions cs JOIN platform.classes c ON c.organization_id=cs.organization_id AND c.id=cs.class_id WHERE cs.organization_id=${org} AND cs.id=${sessionId}`);if(!session)throw new NotFoundException('Sessão não encontrada.');
   const {rows}=await this.db.execute(sql`SELECT s.id,s.full_name AS "fullName",s.preferred_name AS "preferredName",a.status,a.revision,
@@ -185,12 +205,15 @@ export class Attendance {
     SELECT session_id,count(DISTINCT student_id)::int AS eligible_count FROM eligible_rows GROUP BY session_id
    ), credits AS (
     SELECT obligation.session_id,
+      jsonb_agg(jsonb_build_object('id',student.id,'name',coalesce(nullif(student.preferred_name,''),student.full_name)))
+        FILTER (WHERE regular.status='absent' AND replacement.session_id IS NULL) AS missed,
       count(*) FILTER (WHERE regular.status IN ('present','late','absent','excused') OR replacement.status IN ('present','late'))::int AS marked,
       count(*) FILTER (WHERE replacement.status IN ('present','late') OR (regular.status='present' AND replacement.session_id IS NULL))::int AS present,
       count(*) FILTER (WHERE regular.status='late' AND replacement.session_id IS NULL)::int AS late,
       count(*) FILTER (WHERE regular.status='absent' AND replacement.session_id IS NULL)::int AS absent,
       count(*) FILTER (WHERE regular.status='excused' AND replacement.session_id IS NULL)::int AS excused
     FROM eligible_rows obligation
+    JOIN platform.students student ON student.organization_id=${org} AND student.id=obligation.student_id
     LEFT JOIN platform.attendance regular ON regular.organization_id=${org} AND regular.session_id=obligation.session_id
       AND regular.student_id=obligation.student_id AND regular.credit_kind='regular'
     LEFT JOIN LATERAL (SELECT replacement.session_id,replacement.status FROM platform.attendance replacement
@@ -200,13 +223,22 @@ export class Attendance {
       ON regular.status IN ('absent','excused')
     GROUP BY obligation.session_id
    )
-   SELECT ss.*,coalesce(e.eligible_count,0)::int AS eligible,
+   SELECT ss.*,
+    CASE WHEN ss.status='scheduled' AND (ss.date+ss."startsAt"::time) <= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo'))
+      THEN coalesce(c.missed,'[]'::jsonb) ELSE '[]'::jsonb END AS missed,
+    additions.extra,additions.replacements,
+    coalesce(e.eligible_count,0)::int AS eligible,
     CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time)<=(now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')) THEN greatest(coalesce(e.eligible_count,0)-coalesce(c.marked,0),0) ELSE 0 END::int AS unmarked,
     CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time)<=(now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')) THEN coalesce(c.present,0) ELSE 0 END::int AS present,
     CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time)<=(now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')) THEN coalesce(c.late,0) ELSE 0 END::int AS late,
     CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time)<=(now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')) THEN coalesce(c.absent,0) ELSE 0 END::int AS absent,
     CASE WHEN ss.status<>'cancelled' AND (ss.date+ss."startsAt"::time)<=(now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo')) THEN coalesce(c.excused,0) ELSE 0 END::int AS excused
    FROM scoped ss LEFT JOIN eligible e ON e.session_id=ss.id LEFT JOIN credits c ON c.session_id=ss.id
+   CROSS JOIN LATERAL (
+     SELECT count(*) FILTER(WHERE credit_kind='extra')::int AS extra,
+            count(*) FILTER(WHERE credit_kind='replacement')::int AS replacements
+     FROM platform.attendance WHERE organization_id=${org} AND session_id=ss.id AND ss.status='scheduled' AND status IN ('present','late')
+   ) additions
    ORDER BY ss.date DESC,ss."startsAt",ss.id LIMIT 200`);
   const totals={present:0,late:0,absent:0,excused:0,unmarked:0};
   for(const row of candidates)for(const key of Object.keys(totals) as (keyof typeof totals)[])totals[key]+=Number(row[key]??0);

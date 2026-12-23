@@ -1,3 +1,4 @@
+import {EditorialDesk} from "./editorial";
 import { AssessmentSettings } from "./assessment-ui";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -52,7 +53,7 @@ const timezones = [
   ["America/Boa_Vista", "Boa Vista"], ["America/Rio_Branco", "Rio Branco"], ["America/Noronha", "Fernando de Noronha"],
 ];
 
-function SectionImagePicker({ org, user, title, value, onChange }: {
+export function SectionImagePicker({ org, user, title, value, onChange }: {
   org: Organization; user: Identity; title: string; value: string | null; onChange: (value: string | null) => void;
 }) {
   const root = `/admin/martial-arts/${org.id}/media`;
@@ -189,6 +190,7 @@ export function SettingsPage({ org, user }: { org: Organization; user: Identity 
   if (settings.isError) return <Feedback title="Configuração indisponível" error />;
   return <div className="school-page stock-page school-institutional-settings">
     <PageHeading title="Dados da escola" description="Apresentação, contato, horários de atendimento e conteúdo publicado no site." />
+    {org.permissions.includes("martial_arts.settings.manage")&&<EditorialDesk key={"editorial"+org.id} org={org} user={user}/>}
     <SettingsForm key={org.id} initial={settings.data ?? blank} manage={org.permissions.includes("martial_arts.settings.manage")} org={org} user={user} save={async (value) => {
       const response = await adminRequest(url, { method: "PUT", body: JSON.stringify(value),
         headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf } });

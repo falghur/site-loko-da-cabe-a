@@ -28,6 +28,10 @@ function resolveEndpoint(action: string | undefined): Endpoint | undefined {
   if (contract) return { method: contract[2] ? "POST" : "GET", apiPath: `/portal/${action}`, body: Boolean(contract[2] && !contract[4]) };
   const readNotification = /^notifications\/read\/([0-9a-f-]{36})$/i.exec(action);
   if (readNotification) return { method: "POST", apiPath: `/portal/${action}`, body: false };
+  if (/^(?:study[/][0-9a-f-]{36}(?:[/][0-9a-f-]{36})?|(?:referrals|experience)[/][0-9a-f-]{36})$/i.test(action)) return {method:"POST",apiPath:`/portal/${action}`,body:true};
+  if (/^curricula[/][0-9a-f-]{36}$/i.test(action)) return {method:"GET",apiPath:`/portal/${action}`,body:false};
+  if (/^curricula([/][0-9a-f-]{36}){3}$/i.test(action)) return {method:"POST",apiPath:`/portal/${action}`,body:true};
+  if (/^training-library\/[0-9a-f-]{36}\/materials\/[0-9a-f-]{36}\/progress\/[0-9a-f-]{36}$/i.test(action)) return {method:"POST",apiPath:`/portal/${action}`,body:true};
   const library = /^training-library\/([0-9a-f-]{36})(?:\/materials\/([0-9a-f-]{36})\/assets\/([0-9a-f-]{36})\/(content|thumbnail))?$/i.exec(action);
   if (library) return { method: "GET", apiPath: `/portal/${action}`, body: false };
   const routineSession = /^training-routines\/([0-9a-f-]{36})(?:\/sessions(?:\/([0-9a-f-]{36})(?:\/exercises\/([0-9a-f-]{36})\/complete|\/finish))?)?$/i.exec(action);

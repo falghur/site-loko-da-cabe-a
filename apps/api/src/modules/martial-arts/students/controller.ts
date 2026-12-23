@@ -1,3 +1,4 @@
+import {portraitInput} from "./contracts.js";
 import { Body, Controller, Get, Header, Inject, Param, Post, Put, Query, Req, UseFilters } from '@nestjs/common';
 import type { AuthRequest } from '../../../core/auth/auth-request.js';
 import { parse } from '../../automotive/inventory/contracts.js';
@@ -10,6 +11,30 @@ import { Students } from './service.js';
 @UseFilters(SchoolErrors)
 export class StudentsController {
   constructor(@Inject(SchoolAccess) private readonly access:SchoolAccess,@Inject(Students) private readonly students:Students) {}
+  @Get("students/:id/portrait") @Header("Cache-Control","no-store, private")
+  async portrait(@Req() req:AuthRequest,@Param("organizationId") raw:string,@Param("id") id:string){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.students.sensitive.read");
+    await this.access.authorize(req,org,"martial_arts.students.read");
+    return this.students.portrait(org,parse(uuid,id));
+  }
+  @Put("students/:id/portrait") @Header("Cache-Control","no-store, private")
+  async writePortrait(@Req() req:AuthRequest,@Param("organizationId") raw:string,@Param("id") id:string,@Body() body:unknown){
+    const org=parse(uuid,raw);
+    const actor=await this.access.authorize(req,org,"martial_arts.students.sensitive.manage",true);
+    await this.access.authorize(req,org,"martial_arts.students.sensitive.read");
+    await this.access.authorize(req,org,"martial_arts.students.read");
+    await this.access.authorize(req,org,"martial_arts.guardians.read");
+    return this.students.changePortrait(org,parse(uuid,id),actor,parse(portraitInput,body));
+  }
+
+  @Get("birthdays") @Header("Cache-Control","no-store, private")
+  async birthdays(@Req() req:AuthRequest,@Param("organizationId") raw:string){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.students.read");
+    await this.access.authorize(req,org,"martial_arts.classes.read");
+    return this.students.birthdays(org);
+  }
   @Get('students') @Header('Cache-Control','no-store, private') async list(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.students.read');return this.students.list(org,parse(listing,query));}
   @Get('students/:id') @Header('Cache-Control','no-store, private') async detail(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.students.read');await this.access.authorize(req,org,'martial_arts.guardians.read');return this.students.detail(org,parse(uuid,rawId));}
   @Get('students/:id/emergency-contact') @Header('Cache-Control','no-store, private') async emergencyContact(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string){const org=parse(uuid,raw),id=parse(uuid,rawId),actor=await this.access.authorizeEmergencyContact(req,org,id);return this.students.privateField(org,id,actor,'emergency_contact');}

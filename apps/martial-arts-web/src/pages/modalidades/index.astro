@@ -1,4 +1,5 @@
 ---
+import ModalityPlayer from '../../components/ModalityPlayer.astro';
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PublicSchedule from '../../components/PublicSchedule.astro';
@@ -15,19 +16,30 @@ const data = result.state === 'ready' ? result.data : null;
   {result.state !== 'ready' ? <section class="section"><ContentState state={result.state} /></section> :
     data?.disciplines.length ? data.disciplines.slice().sort((a,b) => Number(/bukan|krav/i.test(a.slug)) - Number(/bukan|krav/i.test(b.slug))).map(item => {
       const krav = /bukan|krav/i.test(item.slug);
+      const kung = item.slug === 'shen-zhen-tao';
+      const hasVideo = kung || item.slug === 'krav-maga-bukan';
+      const title = kung && !/kung fu/i.test(item.name) ? 'Kung Fu ' + item.name : item.name;
+      const introduction = item.summary.trim() || item.description.trim() || (hasVideo && (kung
+        ? 'Na Shen Zhen Tao, adultos e crianças aprendem Kung Fu em turmas próprias, com orientação dos professores a cada etapa da prática.'
+        : 'O Krav Maga é uma arte marcial israelense dedicada à defesa pessoal. Em Guarapuava, a prática segue a tradição da Escola Bukan.'));
+      const benefits = item.benefits.trim() || (hasVideo && (kung
+        ? 'Acompanhe sua evolução técnica com o professor e reveja no Portal do Aluno os materiais liberados para sua graduação.'
+        : 'Estude as técnicas de defesa pessoal da sua graduação e acompanhe as orientações do professor pelo Portal do Aluno.'));
       const schedule = data.schedule.filter(slot => slot.disciplineId === item.id);
       return <section class:list={["section", "discipline-band", {krav}]} id={item.slug}>
-        <div class="discipline-overview">
+        <div class:list={["discipline-overview", { "with-video": hasVideo }]}>
           <div>
-            <p class="eyebrow">Modalidade</p><h2>{item.name}</h2>
-            {item.summary && <p>{item.summary}</p>}
+            <p class="eyebrow">{hasVideo ? (kung ? 'Adulto e infantil' : 'Defesa pessoal') : 'Modalidade'}</p>
+            <h2>{title}</h2>
+            {introduction && <p class="introduction">{introduction}</p>}
+            {benefits && <p class="benefits">{benefits}</p>}
             {item.audience && <p>{item.audience}</p>}
             <div class="public-actions">
               <a class="button secondary" href={`/modalidades/${item.slug}/`}>Conhecer modalidade →</a>
               {data.school?.experimentalEnabled && <a class="button" href={`/contato/?modalidade=${item.slug}#aula-experimental`}>Aula experimental</a>}
             </div>
           </div>
-          {item.photoMediaId ? <img class="discipline-photo" src={`/media/${item.photoMediaId}/main`} alt={item.photoAlt ?? ""}/> :
+          {hasVideo ? <ModalityPlayer krav={krav} /> : item.photoMediaId ? <img class="discipline-photo" src={`/media/${item.photoMediaId}/main`} alt={item.photoAlt ?? ""}/> :
             krav ? <div class="school-card-art school-card-art--bukan"><div class="training-art" aria-hidden="true"></div></div> :
             <div class="school-card-art school-card-art--adult"><div class="training-art" aria-hidden="true"></div></div>}
         </div>
@@ -35,3 +47,25 @@ const data = result.state === 'ready' ? result.data : null;
       </section>;
     }) : <p class="section" role="status">Nenhuma modalidade publicada.</p>}
 </Base>
+
+<style>
+  .with-video {
+    max-width: 1160px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr) min(44%, 440px);
+    gap: clamp(32px, 7vw, 120px);
+  }
+  .krav .with-video { grid-template-columns: min(44%, 440px) minmax(0, 1fr); }
+  .krav .with-video > :first-child { grid-column: 2; grid-row: 1; }
+  .with-video h2 { font-size: clamp(2rem, 3.4vw, 3.25rem); margin-block: 0 1.25rem; }
+  .with-video p:not(.eyebrow) { max-width: 55ch; line-height: 1.7; color: var(--public-muted); }
+  .with-video .introduction { font-size: clamp(1rem, 1.35vw, 1.2rem); }
+  .with-video .benefits { border-inline-start: 2px solid var(--gold); padding-inline-start: 1rem; white-space: pre-line; }
+  .with-video .public-actions { margin-top: 2rem; }
+  @media (max-width: 767px) {
+    .with-video, .krav .with-video { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+    .krav .with-video > :first-child { grid-column: auto; grid-row: auto; }
+    .with-video .public-actions { margin-top: 1.25rem; }
+    .with-video .public-actions a { flex: 1 1 auto; }
+  }
+</style>

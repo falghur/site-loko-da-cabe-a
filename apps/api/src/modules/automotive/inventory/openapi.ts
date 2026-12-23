@@ -54,6 +54,8 @@ const publicVehicle = {
     color: { type: "string" }, fuel: vehicle?.fuel, transmission: vehicle?.transmission, engine: vehicle?.engine,
     bodyType: vehicle?.bodyType, doors: vehicle?.doors, displacementCc: vehicle?.displacementCc,
     price: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: "Centavos de BRL" },
+    visit:{type:"string"},reduction:{type:["object","null"],properties:{previous:{type:"integer"},date:{type:"string"}}},
+    transparency:{type:["object","null"]},
     description: { type: "string" }, status: spec(statusAction.shape.status),
     featured: { type: "boolean" }, features: strings,
     cover: { type: "object", required: ["id", "src", "alt", "width", "height"], properties: { id, ...publicPhotoProperties } },
@@ -156,7 +158,24 @@ const movementSeries = {
     date: { type: "string", format: "date" }, additions: { type: "integer" }, sales: { type: "integer" },
   } },
 };
+const recordType=path("type",{enum:["profile","showroom","settings","collection","guide","delivery","deal","task","offer","review","sale","expense","trade"]});
+const commercial="/public/automotive/{organizationId}";
+const obj={type:"object"};
+const recordAccess="vehicles.update ou editorial.manage ou deals.manage ou offers.manage ou trade.manage ou costs.manage ou sales.manage";
 export const inventoryOpenApi = {
+  [admin+"/records/{type}"]:{
+    get:operation("Consultar registros por tipo e permissão. ID seleciona o histórico.",obj,[recordType,...query(z.object({id:z.uuid().optional(),parent:z.uuid().optional(),page:z.number().optional()}))],read(recordAccess+" ou vehicles.read")),
+    put:operation("Registrar revisão conforme as permissões do tipo e da operação",obj,[recordType],write(recordAccess,{type:"object",required:["vehicle","parent","payload","revision","id"],properties:{id,vehicle:{type:["string","null"]},parent:{type:["string","null"]},revision:{type:"integer",minimum:0},payload:obj}}))
+  },
+  [admin+"/costs/{id}"]:{get:operation("Custos registrados do veículo",obj,[vehicleId],read("costs.manage"))},
+  [admin+"/offer/{id}"]:{get:operation("Obter acesso temporário à proposta vigente",obj,[vehicleId],read("offers.manage"))},
+  [admin+"/profile/{id}"]:{get:operation("Conferir vínculos do interessado",obj,[vehicleId],read("deals.manage"))},
+  [admin+"/team"]:{get:operation("Vendedores autorizados",{type:"array",items:obj},[],read("deals.manage"))},
+  [admin+"/operations"]:{get:operation("Indicadores de operação",obj,query(z.object({from:z.iso.date(),to:z.iso.date(),category:z.string(),status:z.string()})),read("vehicles.read"))},
+  [commercial+"/discovery"]:{get:operation("Coleções disponíveis e opção de avaliação",obj,[path("organizationId")])},
+  [commercial+"/reading"]:{get:operation("Entregas autorizadas e guia",obj,[path("organizationId"),...query(z.object({kind:z.enum(["delivery","guide"]),page:z.number(),slug:z.string().optional(),id:z.uuid().optional()}))])},
+  [commercial+"/offer/{id}"]:{put:operation("Consultar proposta por link privado",obj,[path("organizationId"),vehicleId],{body:spec(z.object({token:z.string().length(43)}))})},
+  "/public/automotive/radar/manage":{post:operation("Gerenciar um interesse autorizado",obj,[],{created:true,body:obj})},
   [admin + "/dashboard"]: {
     get: operation("Estoque atual por publicação e movimentação mensal por intervalo de datas", {
       type: "object", properties: {
@@ -168,7 +187,7 @@ export const inventoryOpenApi = {
   [admin + "/notifications"]: {
     get: operation("Pendências autorizadas da agência", { type: "array", items: {
       type: "object", required: ["source", "total", "latest"], properties: {
-        source: { enum: ["leads", "visits", "radar"] }, total: { type: "integer", minimum: 1 },
+        source: { enum: ["leads", "visits", "radar","tasks"] }, total: { type: "integer", minimum: 1 },
         latest: { type: "string", format: "date-time" },
       },
     } }, [], read("admin.access")),

@@ -1,3 +1,4 @@
+import {decryptStudentPrivateText} from "../students/private-data.js";
 import { beltTenure } from '../progression/tenure.js';
 import { requestEmailLink } from "./email-recovery.js";
 import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
@@ -329,7 +330,7 @@ export class PortalAuth {
       LEFT JOIN LATERAL (
         SELECT jsonb_agg(to_jsonb(latest) ORDER BY latest.name, latest.id) AS modalities
         FROM (
-          SELECT DISTINCT ON (d.id) d.id, d.name, level.name AS graduation,
+          SELECT DISTINCT ON (d.id) d.id, d.name, level.name AS graduation,level.color AS "beltColor",
             e.start_date::text AS "practiceStart",
             CASE WHEN e.status='ended' OR e.end_date<clock.today THEN 'ended'
                  WHEN e.status='suspended' OR s.status='suspended' THEN 'suspended'
@@ -357,6 +358,21 @@ export class PortalAuth {
     // The fragment is consumed by the school site, never sent in the URL of an HTTP request.
     const url = new URL(`/carteirinha/#${qrToken}`, origin);
     const verificationQr = await QRCode.toDataURL(url.href, { errorCorrectionLevel: "M", margin: 4, scale: 8 });
+    const {rows:[portrait]}=await this.school.execute<{ciphertext:string;guardian:string|null}>(sql`
+      SELECT p.ciphertext,p.guardian_id AS guardian FROM platform.card_portraits p JOIN platform.students s
+       ON s.organization_id=p.organization_id AND s.id=p.student_id
+      WHERE p.organization_id=${orgId} AND p.student_id=${studentId} AND p.ciphertext IS NOT NULL AND s.status='active'
+       AND (s.date_of_birth>(now() AT TIME ZONE 'America/Sao_Paulo')::date-interval '18 years')=(p.guardian_id IS NOT NULL)
+       AND (p.guardian_id IS NULL OR EXISTS(SELECT 1 FROM platform.student_guardians g WHERE g.organization_id=p.organization_id
+         AND g.student_id=p.student_id AND g.guardian_id=p.guardian_id AND g.authorized_contact))`);
+    if(portrait){
+      const {rows:[grant]}=await this.core.execute(sql`SELECT 1 FROM platform.portal_access WHERE organization_id=${orgId} AND student_id=${studentId}
+        AND user_id=${userId} AND academic_access AND revoked_at IS NULL AND (access_kind='student' OR (guardian_id=${portrait.guardian} AND access_kind='guardian'))`);
+      if(grant){
+        const photo=decryptStudentPrivateText(portrait.ciphertext,orgId,studentId,"portrait");
+        if(photo)return {...details,verificationQr,portrait:"data:image/webp;base64,"+photo};
+      }
+    }
     return { ...details, verificationQr };
   }
 
@@ -495,7 +511,9 @@ export class PortalAuth {
 
   async achievementHistory(userId: string, studentId: string) {
     await this.authorizedStudent(userId, studentId, "academicAccess");
-    return this.achievements.forStudent(await this.organizationId(), studentId);
+    const data=await this.achievements.forStudent(await this.organizationId(), studentId);
+    const own=data.canExport && await this.isStudentAccount(userId,studentId);
+    return {...data,birthday:!!data.birthday && own,canSuggest:own};
   }
 
   async progression(userId: string, studentId: string) {
@@ -504,6 +522,9 @@ export class PortalAuth {
     const [{ rows: modalities }, { rows: events }, assessments] = await Promise.all([
       this.school.execute<{ disciplineId: string; disciplineName: string; tenure: unknown; current: { id: string; name: string; color: string | null; date: string } | null }>(sql`
         SELECT d.id AS "disciplineId",d.name AS "disciplineName",timeline.tenure,
+          (SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'color',b.color,'months',b.minimum_months)
+            ORDER BY b.official_position) FROM platform.progression_levels b
+            WHERE b.organization_id=d.organization_id AND b.discipline_id=d.id AND b.official_position IS NOT NULL) AS journey,
           CASE WHEN current.level_id IS NULL THEN NULL ELSE jsonb_build_object(
             'id',level.id,'name',level.name,'color',level.color,'date',event.promotion_date) END AS current
         FROM platform.disciplines d
@@ -518,10 +539,16 @@ export class PortalAuth {
         ) OR current.student_id=${studentId})
         ORDER BY d.name,d.id LIMIT 100
       `),
-      this.school.execute<{ id: string; disciplineId: string; disciplineName: string; previousLevel: string | null; newLevel: string;
+      this.school.execute<{ id: string; disciplineId: string; disciplineName: string; previousLevel: string | null; newLevel: string; newLevelId:string; certificates:string[];
         promotionDate: string; eventType: string }>(sql`
         SELECT event.id,event.discipline_id AS "disciplineId",d.name AS "disciplineName",previous.name AS "previousLevel",
-          next.name AS "newLevel",event.promotion_date AS "promotionDate",event.event_type AS "eventType"
+          ARRAY(SELECT cert.id FROM platform.school_certificates cert
+            JOIN LATERAL (SELECT progression_id FROM platform.certificate_progression_links link
+              WHERE link.organization_id=cert.organization_id AND link.certificate_id=cert.id ORDER BY link.revision DESC LIMIT 1) latest
+              ON latest.progression_id=event.id
+            WHERE cert.organization_id=event.organization_id AND cert.student_id=event.student_id AND cert.status='active'
+            ORDER BY cert.issued_at DESC) AS certificates,
+          next.id AS "newLevelId",next.name AS "newLevel",event.promotion_date AS "promotionDate",event.event_type AS "eventType"
         FROM platform.progression_events event
         JOIN platform.disciplines d ON d.organization_id=event.organization_id AND d.id=event.discipline_id
         JOIN platform.progression_levels next ON next.organization_id=event.organization_id
@@ -559,6 +586,8 @@ export class PortalAuth {
           JOIN platform.student_plan_class_slots slot ON slot.organization_id=m.organization_id AND slot.student_plan_id=m.student_plan_id AND slot.discipline_id=m.discipline_id
           LEFT JOIN platform.classes c ON c.organization_id=slot.organization_id AND c.id=slot.class_id CROSS JOIN today
           WHERE link.organization_id=${organizationId} AND link.student_id=${studentId} AND sp.active
+            AND EXISTS(SELECT 1 FROM platform.enrollments e WHERE e.organization_id=link.organization_id AND e.id=link.enrollment_id
+              AND e.student_id=link.student_id AND e.discipline_id=m.discipline_id AND e.status='active')
             AND sp.starts_on<=today.date AND (sp.ends_on IS NULL OR sp.ends_on>=today.date)
           UNION ALL
           SELECT c.id,c.name,d.id,d.name,c.location,weekly.weekday,to_char(weekly.starts_at,'HH24:MI'),to_char(weekly.ends_at,'HH24:MI')
@@ -587,6 +616,8 @@ export class PortalAuth {
           JOIN platform.student_plan_class_slots slot ON slot.organization_id=m.organization_id AND slot.student_plan_id=m.student_plan_id AND slot.discipline_id=m.discipline_id
           LEFT JOIN platform.classes c ON c.organization_id=slot.organization_id AND c.id=slot.class_id CROSS JOIN today
           WHERE link.organization_id=${organizationId} AND link.student_id=${studentId} AND sp.active
+            AND EXISTS(SELECT 1 FROM platform.enrollments e WHERE e.organization_id=link.organization_id AND e.id=link.enrollment_id
+              AND e.student_id=link.student_id AND e.discipline_id=m.discipline_id AND e.status='active')
             AND (sp.ends_on IS NULL OR sp.ends_on>=today.date)
           UNION ALL
           SELECT c.id AS "classId",c.name AS "className",c.discipline_id AS "disciplineId",d.name AS "disciplineName",
@@ -617,8 +648,7 @@ export class PortalAuth {
           ) occurrence
           LEFT JOIN platform.class_sessions session ON session.organization_id=${organizationId}
             AND session.source_weekly_session_id=assigned."weeklyId" AND session.occurrence_date=occurrence.date
-          WHERE (session.id IS NULL OR session.status<>'cancelled')
-            AND (COALESCE(session.session_date,occurrence.date)>today.date
+          WHERE (COALESCE(session.session_date,occurrence.date)>today.date
               OR (COALESCE(session.session_date,occurrence.date)=today.date
                 AND CASE WHEN session.status='rescheduled' THEN session.starts_at ELSE assigned.starts_at END>today.time))
         ), manual AS (
@@ -641,8 +671,10 @@ export class PortalAuth {
         ORDER BY date,"startsAt","className" LIMIT 100
       `),
     ]);
-    const upcomingItems = upcoming.map((item) => ({ ...item, date: dateOnly(item.date) }));
-    return { classes, upcoming: upcomingItems, nextClass: upcomingItems[0] ?? null };
+    const changes=upcoming.filter(item=>item.status==="cancelled"||item.status==="rescheduled")
+      .map(item=>({...item,date:dateOnly(item.date)}));
+    const upcomingItems = upcoming.filter(item=>item.status!=="cancelled").map((item) => ({ ...item, date: dateOnly(item.date) }));
+    return { classes, changes, upcoming: upcomingItems, nextClass: upcomingItems[0] ?? null };
   }
 
   async contractAccess(userId: string, studentId: string) {

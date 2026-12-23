@@ -26,7 +26,11 @@ const disciplines = data?.disciplines ?? [];
 const schedule = data?.schedule ?? [];
 const hasSchedule = schedule.some(slot => isPublicClassName(slot.class));
 const products = store?.items.slice(0, 3) ?? [];
-const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).slice(0, 3);
+const hero=data?.editorial.find(e=>e.kind==="hero");
+const heroImage=data?.gallery.find(g=>g.id===hero?.photo)??data?.sectionImages.homepageHero;
+const homeOrder=hero?.sections??["about","benefits","schedule","team","gallery","videos","store"];
+const movie=videos.find(v=>v.id===hero?.video&&v.sourceType==="upload"&&v.category==="institutional"&&v.playbackUrl);
+const homepageVideos = videos.filter(video => video.id !== promotion?.videoId && video.id!==movie?.id).slice(0, 3);
 ---
 
 <Base title="Início" description={school?.introduction || 'Conheça a escola de artes marciais.'} school={school}>
@@ -34,19 +38,21 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <div class="sports-wrap sports-hero-grid">
       <div>
         <p class="eyebrow">Tradição contemporânea</p>
-        <h1>Disciplina que transforma. Conhecimento que permanece.</h1>
-        <p class="public-lead">Desenvolva seu potencial através das artes marciais, cultivando equilíbrio, confiança, respeito e evolução pessoal.</p>
+        <h1>{hero?.title||"Disciplina que transforma. Conhecimento que permanece."}</h1>
+        <p class="public-lead">{hero?.body||"Desenvolva seu potencial através das artes marciais, cultivando equilíbrio, confiança, respeito e evolução pessoal."}</p>
         <div class="public-actions">
           {school?.experimentalEnabled && <a class="button" href="/contato/#aula-experimental">Aula experimental →</a>}
+          {movie&&<button class="button secondary" data-film-toggle>Reproduzir vídeo</button>}
           {disciplines.length > 0 && <a class="button secondary" href="#turmas">Ver modalidades</a>}
         </div>
         {disciplines.length > 0 && <div class="hero-disciplines">
           {disciplines.map(d => <a href={`/modalidades/${d.slug}/`}>{d.name}</a>)}
         </div>}
       </div>
-      <div class:list={['sports-hero-art', data?.sectionImages.homepageHero && 'sports-hero-photo']}>
-        {data?.sectionImages.homepageHero ?
-          <img src={`/media/${data.sectionImages.homepageHero.id}/main`} alt={data.sectionImages.homepageHero.alt} fetchpriority="high" decoding="async" /> :
+      <div class:list={['sports-hero-art', heroImage && 'sports-hero-photo']}>
+        {movie&&<video class="hero-film" aria-label={movie.title} muted playsinline loop preload="none" poster={movie.posterUrl??undefined} data-file={movie.playbackUrl}></video>}
+        {heroImage ?
+          <img src={`/media/${heroImage.id}/main`} alt={heroImage.alt} fetchpriority="high" decoding="async" /> :
           <img src="/images/tradicao.webp" width="1536" height="1024" alt="Ilustração de um praticante de Kung Fu em uma paisagem de montanhas" fetchpriority="high" />}
       </div>
     </div>
@@ -56,12 +62,14 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
   {disciplines.length > 0 && <section class="section" id="turmas" aria-labelledby="home-modalities">
     <p class="eyebrow">Modalidades</p>
     <div class="section-title"><h2 id="home-modalities">Explore cada turma</h2>
-      <a href="/modalidades/">Todas as modalidades →</a>
+      <div class="public-actions"><a href="/comece-aqui/">Comece aqui →</a><a href="/modalidades/">Todas as modalidades →</a></div>
     </div>
-    <TrainingCards disciplines={disciplines} />
+    <TrainingCards disciplines={disciplines} kids={data?.gallery.find(g=>g.id===data?.editorial.find(e=>e.kind==="kids"&&e.photo)?.photo)}/>
+    {data?.editorial.some(e=>["article","timeline","story","tour"].includes(e.kind))&&<a class="button secondary" href="/revista/">Revista da escola →</a>}
   </section>}
 
-  {school && <section class="section sports-about" aria-labelledby="home-school">
+  {homeOrder.map(block=><>
+  {block==="about" && school && <section class="section sports-about" aria-labelledby="home-school">
     <div class="sports-about-art">
       {data?.sectionImages.aboutSchool ?
         <img src={`/media/${data.sectionImages.aboutSchool.id}/main`} alt={data.sectionImages.aboutSchool.alt} loading="lazy" /> :
@@ -73,23 +81,23 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
       <a class="button secondary" href="/sobre/">Conheça a escola ↗</a>
     </div>
   </section>}
-  {disciplines.some(item => item.benefits) && <section class="section" aria-labelledby="benefits-title">
+  {block==="benefits" && disciplines.some(item => item.benefits) && <section class="section" aria-labelledby="benefits-title">
     <h2 id="benefits-title">O que se constrói a cada treino</h2>
     <div class="cards">{disciplines.filter(item => item.benefits).map(item => <article class="empty"><h3>{item.name}</h3><p>{item.benefits}</p></article>)}</div>
   </section>}
 
-  {hasSchedule && <section class="section border" aria-labelledby="home-classes">
+  {block==="schedule" && hasSchedule && <section class="section border" aria-labelledby="home-classes">
     <h2 id="home-classes">Horários de treinamento</h2>
     <PublicSchedule schedule={schedule} />
     <a class="button secondary" href="/horarios/">Consultar horários</a>
   </section>}
 
-  {!!data?.instructors.length && <section class:list={['section border',{'faculty-text':data.instructors.length===1&&!data.instructors[0].photoMediaId}]} aria-labelledby="home-instructors">
+  {block==="team" && !!data?.instructors.length && <section class:list={['section border',{'faculty-text':data.instructors.length===1&&!data.instructors[0].photoMediaId}]} aria-labelledby="home-instructors">
     <h2 id="home-instructors">Aprenda com quem vive as artes marciais.</h2>
     <Faculty data={data} home/>
   </section>}
 
-  {gallery.length > 0 && <section class="section border moments" aria-labelledby="home-gallery">
+  {block==="gallery" && gallery.length > 0 && <section class="section border moments" aria-labelledby="home-gallery">
     <div class="moments-heading">
       <h2 id="home-gallery">Momentos da escola</h2>
       <a href="/galeria/">Ver galeria completa <ArrowRight size={18}/></a>
@@ -97,8 +105,8 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <PhotoGallery photos={gallery} layout="preview"/>
   </section>}
 
-  <VideoGallery videos={homepageVideos} compact />
-  {products.length > 0 && <section class="section border" aria-labelledby="home-store">
+  {block==="videos"&&<VideoGallery videos={homepageVideos} compact />}
+  {block==="store" && products.length > 0 && <section class="section border" aria-labelledby="home-store">
     <h2 id="home-store">Loja da escola</h2>
     <div class="cards">
       {products.map(product => <article class="empty">
@@ -110,6 +118,7 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
     <a class="button secondary" href="/loja/">Ver catálogo</a>
   </section>}
 
+  </>)}
   <CrossPromotion promotion={promotion} />
   <div class="section invitation-wrap">
     <section class="trial-banner" aria-labelledby="home-contact">
@@ -146,3 +155,22 @@ const homepageVideos = videos.filter(video => video.id !== promotion?.videoId).s
   .trial-links a { color:white; }
   @media(max-width:760px){ .trial-banner::before { background:#120f10aa; } .trial-links a { justify-content:center; width:100%; } }
 </style>
+
+<style>
+.sports-hero-art{position:relative}
+.hero-film{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.hero-film:not([src]){display:none}
+</style>
+<script>
+ document.addEventListener("astro:page-load",()=>{
+   const film=document.querySelector<HTMLVideoElement>(".hero-film");
+   const button=document.querySelector<HTMLButtonElement>("[data-film-toggle]");
+   if(!film||!button)return;
+   const play=()=>{film.muted=true;if(!film.src)film.src=film.dataset.file!;void film.play().catch(()=>film.removeAttribute("src"))};
+   film.onplaying=()=>button.textContent="Pausar vídeo";
+   film.onpause=()=>button.textContent="Reproduzir vídeo";
+   film.onerror=()=>{film.hidden=true;button.hidden=true};
+   button.onclick=()=>film.paused?play():film.pause();
+   if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!matchMedia("(max-width: 760px)").matches)play()
+ })
+</script>

@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import { liveContactSettings } from "../features/catalog/contacts";
+import {liveVisitSchedule} from "../features/catalog/live";
+export const prerender=false;
+Astro.response.headers.set("Cache-Control","private, no-store");
+Astro.response.headers.set("X-Robots-Tag","noindex");
+const [contact,schedule]=await Promise.all([liveContactSettings(),liveVisitSchedule()]);
+const settings=contact.state==="ready"?contact.data:null;
+const list=Astro.url.searchParams.get("lista")||"favoritos";
+---
+<BaseLayout title="Minha garagem | Guara Motors" description="Suas listas neste navegador." publicPath="/garagem/">
+<SiteHeader settings={settings}/>
+<main id="conteudo" class="market-wrap market-catalog">
+<div class="market-heading"><div><p class="market-label">Neste navegador</p><h1>Minha garagem</h1><p>Salvar um veículo não reserva o estoque. Confira a disponibilidade para visita em cada ficha.</p></div><a class="market-button market-outline" href="/veiculos/">Explorar estoque →</a></div>
+<nav class="gm-tools" aria-label="Listas pessoais">{Object.entries({favoritos:"Favoritos",comparar:"Comparar",visita:"Visita",recentes:"Recentes"}).map(([id,name])=><a href={`/garagem/?lista=${id}`} aria-current={list===id?"page":undefined}>{name} <span data-count={id}/></a>)}</nav>
+{list==="recentes"&&<div class="gm-tools gm-box"><button data-clear>Limpar histórico</button><button data-history>Desativar histórico</button></div>}
+{list==="comparar"&&<p>Compare até três veículos. As diferenças aparecem em destaque.</p>}
+<section class="gm-box" data-garage data-schedule={schedule?"on":undefined} aria-live="polite">Consultando estoque…</section>
+</main><SiteFooter settings={settings}/>
+</BaseLayout>

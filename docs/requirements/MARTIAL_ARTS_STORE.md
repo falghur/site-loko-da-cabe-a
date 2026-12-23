@@ -1,5 +1,9 @@
 # Loja Martial Arts
 
+## Integração com o caixa no GOAL 20
+
+O indicador da loja é a parcela das entradas registradas em cobranças do tipo loja. Não some novamente pedidos, vendas ou reservas. Confira a data de pagamento e a data de estorno separadamente. O pedido mantém o fluxo de retirada e as notificações já configuradas. Consulte [limites de cobertura do caixa](MARTIAL_ARTS_FINANCE.md).
+
 Acesse [a loja no painel local](http://admin.localhost:5173/martial-arts/store) e [a vitrine local](http://localhost:4322/loja/). A vitrine usa `MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID` e começa fechada. A escola precisa estar publicada para a vitrine abrir.
 
 ## Operação

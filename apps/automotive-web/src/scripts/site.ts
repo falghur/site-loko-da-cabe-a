@@ -24,6 +24,11 @@ onPage(() => {
   }
 
   document.querySelectorAll<HTMLFormElement>("[data-interest-form]").forEach((form) => {
+    const box=form.querySelector<HTMLFieldSetElement>("[data-trade]");
+    const toggle=form.querySelector<HTMLInputElement>("[name=requestTrade]");
+    function updateTrade(){if(toggle&&box)box.hidden=box.disabled=!toggle.checked}
+    toggle?.addEventListener("change",updateTrade);
+    form.addEventListener("reset",()=>queueMicrotask(updateTrade));
     const feedback = form.querySelector<HTMLElement>("[data-interest-feedback]");
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     form.addEventListener("submit", async (event) => {
@@ -34,12 +39,16 @@ onPage(() => {
       submit.disabled = true;
       try {
         const data = new FormData(form);
-        const payload = {
+        const photos=data.getAll("photos").filter((f):f is File=>f instanceof File&&f.size>0);
+        if(photos.length>2||photos.some(f=>f.size>300000))throw Error("Envie até duas fotos de até 300 kB cada.");
+        const trade=toggle?.checked?{category:data.get("tradeCategory"),model:data.get("tradeModel"),brand:data.get("tradeBrand"),year:Number(data.get("tradeYear")),mileage:Number(data.get("tradeMileage")),condition:data.get("condition"),
+          photos:await Promise.all(photos.map(async f=>{let bytes="";for(const b of new Uint8Array(await f.arrayBuffer()))bytes+=String.fromCharCode(b);return btoa(bytes)}))}:undefined;
+        const payload = {trade,
           submissionKey: String(data.get("submissionKey") ?? ""),
           vehicleSlug: String(data.get("vehicleSlug") ?? "") || null,
           upcomingArrivalId: String(data.get("upcomingArrivalId") ?? "") || null,
           name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""),
-          email: String(data.get("email") ?? "") || null, message: String(data.get("message") ?? "") || null,
+          email: String(data.get("email") ?? "") || null, message: (data.get("topic")?String(data.get("topic"))+" · ":"")+String(data.get("message") ?? "") || null,
           privacyAccepted: data.get("privacyAccepted") === "on", honeypot: String(data.get("honeypot") ?? ""),
         };
         const response = await fetch(form.action, {
@@ -96,7 +105,7 @@ onPage(() => {
       try {
         const payload = { submissionKey: String(data.get("submissionKey") ?? ""), name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""),
           email: String(data.get("email") ?? "") || null, purpose: String(data.get("purpose") ?? "other"), vehicleId: null,
-          vehicleSlug: String(data.get("vehicleSlug") ?? "") || null, upcomingArrivalId: String(data.get("upcomingArrivalId") ?? "") || null,
+          vehicleSlug: String(data.get("vehicleSlug") ?? "") || null, additional:data.getAll("additional"), upcomingArrivalId: String(data.get("upcomingArrivalId") ?? "") || null,
           desiredAt: instant.toISOString(), observations: String(data.get("observations") ?? "") || null,
           privacyAccepted: data.get("privacyAccepted") === "on", honeypot: String(data.get("honeypot") ?? "") };
         const response = await fetch(form.action, { method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",

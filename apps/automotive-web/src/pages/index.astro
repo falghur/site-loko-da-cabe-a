@@ -7,6 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Search from "../components/HomeSearch.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import Discovery from "../components/Discovery.astro";
 import Stock from "../components/HomeStock.astro";
 import { liveArrivals, liveInventory, liveTestimonials, liveVideos } from "../features/catalog/live";
 import { automotiveLogoUrl, brandingImageUrl, liveContactSettings } from "../features/catalog/contacts";
@@ -22,7 +23,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
 const stitch = isStitch(Astro.originPathname);
 const [inventory, contactResult, testimonials, promotion, arrivals, videos, recent] = await Promise.all([
   liveInventory.list({ featured: "true", sort: "availability", pageSize: stitch ? "100" : "3" }), liveContactSettings(), liveTestimonials(), livePromotion(), liveArrivals(), liveVideos({ placement: "homepage" }),
-  liveInventory.list({ sort: "recent", status: "available", pageSize: "6" }),
+  stitch?null:liveInventory.list({ sort: "recent", status: "available", pageSize: "6" }),
 ]);
 const contextualVideoIds = new Set([
   ...testimonials.map(({ videoId }) => videoId),
@@ -43,9 +44,9 @@ const featuredArrivals = arrivals.filter(({ featured }) => featured).slice(0, 3)
 const branding = commercialSettings?.branding;
 const name = commercialSettings?.commercialName ?? siteIdentity.name;
 const featuredVehicles = inventory.state === "ready" ? inventory.data.items.filter(({ status }) => status !== "sold") : [];
-const recentVehicles = recent.state === "ready" ? recent.data.items
+const recentVehicles = recent?.state === "ready" ? recent.data.items
   .filter(({ slug, status }) => status !== "sold" && !featuredVehicles.some(vehicle => vehicle.slug === slug)).slice(0, 3) : [];
-const stock = stitch ? [...featuredVehicles, ...recentVehicles].filter(v => !v.demonstration) : [];
+const stock = stitch ? featuredVehicles.filter(v => !v.demonstration) : [];
 const showroom = stock.slice(0, Math.max(6, stock.filter(vehicle => vehicle.featured).length));
 if (inventory.state === "unavailable") Astro.response.status = 503;
 ---
@@ -86,6 +87,7 @@ if (inventory.state === "unavailable") Astro.response.status = 503;
       <Search />
     </details> : <Search />}
     {!stitch && <Stock vehicles={[...featuredVehicles, ...recentVehicles].slice(0,4)} unavailable={inventory.state === "unavailable"} />}
+    <Discovery/>
     {stitch && homepageVideos.length > 0 && <div class="market-wrap stitch-video"><VideoGallery videos={homepageVideos} compact brandPoster={darkLogoUrl} brandName={name} heading="Veja de perto" /></div>}
 
     <section class="market-wrap market-section market-services" aria-label="Serviços">

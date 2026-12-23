@@ -1,0 +1,28 @@
+---
+import Base from "../layouts/Base.astro";
+import PageIntro from "../components/PageIntro.astro";
+import Editorial from "../components/Editorial.astro";
+import PublicSchedule from "../components/PublicSchedule.astro";
+import Belts from "../components/Belts.astro";
+import {loadContent} from "../lib/live";
+const result=await loadContent();
+const data=result.state==="ready"?result.data:null;
+const kung=data?.disciplines.find(item=>/shen[-_ ]?zhen/i.test(item.slug));
+const schedule=data?.schedule.filter(s=>s.disciplineId===kung?.id&&/infantil|kids/i.test(s.class))??[];
+const faculty=data?.instructors.filter(i=>i.classIds?.some(id=>schedule.some(s=>s.classId===id)))??[];
+if(!kung)Astro.response.status=data?404:503;
+Astro.response.headers.set("Cache-Control","no-store");
+---
+<Base title="Kung Fu Infantil" description="Informações para responsáveis sobre o Kung Fu Infantil." school={data?.school}>
+<PageIntro label="Para responsáveis" title="Kung Fu Infantil" description={kung?.summary||"Consulte a escola sobre a turma infantil."}>
+ {kung&&data&&<>
+ <Editorial data={data} items={data.editorial.filter(e=>e.kind==="kids")}/>
+ <section class="school-panel"><h2>Turma infantil</h2>
+ {faculty.map(i=><p>{i.teachingTitle} {i.name} · {i.graduation}</p>)}
+ <PublicSchedule schedule={schedule} trials={data.school?.experimentalEnabled}/>
+ <details><summary>Qual é a faixa etária?</summary><p>Confirme com a escola a disponibilidade para a idade da criança.</p></details>
+ <details><summary>Como acompanhar as aulas?</summary><p>Responsáveis autorizados podem consultar a frequência e a evolução no Portal.</p></details>
+ <div class="public-actions"><a href="/portal/">Portal dos responsáveis →</a><a href="/sobre/">Conhecer a escola →</a><a href="/contato/">Contato →</a></div>
+ </section><Belts data={data} id={kung.id}/>
+ </>}
+</PageIntro></Base>

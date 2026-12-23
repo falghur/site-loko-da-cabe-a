@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigationType, useSearchParams } from "react-router-dom";
 import { Button, Loading, PageHeading } from "../../../components/ui";
 import { publications, statuses, type Entry, type Vehicle } from "./api";
+import { Discovery } from "./records";
 import { useInventory } from "./context";
 import { date, formatPrice, parsePrice } from "./format";
 import { Badges, PageButtons, Picker, Problem } from "./ui";
@@ -67,6 +68,7 @@ export function InventoryList() {
   return <div className="stock-page inventory-reference">
     <PageHeading title="Estoque de veículos" description="Consulte e gerencie o estoque da organização ativa."
       actions={allowed("vehicles.create") && <Link className="button primary" to={base + "/new"}><Plus size={18} /> Novo veículo</Link>} />
+    {allowed("editorial.manage")&&<Discovery/>}
     <InventoryFilters query={query} apply={apply} categories={categories.data ?? []}
       reset={() => { setFilterError(""); if (params.size) setParams({}); }} />
     {filterError && <div className="error" role="alert">{filterError}</div>}

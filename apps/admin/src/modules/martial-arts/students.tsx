@@ -312,6 +312,7 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
           </dl>
         {canReadEmergency && emergency.isPending ? <Loading>Carregando contato de emergência…</Loading> : emergency.isError ? <Feedback title="Contato de emergência indisponível" error/> : null}
         {canReadSensitive && observations.isPending ? <Loading>Carregando observações privadas…</Loading> : observations.isError ? <Feedback title="Observações privadas indisponíveis" error/> : null}
+        {canWriteSensitive&&<Portrait csrf={user.csrf} key={selected} org={org.id} student={detail.data.student.id} guardians={detail.data.guardians.filter(g=>g.authorizedContact)}/>}
         {editingId === selected && org.permissions.includes("martial_arts.students.manage") &&
           <Modal drawer title="Editar aluno" close={() => setEditingId("")} busy={saving}>
           <StudentForm onBusy={setSaving} key={`${selected}:${detail.data.student.revision}:${emergency.data?.revision??0}:${observations.data?.revision??0}`} org={org} user={user} initial={{
@@ -362,6 +363,7 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
         {org.permissions.includes("martial_arts.students.manage") && <Link className="button" to="/martial-arts/students/import">Importar alunos</Link>}
         {org.permissions.includes("martial_arts.students.read") && <Link className="button" to="/martial-arts/students/registrations">Inscrições recebidas</Link>}
       </div>
+      {org.permissions.includes("martial_arts.students.read") && org.permissions.includes("martial_arts.classes.read") && <Birthdays key={org.id} org={org.id}/>}
       <SchoolSearch value={search} onChange={(value) => { setSearch(value); setPage(1); }}/>
       {list.isPending ? <Loading>Carregando alunos…</Loading> : list.isError ? <Feedback title="Alunos indisponíveis" error/> : <>
         {list.data.items.length ? <>
@@ -381,4 +383,53 @@ export function StudentsPage({ org, user }: { org: Organization; user: Identity 
       <StudentImportHistory org={org} user={user}/>
     </>}
   </div>;
+}
+
+function Birthdays({org}:{org:string}){
+ const [open,setOpen]=useState(false),[group,filter]=useState("");
+ const query=useQuery({queryKey:["birthdays",org],enabled:open,queryFn:async()=>{
+   const result=await adminRequest(`/admin/martial-arts/${org}/birthdays`);
+   if(!result.ok)throw new Error("Consulta indisponível");
+   return z.array(z.object({id:z.string(),name:z.string(),day:z.string(),classes:z.array(z.string())})).parse(await result.json());
+ }});
+ const list=query.data??[];
+ return <details className="school-panel" onToggle={e=>setOpen(e.currentTarget.open)}><summary>Aniversariantes adultos · próximos 30 dias</summary>
+ {query.isError?<p role="alert">Consulta indisponível.</p>:query.isPending?<Loading>Consultando…</Loading>:<>
+ <label>Turma<select value={group} onChange={e=>filter(e.currentTarget.value)}><option value="">Todas</option>{[...new Set(list.flatMap(s=>s.classes))].map(c=><option key={c}>{c}</option>)}</select></label>
+ {list.filter(s=>!group||s.classes.includes(group)).map(s=><p key={s.id}>{s.day} · <Link to={"/martial-arts/students/"+s.id}>{s.name}</Link></p>)}
+ {!list.length && <p>Nenhum aniversário neste período.</p>}</>}</details>
+}
+
+function Portrait({student,org,guardians,csrf}:{csrf:string;student:string;org:string;guardians:{id:string;name:string}[]}){
+ const url=`/admin/martial-arts/${org}/students/${student}/portrait`;
+ const [busy,wait]=useState(false),[notice,say]=useState("");
+ const q=useQuery({queryKey:["portrait",org,student],queryFn:async()=>z.object({revision:z.number(),minor:z.boolean(),present:z.boolean()}).parse(await(await adminRequest(url)).json())});
+ async function change(action:string,form?:HTMLFormElement){
+   wait(true);say("");
+   try{
+     const data=new FormData(form),file=data.get("photo");
+     let extras={};
+     if(form&&file instanceof File){
+       if(file.size>500000)throw Error("Use uma imagem de até 500 KB.");
+       const image=await new Promise<string>((resolve,reject)=>{
+         const reader=new FileReader();reader.onerror=()=>reject(Error("Falha na leitura."));
+         reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.readAsDataURL(file);
+       });
+       extras={image,guardianId:data.get("guardian")||null,consent:data.has("consent")};
+     }
+     await adminRequest(url,{method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify({action,...extras,revision:q.data?.revision})});
+     form?.reset();await q.refetch();say("Carteirinha atualizada.");
+   }catch(e){say(e instanceof Error?e.message:"Falha na atualização.")}
+   finally{wait(false)}
+ }
+ return <details className="school-panel"><summary>Foto privada da carteirinha · opcional</summary>
+ {q.data?<><p>{q.data.present?"Foto cadastrada":"Sem foto"}. A imagem só aparece na carteirinha autorizada. Uma cópia já exportada não pode ser recolhida.</p>
+ <form className="stock-form" onSubmit={e=>{e.preventDefault();void change("authorize",e.currentTarget)}}>
+ <label>Foto de até 500 KB<input required name="photo" type="file" accept="image/jpeg,image/png,image/webp"/></label>
+ {q.data.minor&&<label>Responsável que autorizou<select name="guardian" required><option value="">Selecione</option>{guardians.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
+ <label><input role="switch" type="checkbox" required name="consent"/>Conferi a autorização específica {q.data.minor?"do responsável legal":"do titular"} para uso desta foto na carteirinha e no PDF.</label>
+ <button className="button" disabled={busy}>{q.data.present?"Substituir foto":"Salvar foto"}</button></form>
+ {q.data.present&&<div className="stock-actions"><button disabled={busy} onClick={()=>void change("remove")}>Remover foto</button>
+ <button disabled={busy} onClick={()=>void change("revoke")}>Revogar autorização</button></div>}</>:<p>{q.isError?"Foto indisponível.":"Consultando…"}</p>}
+ <p role="status">{notice}</p></details>
 }

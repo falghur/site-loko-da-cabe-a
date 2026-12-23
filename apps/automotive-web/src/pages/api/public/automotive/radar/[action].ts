@@ -14,7 +14,7 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
     request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
     return reply(403, "Solicitação inválida.");
 
-  const path = params.action === "register" ? "" : params.action === "cancel" ? "/cancel" : null;
+  const path = params.action === "register" ? "" : params.action==="manage"?"/manage":params.action === "cancel" ? "/cancel" : null;
   if (path === null) return reply(404, "Operação inválida.");
   const reader = request.body?.getReader();
   if (!reader) return reply(400, "Formulário vazio.");

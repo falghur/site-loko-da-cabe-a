@@ -1,3 +1,6 @@
+import {studentInput} from "../training-library/community.js";
+import {CurricularAssessments} from "../academic-assessments/curricular.js";
+import {Curricula} from "../training-library/curricula.js";
 import {
   ArgumentsHost, BadRequestException, Body, Catch, Controller, ForbiddenException, Get, Header, HttpCode,
   HttpException, Inject, NotFoundException, Param, Post, Put, Query, Req, Res, UseFilters,
@@ -12,7 +15,7 @@ import { parse } from "../../automotive/inventory/contracts.js";
 import { uuid } from "../content/contracts.js";
 import { PortalAccess } from "./access.service.js";
 import { PortalAuth } from "./auth.service.js";
-import { PortalAnnouncements, announcementAudienceInput, announcementSettingsInput } from "./announcements.service.js";
+import { experienceInput, PortalAnnouncements, announcementAudienceInput, announcementSettingsInput } from "./announcements.service.js";
 import { z } from "zod";
 import { PortalPush, deviceInput, pushSettingsInput, removeInput } from "./push/service.js";
 import { TrainingLibrary } from "../training-library/service.js";
@@ -90,10 +93,22 @@ export class AdminPortalAccessController {
     return this.push.saveSettings(org, readJson(pushSettingsInput, body));
   }
 
+  @Get("feedback") @Header("Cache-Control","no-store, private")
+  async feedback(@Req() req:AuthRequest,@Param("organizationId") raw:string){
+    const org=parse(uuid,raw);
+    await this.access.authorize(req,org,"martial_arts.portal.manage");
+    return this.announcements.feedback(org);
+  }
+  @Post("feedback") @Header("Cache-Control","no-store, private")
+  async review(@Req() req:AuthRequest,@Param("organizationId") raw:string,@Body() body:unknown){
+    const org=parse(uuid,raw);
+    const actor=await this.access.authorize(req,org,"martial_arts.portal.manage",true);
+    return this.announcements.review(org,parse(z.strictObject({id:uuid}),body).id,actor);
+  }
   @Get("announcements") @Header("Cache-Control", "no-store, private")
   async announcementsList(@Req() request: AuthRequest, @Param("organizationId") raw: string) {
     const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
-    return this.announcements.list(org);
+    return this.announcements.list(org, (await this.access.notificationPermissions(request,org)).includes("martial_arts.charges.read"));
   }
 
   @Get("announcements/audience-options") @Header("Cache-Control", "no-store, private")
@@ -105,26 +120,35 @@ export class AdminPortalAccessController {
   @Post("announcements/preview") @Header("Cache-Control", "no-store, private")
   async announcementsPreview(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
     const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage");
-    return this.announcements.preview(org, readJson(announcementAudienceInput, body));
+    return this.announcements.preview(org, readJson(announcementAudienceInput, body), (await this.access.notificationPermissions(request,org)).includes("martial_arts.charges.read"));
   }
 
   @Post("announcements") @Header("Cache-Control", "no-store, private")
   async announcementCreate(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Body() body: unknown) {
     const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
-    return this.announcements.save(org, actor, null, body);
+    return this.announcements.save(org, actor, null, body, (await this.access.notificationPermissions(request,org)).includes("martial_arts.charges.read"));
   }
 
   @Put("announcements/:announcementId") @Header("Cache-Control", "no-store, private")
   async announcementUpdate(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("announcementId") rawId: string, @Body() body: unknown) {
     const org = parse(uuid, raw); const actor = await this.access.authorize(request, org, "martial_arts.portal.manage", true);
-    return this.announcements.save(org, actor, parse(uuid, rawId), body);
+    return this.announcements.save(org, actor, parse(uuid, rawId), body, (await this.access.notificationPermissions(request,org)).includes("martial_arts.charges.read"));
+  }
+
+  @Post("announcements/:announcementId/contact") @Header("Cache-Control","no-store, private")
+  async openManualContact(@Req() request:AuthRequest,@Param("organizationId") raw:string,@Param("announcementId") id:string,@Body() body:unknown){
+    const org=parse(uuid,raw);
+    const actor=await this.access.authorize(request,org,"martial_arts.portal.manage",true);
+    await this.access.authorize(request,org,"martial_arts.students.read");
+    const {revision}=readJson(z.strictObject({revision:z.number().int().positive()}),body);
+    return this.announcements.manualContact(org,parse(uuid,id),actor,revision);
   }
 
   @Post("announcements/:announcementId/publish") @Header("Cache-Control", "no-store, private")
   async announcementPublish(@Req() request: AuthRequest, @Param("organizationId") raw: string, @Param("announcementId") rawId: string, @Body() body: unknown) {
     const org = parse(uuid, raw); await this.access.authorize(request, org, "martial_arts.portal.manage", true);
     const input = readJson(z.object({ revision: z.number().int().positive() }), body);
-    return this.announcements.publish(org, parse(uuid, rawId), input.revision);
+    return this.announcements.publish(org, parse(uuid, rawId), input.revision, (await this.access.notificationPermissions(request,org)).includes("martial_arts.charges.read"));
   }
 
   @Post("announcements/:announcementId/archive") @Header("Cache-Control", "no-store, private")
@@ -255,6 +279,8 @@ export class PublicStudentCardController {
 @UseFilters(PortalErrors)
 export class PortalController {
   constructor(@Inject(PortalAuth) private readonly auth: PortalAuth, @Inject(PortalAnnouncements) private readonly announcements: PortalAnnouncements,
+    @Inject(CurricularAssessments) private readonly curricularAssessments: CurricularAssessments,
+    @Inject(Curricula) private readonly curricula: Curricula,
     @Inject(TrainingLibrary) private readonly trainingLibrary: TrainingLibrary,
     @Inject(TrainingRoutines) private readonly trainingRoutines: TrainingRoutines, @Inject(PortalPush) private readonly push: PortalPush) {}
 
@@ -289,10 +315,22 @@ export class PortalController {
     return { organizationId: await this.auth.organizationId(), studentId, dependent, userId: row.userId };
   }
 
+  @Get("curricula/:studentId") @Header("Cache-Control","private,no-store")
+  async curriculum(@Req() request: AuthRequest,@Param("studentId") raw:string) {
+    const {organizationId,studentId,userId}=await this.libraryStudent(request,raw);
+    return {technical:await this.curricularAssessments.summary(organizationId,studentId),...await this.curricula.portal(organizationId,studentId,userId),canRecord:await this.auth.isStudentAccount(userId,studentId)};
+  }
+  @Post("curricula/:studentId/:plan/:item")
+  async consult(@Req() request: AuthRequest,@Param("studentId") raw:string,@Param("plan") id:string,@Param("item") item:string){
+    const {organizationId,studentId,actor}=await this.trainingRoutineActor(request,raw);
+    return this.curricula.view(organizationId,studentId,actor,parse(uuid,id),parse(uuid,item));
+  }
+
   @Get("training-library/:studentId") @Header("Cache-Control", "no-store, private")
   async trainingLibraryList(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
     const { organizationId, studentId, dependent, userId } = await this.libraryStudent(request, rawId);
-    return this.trainingLibrary.listForStudent(organizationId, userId, studentId, dependent.academicAccess);
+    const data=await this.trainingLibrary.listForStudent(organizationId,userId,studentId,dependent.academicAccess);
+    return {...data,study:await this.trainingLibrary.studyList(organizationId,studentId,"material",data.items.map(i=>i.id))};
   }
 
   @Get("training-library/:studentId/materials/:materialId/assets/:assetId/:kind") @Header("Cache-Control", "no-store, private")
@@ -321,7 +359,32 @@ export class PortalController {
   async trainingRoutinesList(@Req() request: AuthRequest, @Param("studentId") rawId: string) {
     const { organizationId, studentId, dependent, userId } = await this.libraryStudent(request, rawId);
     const canRecord = await this.auth.isStudentAccount(userId, studentId);
-    return this.trainingRoutines.portalData(organizationId, studentId, dependent.academicAccess, canRecord);
+    const data=await this.trainingRoutines.portalData(organizationId,studentId,dependent.academicAccess,canRecord);
+    return {...data,study:await this.trainingLibrary.studyList(organizationId,studentId,"routine",data.routines.map(i=>String(i.id)))};
+  }
+
+  @Post("study/:studentId/:material") @Header("Cache-Control","no-store, private")
+  async interact(@Req() request:AuthRequest,@Param("studentId") raw:string,@Param("material") id:string,@Body() body:unknown){
+    const {organizationId,studentId,actor}=await this.trainingRoutineActor(request,raw);
+    return this.trainingLibrary.studentInteraction(organizationId,parse(uuid,id),studentId,actor,parse(studentInput,body));
+  }
+  @Post("experience/:studentId") @Header("Cache-Control","no-store, private")
+  async experience(@Req() request:AuthRequest,@Param("studentId") raw:string,@Body() body:unknown){
+    const {organizationId,studentId,actor}=await this.trainingRoutineActor(request,raw);
+    return this.announcements.experience(organizationId,studentId,actor,parse(experienceInput,body));
+  }
+  @Post("referrals/:studentId") @Header("Cache-Control","no-store, private")
+  async referral(@Req() request:AuthRequest,@Param("studentId") raw:string,@Body() body:unknown){
+    const {organizationId,studentId}=await this.trainingRoutineActor(request,raw);
+    return this.trainingLibrary.referral(organizationId,studentId,parse(z.strictObject({action:z.enum(["get","create","revoke"])}),body).action);
+  }
+  @Post("study/:studentId") @Header("Cache-Control","no-store, private")
+  async study(@Req() request:AuthRequest,@Param("studentId") raw:string,@Body() body:unknown){
+    const {organizationId,studentId,actor}=await this.trainingRoutineActor(request,raw);
+    const {kind,id,action}=parse(z.object({kind:z.enum(["material","routine"]),id:uuid,action:z.enum(["visit","save","remove"])}),body);
+    if(kind==="material")await this.trainingLibrary.readForStudent(organizationId,actor,studentId,true,id);
+    else if(!(await this.trainingRoutines.portalData(organizationId,studentId,true,true)).routines.some(r=>r.id===id))throw new NotFoundException();
+    return this.trainingLibrary.studyAction(organizationId,studentId,kind,id,action);
   }
 
   private async trainingRoutineActor(request: AuthRequest, rawId: string) {
@@ -333,6 +396,14 @@ export class PortalController {
     if (!dependent?.academicAccess) throw new NotFoundException("Rotina não encontrada.");
     if (!await this.auth.isStudentAccount(row.userId, studentId)) throw new ForbiddenException("Somente o aluno pode registrar a própria prática.");
     return { organizationId: await this.auth.organizationId(), studentId, actor: row.userId };
+  }
+
+  @Post("training-library/:studentId/materials/:materialId/progress/:assetId") @Header("Cache-Control","no-store, private")
+  async playback(@Req() request:AuthRequest,@Param("studentId") raw:string,@Param("materialId") material:string,
+    @Param("assetId") asset:string,@Body() body:unknown){
+    const {organizationId,studentId}=await this.trainingRoutineActor(request,raw);
+    const {seconds}=readJson(z.strictObject({seconds:z.number().int().min(0).max(300)}),body);
+    return this.trainingLibrary.savePlayback(organizationId,studentId,parse(uuid,material),parse(uuid,asset),seconds);
   }
 
   @Post("training-routines/:studentId/sessions") @Header("Cache-Control", "no-store, private")

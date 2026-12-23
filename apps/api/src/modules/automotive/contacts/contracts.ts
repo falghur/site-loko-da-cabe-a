@@ -30,6 +30,7 @@ export const settingsInput = z.strictObject({
 });
 
 export const publicLeadInput = z.strictObject({
+  trade:z.strictObject({brand:z.string().trim().min(1).max(80),model:z.string().trim().min(1).max(100),category:z.enum(["car","motorcycle","other"]),year:z.number().int().min(1886).max(new Date().getFullYear()+2),mileage:z.number().int().min(0).max(2147483647),condition:z.string().trim().min(1).max(800),photos:z.array(z.string().max(400000).base64()).max(2)}).optional(),
   organizationId: z.string().uuid(), submissionKey: z.string().uuid(), vehicleSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120).nullable(),
   upcomingArrivalId: z.string().uuid().nullable().optional().default(null),
   name: z.string().trim().min(1).max(120), phone: phoneInput, email: email, message: optionalText(2000),

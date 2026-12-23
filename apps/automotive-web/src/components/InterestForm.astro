@@ -1,4 +1,5 @@
 ---
+import {discovery} from "../features/catalog/live";
 import { isStitch } from "../features/storefront/stitch";
 import type { PublicCommercialSettings } from "../features/catalog/contacts";
 interface Props {
@@ -16,6 +17,7 @@ function initialMessage() {
   return `Tenho interesse no ${vehicle.name}. Gostaria de mais informações.`;
 }
 const submissionKey = crypto.randomUUID();
+const trade=!upcomingArrival&&vehicle?.status!=="sold"&&(await discovery()).trade;
 const titleId = upcomingArrival ? `interest-title-${upcomingArrival.id}` : "interest-title";
 ---
 
@@ -31,6 +33,21 @@ const titleId = upcomingArrival ? `interest-title-${upcomingArrival.id}` : "inte
     <label class="field">WhatsApp ou telefone <span>Informe DDD e número.</span>
       <input class="form-control" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="(42) 99999-9999" required /></label>
     <label class="field">E-mail (opcional)<input class="form-control" name="email" type="email" autocomplete="email" maxlength="254" /></label>
+    {vehicle&&<label class="field">Assunto<select class="form-control" name="topic">
+      {(vehicle.status==="sold"?["Veículos semelhantes"]:["Disponibilidade","Informações adicionais","Fotografias e vídeos","Visita presencial","Veículos semelhantes"]).map(item=><option>{item}</option>)}
+    </select></label>}
+    {trade&&<div class="interest-privacy"><label><input type="checkbox" name="requestTrade"/> Quero oferecer um usado na troca</label></div>}
+    {trade&&<fieldset data-trade disabled hidden class="gm-box">
+    <legend>Seu usado na troca</legend>
+    <p>O pedido não garante avaliação ou aceitação. Evite placas, documentos, rostos e dados pessoais nas imagens.</p>
+    <label class="field">Categoria<select class="form-control" name="tradeCategory"><option value="car">Carro</option><option value="motorcycle">Moto</option><option value="other">Outro</option></select></label>
+    <label class="field">Marca<input name="tradeBrand" class="form-control" required maxlength="80"/></label>
+    <label class="field">Modelo<input name="tradeModel" class="form-control" required maxlength="100"/></label>
+    <label class="field">Ano<input name="tradeYear" class="form-control" type="number" min="1886" required/></label>
+    <label class="field">Quilometragem<input name="tradeMileage" class="form-control" type="number" min="0" required/></label>
+    <label class="field">Conservação<textarea class="form-control" name="condition" maxlength="800" required/></label>
+    <label class="field">Até duas fotos privadas (300 kB cada)<input type="file" name="photos" accept="image/jpeg,image/webp,image/png" multiple/></label>
+    </fieldset>}
     <label class="field">Mensagem (opcional)<textarea class="form-control" name="message" maxlength="2000" rows="4">{initialMessage()}</textarea></label>
     <label class="interest-honeypot" aria-hidden="true">Não preencher<input name="honeypot" tabindex="-1" autocomplete="off" /></label>
     <label class="interest-privacy"><input type="checkbox" name="privacyAccepted" required />

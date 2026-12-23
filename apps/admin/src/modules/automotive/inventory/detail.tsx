@@ -5,6 +5,8 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { Button, Loading } from "../../../components/ui";
 import { ApiError } from "../../../lib/auth-api";
 import { fuels, publications, statuses, transmissions, type Status, type Vehicle, type VehicleAction } from "./api";
+import {Costs} from "./operations";
+import { Showroom } from "./records";
 import { useInventory } from "./context";
 import { date, formatPrice } from "./format";
 import { blockers, VehicleForm } from "./form";
@@ -107,6 +109,8 @@ function VehicleDetail({ entry }: { entry: Vehicle }) {
     <Suspense fallback={<Loading>Carregando galeria…</Loading>}><VehicleGallery vehicle={entry} /></Suspense>
     <div id="videos" className="automotive-form-target"><VehicleVideosPanel organization={organization} user={user} vehicleId={entry.id} canManage={allowed("videos.manage") && !entry.archivedAt} /></div>
     {allowed("leads.read") && <VehicleLeadsPanel organization={organization} vehicleId={entry.id} />}
+    <Showroom entry={entry}/>
+    {allowed("costs.manage")&&<Costs id={entry.id}/>}
     <SocialLinksPanel vehicleId={entry.id} revision={entry.revision} disabled={!!entry.archivedAt} />
     <section className="stock-section"><h2>Dados do veículo</h2>
       <dl className="stock-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>

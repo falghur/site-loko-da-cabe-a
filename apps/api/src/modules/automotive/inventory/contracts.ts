@@ -47,7 +47,7 @@ export const publicBodyTypes = {
   conversivel: ["conversível", "conversivel", "cabriolet"], minivan: ["minivan"], van: ["van"], utilitario: ["utilitário", "utilitario"],
 } as const;
 const publicBodyType = z.enum(Object.keys(publicBodyTypes) as [keyof typeof publicBodyTypes, ...(keyof typeof publicBodyTypes)[]]);
-export const publicList = z.strictObject({ ...filters, organization: uuid, bodyType: publicBodyType.optional(), featured: boolQuery.optional(), brand: text(100).optional(), model: text(100).optional() })
+export const publicList = z.strictObject({ ...filters, organization: uuid, onsite:boolQuery.optional(), reduced:boolQuery.optional(), newly:boolQuery.optional(), collection:uuid.optional(), transmission:vehicleFields.shape.transmission.unwrap().unwrap().optional(), fuel:vehicleFields.shape.fuel.unwrap().unwrap().optional(), bodyType: publicBodyType.optional(), featured: boolQuery.optional(), brand: text(100).optional(), model: text(100).optional() })
   .refine((value) => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice);
 export const adminList = z.strictObject({
   ...filters, brandId: uuid.optional(), modelId: uuid.optional(),

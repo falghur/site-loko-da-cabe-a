@@ -49,6 +49,17 @@ export class SchoolAccess {
     if (!rows.length) throw new ForbiddenException('Acesso não autorizado.');
     return row.user_id;
   }
+  async assignedTrainingClasses(org:string,actor:string){
+    const {rows}=await this.database.connections.martialArts.db.execute<{classId:string;disciplineId:string;instructorId:string}>(sql`
+      SELECT c.id AS "classId",c.discipline_id AS "disciplineId",i.id AS "instructorId"
+      FROM platform.instructors i
+      JOIN platform.class_instructors ci ON ci.organization_id=i.organization_id AND ci.instructor_id=i.id
+      JOIN platform.classes c ON c.organization_id=i.organization_id AND c.id=ci.class_id AND c.active
+      JOIN platform.instructor_disciplines link ON link.organization_id=i.organization_id AND link.instructor_id=i.id AND link.discipline_id=c.discipline_id
+      JOIN platform.disciplines d ON d.organization_id=i.organization_id AND d.id=c.discipline_id AND d.active
+      WHERE i.organization_id=${org} AND i.platform_user_id=${actor} AND i.active`);
+    return rows;
+  }
   async isSchool(organizationId: string) {
     const { rows } = await this.database.connections.core.db.execute(sql`SELECT 1 FROM platform.organizations WHERE id=${organizationId} AND kind='martial_arts'`);
     return rows.length > 0;

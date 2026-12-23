@@ -1,6 +1,6 @@
 import { decryptAssessment, encryptAssessment, requireAssessmentKey } from '../assessments/crypto.js';
 
-export type StudentPrivateField = 'emergency_contact' | 'observations';
+export type StudentPrivateField = 'emergency_contact' | 'observations' | 'portrait';
 
 export function studentPrivateScope(organizationId: string, studentId: string, field: StudentPrivateField) {
   return `martial-student:${organizationId}:${studentId}:${field}:v1`;

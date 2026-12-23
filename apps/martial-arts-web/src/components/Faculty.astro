@@ -32,6 +32,7 @@ const excerpt = (value:string) => value.length > 235 ? value.slice(0,232).replac
           {brief && <p>{excerpt(brief)}</p>}
           <a class="more" href={'/professores/#perfil-'+person.id}>Conhecer professor <ArrowRight size={17}/></a>
         </> : <>
+          {data.editorial.filter(e=>e.facultyId===person.id).map(e=><a class="more" href={"#post-"+e.id}>{e.title} <ArrowRight size={17}/></a>)}
           {person.biography && <p>{person.biography}</p>}
           {person.graduation && <p><strong>Graduação</strong>{person.graduation}</p>}
           {person.qualifications && <p><strong>Qualificações</strong>{person.qualifications}</p>}

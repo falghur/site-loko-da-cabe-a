@@ -1,6 +1,8 @@
 ---
 import { browserPhoto } from "../features/catalog/photo-path";
 import type { LiveVehicle } from "../features/catalog/live";
+import VisitState from "./VisitState.astro";
+import GarageActions from "./GarageActions.astro";
 import VehiclePrice from "./VehiclePrice.astro";
 import type { PublicVehicle } from "../features/catalog/vehicle";
 import { bodyTypeLabels, vehiclePath, vehicleSpecs } from "../features/catalog/presentation";
@@ -42,6 +44,8 @@ const specs = vehicleSpecs(vehicle);
       </ul>
     )}
     <VehiclePrice vehicle={vehicle} />
+    {live&&<VisitState vehicle={vehicle}/>}
+    <GarageActions slug={vehicle.slug} sold={vehicle.status==="sold"} />
     {isCatalogCard && <span class="vehicle-body-type">{live ? ({ car: "Carro", motorcycle: "Moto" }[vehicle.category] ?? "Veículo") : bodyTypeLabels[vehicle.bodyType]}</span>}
     {market && <a class="market-button market-outline market-card-link" href={vehiclePath(vehicle.slug)} aria-label={`Ver detalhes de ${vehicle.brand} ${vehicle.model}`}>Ver detalhes <span aria-hidden="true">↗</span></a>}
   </div>

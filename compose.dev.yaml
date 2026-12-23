@@ -138,6 +138,11 @@ services:
       - ./infra/demo-data:/workspace/infra/demo-data
       - ./apps/api/src:/workspace/apps/api/src:ro
       - ./apps/api/scripts:/workspace/apps/api/scripts:ro
+  portal-browser:
+    networks: [database-test, pdf-scanning]
+    volumes:
+      - clamav-signatures:/var/lib/clamav:ro
+
   pdf-scan-test:
     extends:
       service: db-test

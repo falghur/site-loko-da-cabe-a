@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { DatabaseService } from "../../../core/database/database.service.js";
 import { lockRadar, reconcileVehicleRadar } from "../radar/persistence.js";
 import { VehicleMedia } from "../media/service.js";
+import {current as latestRecord,append,showroomJoin,visitReady,reduction,publicRoom,collectionMatch} from "../commercial/records.js";
 import { publicBodyTypes } from "./contracts.js";
 import type { dashboardFilters, adminList, publicList, draft, patch, commercialStatus, vehicleFields } from "./contracts.js";
 import { conditions, databaseError, missing, pageResult, searchValue, type Fragment } from "./sql.js";
@@ -109,6 +110,13 @@ export class Vehicles {
       const parts = [sql`v.organization_id=${org}`];
       if (isPublic) parts.push(visible);
       if ("featured" in query && query.featured !== undefined) parts.push(sql`v.featured=${query.featured}`);
+      if ("onsite" in query&&query.onsite) parts.push(visitReady);
+      if ("reduced" in query&&query.reduced) parts.push(reduction);
+      if ("newly" in query&&query.newly) parts.push(sql`v.commercial_status='available' AND v.published_at>=now()-(
+        SELECT (payload->>'days')::integer FROM platform.commercial_current WHERE organization_id=v.organization_id AND kind='settings' AND id=v.organization_id)*interval '1 day'`);
+      if ("collection" in query&&query.collection) parts.push(sql`EXISTS(SELECT 1 FROM platform.commercial_current col WHERE col.organization_id=v.organization_id AND col.kind='collection' AND col.id=${query.collection} AND col.payload->>'published'='true' AND ${collectionMatch})`);
+      if ("fuel" in query && query.fuel) parts.push(sql`v.fuel=${query.fuel}`);
+      if ("transmission" in query && query.transmission) parts.push(sql`v.transmission=${query.transmission}`);
       if (query.category) parts.push(sql`v.category_key=${query.category}`);
       if (query.status) parts.push(sql`v.commercial_status=${query.status}`);
       if (query.minPrice !== undefined) parts.push(sql`v.price_cents>=${query.minPrice}`);
@@ -138,7 +146,7 @@ export class Vehicles {
       }[query.sort ?? (isPublic ? "availability" : "recent")];
       const { rows } = await this.db.execute(sql`
         SELECT ${isPublic ? this.publicProjection() : this.adminDetails()}
-        FROM platform.vehicles v ${catalogJoins} ${isPublic ? this.coverJoin() : sql``}
+        FROM platform.vehicles v ${catalogJoins} ${isPublic ? this.coverJoin() : sql``} ${isPublic?showroomJoin:sql``}
         ${conditions(parts)} ORDER BY ${order}
         LIMIT ${query.pageSize + 1} OFFSET ${(query.page - 1) * query.pageSize}
       `);
@@ -161,7 +169,7 @@ export class Vehicles {
     try {
       const { rows: [row] } = await this.db.execute(sql`
         SELECT ${isPublic ? this.publicProjection(true) : this.adminDetails()}
-        FROM platform.vehicles v ${catalogJoins} ${isPublic ? this.coverJoin() : sql``}
+        FROM platform.vehicles v ${catalogJoins} ${isPublic ? this.coverJoin() : sql``} ${isPublic?showroomJoin:sql``}
         WHERE v.organization_id=${org} AND ${isPublic ? sql`v.slug=${key} AND ${visible}` : sql`v.id=${key}`}
       `);
       if (!row) throw missing();
@@ -192,9 +200,9 @@ export class Vehicles {
     } catch (error) { databaseError(error); }
   }
 
-  async create(org: string, actor: string, data: z.infer<typeof draft>) {
+  async create(org: string, actor: string, data: z.infer<typeof draft>, transaction?:Transaction) {
     try {
-      return await this.db.transaction(async (tx) => {
+      const run=async (tx:Transaction) => {
         yearRules({ manufactureYear: data.manufactureYear ?? null, modelYear: data.modelYear ?? null });
         await this.validateCatalog(tx, org, data);
         const edits = editValues(data);
@@ -209,13 +217,14 @@ export class Vehicles {
         await this.features(tx, org, row, data.featureIds);
         await this.event(tx, org, actor, row, "created");
         return this.mutationResult(tx, org, row.id);
-      });
+      };
+      return await (transaction?run(transaction):this.db.transaction(run));
     } catch (error) { databaseError(error); }
   }
 
-  async change(org: string, actor: string, id: string, revision: number, mutation: Mutation) {
+  async change(org: string, actor: string, id: string, revision: number, mutation: Mutation, transaction?:Transaction) {
     try {
-      return await this.db.transaction(async (tx) => {
+      const run=async (tx:Transaction) => {
         await lockRadar(tx, org);
         const { rows: [current] } = await tx.execute<Vehicle>(sql`
           SELECT ${adminProjection} FROM platform.vehicles v WHERE organization_id=${org} AND id=${id} FOR UPDATE
@@ -252,6 +261,14 @@ export class Vehicles {
           event = "archived";
         } else if (mutation.type === "status") {
           reason = mutation.reason;
+          if(reason){
+            const prior=await latestRecord(tx,org,"sale",id);
+            if(prior&&!prior.payload.voided){
+              await append(tx,org,"sale",actor,{...prior,payload:{...prior.payload,voided:true,reason}});
+              const related=prior.parent&&await latestRecord(tx,org,"deal",prior.parent);
+              if(related)await append(tx,org,"deal",actor,{...related,payload:{...related.payload,stage:"Em negociação"}});
+            }
+          }
           const valid = current.status !== mutation.status && (reason ? current.status === "sold" : current.status !== "sold");
           if (!valid) throw new ConflictException("Transição comercial inválida.");
           edits.push(sql`commercial_status=${mutation.status}`,
@@ -264,10 +281,17 @@ export class Vehicles {
           UPDATE platform.vehicles AS v SET ${sql.join([...edits, sql`revision=revision+1`, sql`updated_at=now()`], sql`, `)}
           WHERE organization_id=${org} AND id=${id} RETURNING ${adminProjection}
         `);
+        if(current.price!==row.price||current.publication!==row.publication||current.status!==row.status){
+          const previous=await latestRecord(tx,org,"price",id);
+          await append(tx,org,"price",actor,{id,revision:previous?.revision??0,vehicle:id,parent:null,payload:{
+            previous:current.price,next:row.price,published:current.publication==="published"&&row.publication==="published"&&current.status==="available"&&row.status==="available"&&current.price!==row.price
+          }});
+        }
         await this.event(tx, org, actor, row, event, current, reason);
         await reconcileVehicleRadar(tx, org, row.id);
         return this.mutationResult(tx, org, row.id);
-      });
+      };
+      return await (transaction?run(transaction):this.db.transaction(run));
     } catch (error) { databaseError(error); }
   }
 
@@ -362,9 +386,9 @@ export class Vehicles {
   }
 
   private publicProjection(includeGallery = false) {
-    return sql`false AS demonstration, v.slug, v.category_key AS category, b.name AS brand, m.name AS model,
+    return sql`${publicRoom},${includeGallery?sql`(SELECT jsonb_object_agg(key,value) FROM jsonb_each(room.payload) WHERE key IN ('manual','key','maintenance','condition','inspection','report','warranty','publicNote','photoGroups')) AS transparency,`:sql``} false AS demonstration, v.slug, v.category_key AS category, b.name AS brand, m.name AS model,
       v.version, v.manufacture_year AS "manufactureYear", v.model_year AS "modelYear", v.mileage, v.color,
-      v.fuel, v.transmission, v.engine, NULL::text AS "bodyType", v.doors, v.displacement_cc AS "displacementCc",
+      v.fuel, v.transmission, v.engine, v.body_type AS "bodyType", v.doors, v.displacement_cc AS "displacementCc",
       to_jsonb(v.price_cents) AS price, v.description, v.commercial_status AS status, v.featured,
       jsonb_build_object('id', c.id, 'src', c.src, 'alt', c.alt, 'width', c.width, 'height', c.height) AS cover,
       ${includeGallery ? sql`coalesce((SELECT jsonb_agg(jsonb_build_object(

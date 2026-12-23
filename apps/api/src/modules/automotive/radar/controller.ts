@@ -13,6 +13,7 @@ import { findInitialMatches, lockRadar } from "./persistence.js";
 const optionalText = (max: number) => z.string().trim().min(1).max(max).optional();
 const criteria = z.strictObject({
   category,
+  reducedSlug:z.string().max(120).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).optional(),
   brand: optionalText(100),
   model: optionalText(100),
   version: optionalText(100),
@@ -108,6 +109,63 @@ export class PublicVehicleRadarController {
         matches: await findInitialMatches(tx, org, interest.id, input.criteria, input.allowSimilar) };
     });
   }
+  @Post("manage")
+  @Header("Cache-Control","private, no-store")
+  async manage(@Req() request:AuthRequest,@Body() body:unknown){
+    boundary(request,true);
+    const input=parse(z.strictObject({organizationId:uuid,token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),action:z.enum(["read","edit","pause","resume"]),
+     criteria:criteria.optional(),preferences:optionalText(500),allowSimilar:z.boolean().optional(),version:z.string().max(60).optional()}),body);
+    const org=input.organizationId;
+    if(!await this.access.publicOrganization(org))throw new NotFoundException();
+    const db = this.database.connections.automotive.db;
+    const address = requestHeader(request, "x-auth-address") ?? "unknown";
+    const limits = [
+      { key: radarHash("radar-management-limit", org, address), max: 30 },
+
+    ];
+    const limited = await db.transaction(async tx => {
+      let exceeded = false;
+      for (const { key, max } of limits) {
+        const { rows: [row] } = await tx.execute<{ attempts: number }>(sql`
+          INSERT INTO platform.vehicle_radar_limits AS l (organization_id,key_hash,window_started_at,attempts)
+          VALUES (${org},${key},now(),1)
+          ON CONFLICT (organization_id,key_hash) DO UPDATE SET
+            attempts=CASE WHEN l.window_started_at <= now()-interval '1 hour' THEN 1 ELSE least(l.attempts+1, 31) END,
+            window_started_at=CASE WHEN l.window_started_at <= now()-interval '1 hour' THEN now() ELSE l.window_started_at END
+          RETURNING attempts`);
+        if (row.attempts > max) exceeded = true;
+      }
+      return exceeded;
+    });
+    if (limited) throw new HttpException("Limite de consultas atingido. Tente mais tarde.", 429);
+
+    return db.transaction(async tx=>{
+      await lockRadar(tx,org);
+      const {rows:[item]}=await tx.execute<{id:string;state:string;criteria:z.infer<typeof criteria>;preferences:string|null;allow_similar:boolean;version:string;verified:boolean}>(sql`
+      SELECT id,state,criteria,preferences,allow_similar,updated_at::text AS version,phone_verified_at IS NOT NULL AS verified FROM platform.vehicle_radar_interests i
+      WHERE organization_id=${org} AND ownership_hash=${radarHash("radar-ownership",org,input.token)}
+      AND state IN ('active','paused','pending_verification') AND opted_out_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+      AND NOT EXISTS(SELECT 1 FROM platform.vehicle_radar_suppressions s WHERE s.organization_id=i.organization_id AND s.recipient_key=i.recipient_key) FOR UPDATE`);
+      if(!item)throw new NotFoundException("Interesse indisponível.");
+      if(input.action!=="read"){
+        if(input.version!==item.version)throw new HttpException("Atualize a busca para revisar a última alteração.",409);
+        if(input.action==="edit"){
+          if(!input.criteria||input.allowSimilar===undefined||!(await tx.execute(sql`SELECT 1 FROM platform.vehicle_categories WHERE key=${input.criteria.category}`)).rows.length)throw new BadRequestException();
+          item.criteria=input.criteria;item.allow_similar=input.allowSimilar;item.preferences=input.preferences??null;
+        }else if(input.action==="pause"&&item.state==="active")item.state="paused";
+        else if(input.action==="resume"&&item.state==="paused"&&item.verified)item.state="active";
+        else throw new BadRequestException("Verifique o telefone antes de alterar a ativação.");
+        const {rows:[saved]}=await tx.execute(sql`UPDATE platform.vehicle_radar_interests SET state=${item.state},criteria=${JSON.stringify(item.criteria)}::jsonb,
+        allow_similar=${item.allow_similar},preferences=${item.preferences},updated_at=clock_timestamp() WHERE organization_id=${org} AND id=${item.id} RETURNING updated_at::text AS version`);
+        item.version=String(saved.version);
+        await tx.execute(sql`UPDATE platform.vehicle_radar_matches SET current_match=false WHERE organization_id=${org} AND interest_id=${item.id}`);
+        await tx.execute(sql`UPDATE platform.vehicle_radar_outbox SET state='cancelled' WHERE organization_id=${org} AND interest_id=${item.id} AND state IN ('held_integration_disabled','pending_approval','queued')`);
+      }
+      return {state:item.state,criteria:item.criteria,preferences:item.preferences,allowSimilar:item.allow_similar,version:item.version,
+        matches:item.state==="paused"?[]:await findInitialMatches(tx,org,item.id,item.criteria,item.allow_similar)};
+    });
+  }
+
   @Post("cancel")
   @Header("Cache-Control", "no-store")
   async cancel(@Req() request: AuthRequest, @Body() body: unknown) {

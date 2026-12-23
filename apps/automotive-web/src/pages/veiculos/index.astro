@@ -65,12 +65,32 @@ const pageLink = (number: number, layout = view) => {
       <h1>Encontre seu veículo</h1><p>Consulte fotos, especificações e preços do estoque publicado.</p></div>
       <a class="market-button market-outline" href="/radar/">Conhecer o Radar ↗</a>
     </div>
+    <div class="gm-tools"><a href="/garagem/">Minha garagem <span data-count="favoritos"/></a><a href="/garagem/?lista=comparar">Comparar <span data-count="comparar"/></a><a href="/garagem/?lista=visita">Visita <span data-count="visita"/></a></div>
+    <form class="gm-mobile-search" action="/veiculos/" method="get">
+    {Object.entries(values).filter(([k,v])=>k!=="search"&&v).map(([k,v])=><input type="hidden" name={k} value={v}/>)}
+    <input aria-label="Busca rápida no estoque" class="form-control" type="search" name="search" maxlength="100" placeholder="Marca, modelo ou versão" value={values.search}/><button class="market-button">Buscar</button></form>
+    {filters.active&&<div class="gm-tools">{Object.entries(values).filter(([k,v])=>v&&k!=="sort").map(([k,v])=>{
+      const params=new URLSearchParams(Astro.url.search);params.delete(k);params.delete("page");
+      const labels:Record<string,string>={onsite:"Visita",newly:"Novidades",reduced:"Redução",collection:"Coleção",min:"De R$ "+v,max:"Até R$ "+v};
+      return <a href={"/veiculos/?"+params} aria-label={"Remover filtro "+(labels[k]??v)}>{labels[k]??v} ×</a>
+    })}</div>}
+    <details class="gm-guide"><summary>Busca guiada +</summary>
+    <form class="gm-box" action="/veiculos/">
+    <label>Uso pretendido<select class="form-control" data-purpose><option value="Priorize a categoria e o câmbio de sua preferência.">Urbano</option><option value="Confira as portas e os equipamentos na ficha antes de escolher.">Familiar</option><option value="Compare motorização e quilometragem na garagem.">Viagens</option><option value="Compare categorias e confirme as especificações com a equipe.">Trabalho</option></select></label>
+    <label>Categoria<select name="category" class="form-control"><option value="">Todas</option>{Object.entries(categories).map(([k,v])=><option value={k}>{v}</option>)}</select></label>
+    {Object.entries({transmission:{manual:"Manual",automatic:"Automático",cvt:"CVT",other:"Outro"},fuel:{flex:"Flex",gasoline:"Gasolina",diesel:"Diesel",electric:"Elétrico",hybrid:"Híbrido",ethanol:"Etanol",other:"Outro"}}).map(([key,opts])=><label>{key==="fuel"?"Combustível":"Câmbio"}<select class="form-control" name={key}><option value="">Todos</option>{Object.entries(opts).map(([k,label])=><option value={k} selected={Astro.url.searchParams.get(key)===k}>{label}</option>)}</select></label>)}
+    <label>De (R$)<input name="min" inputmode="decimal" class="form-control"/></label><label>Até (R$)<input name="max" inputmode="decimal" class="form-control"/></label>
+    <input type="hidden" name="status" value="available"/><button class="market-button">Ver disponíveis</button>
+    <p><span data-advice aria-live="polite">Priorize a categoria e o câmbio de sua preferência.</span> O uso orienta a escolha. A busca aplica apenas os filtros selecionados aos veículos disponíveis.</p>
+    </form></details>
     <InventoryShortcuts selected={values.bodyType} preferences={preferences.toString()} />
     <div class="market-layout" id="veiculos">
       <details class="market-filters" open={stitch || filters.invalid || undefined} data-invalid={filters.invalid || undefined}>
         <summary>Filtros</summary>
         <form id="inventory-filters" class="catalog-filters" method="get" action="/veiculos/#veiculos" aria-label="Filtrar veículos">
           {view === "list" && <input type="hidden" name="view" value="list" />}
+          {values.collection&&<input type="hidden" name="collection" value={values.collection}/>}
+          {([["onsite","Disponíveis para visita presencial"],["reduced","Preços reduzidos"],["newly","Novas publicações"]] as const).map(([key,label])=><label>{label}<select class="form-control" name={key}><option value="">Todos</option><option value="true" selected={values[key]==="true"}>Sim</option></select></label>)}
           <label>Busca<input class="form-control" type="search" name="search" placeholder="Marca, modelo ou versão" value={values.search} maxlength="100" /></label>
           <label>Categoria<select class="form-control" name="category">
             <option value="">Todas</option>
@@ -80,6 +100,7 @@ const pageLink = (number: number, layout = view) => {
             <option value="">Todas</option>
             {brands.map((brand) => <option value={brand} selected={values.brand === brand}>{brand}</option>)}
           </select></label>
+{Object.entries({transmission:{manual:"Manual",automatic:"Automático",cvt:"CVT",other:"Outro"},fuel:{flex:"Flex",gasoline:"Gasolina",diesel:"Diesel",electric:"Elétrico",hybrid:"Híbrido",ethanol:"Etanol",other:"Outro"}}).map(([key,opts])=><label>{key==="fuel"?"Combustível":"Câmbio"}<select class="form-control" name={key}><option value="">Todos</option>{Object.entries(opts).map(([k,label])=><option value={k} selected={Astro.url.searchParams.get(key)===k}>{label}</option>)}</select></label>)}
           <label>Modelo<input class="form-control" name="model" placeholder="Digite o nome do modelo" value={values.model} maxlength="100" /></label>
           <label>Carroceria<select class="form-control" name="bodyType">
             <option value="">Todas</option>
@@ -149,6 +170,13 @@ const pageLink = (number: number, layout = view) => {
 <script>
   import { onPage } from "../../scripts/page";
   onPage((signal) => {
+    const key="gm.position."+location.pathname+location.search;
+    document.querySelector(".market-results-grid")?.addEventListener("click",event=>{
+      if(event.target instanceof Element&&event.target.closest("a"))try{sessionStorage.setItem(key,String(window.scrollY))}catch{/* O navegador ainda controla o histórico. */}
+    },{signal});
+    try{const position=sessionStorage.getItem(key);if(position){sessionStorage.removeItem(key);requestAnimationFrame(()=>{if(!signal.aborted)window.scrollTo({top:Number(position),behavior:"instant"})})}}catch{/* Sem armazenamento de sessão. */}
+    const purpose=document.querySelector<HTMLSelectElement>("[data-purpose]");
+    purpose?.addEventListener("change",()=>{const note=document.querySelector("[data-advice]");if(note)note.textContent=purpose.value},{signal});
     const panel = document.querySelector<HTMLDetailsElement>(".market-filters");
     if (!panel) return;
     if (document.body.matches(".stitch")) {

@@ -18,6 +18,8 @@ export function catalogFilters(query: URLSearchParams) {
   const search = query.get("search")?.trim().slice(0, 100) ?? "";
   const brand = query.get("brand")?.trim().slice(0, 100) ?? "";
   const model = query.get("model")?.trim().slice(0, 100) ?? "";
+  const onsite=query.get("onsite")==="true"?"true":"", reduced=query.get("reduced")==="true"?"true":"",newly=query.get("newly")==="true"?"true":"",collection=query.get("collection")||"";
+  const fuel=query.get("fuel")||"",transmission=query.get("transmission")||"";
   const category = query.get("category") ?? "";
   const bodyType = query.get("bodyType") ?? "";
   const status = query.get("status") ?? "";
@@ -36,8 +38,8 @@ export function catalogFilters(query: URLSearchParams) {
     (min !== "" && minPrice === undefined) || (max !== "" && maxPrice === undefined) ||
     (minPrice !== undefined && maxPrice !== undefined && BigInt(minPrice) > BigInt(maxPrice)) ||
     page < 1 || page > 10_000;
-  const values = { search, brand, model, category, bodyType, status, sort, min, max };
-  const params = { search, brand, model, category, bodyType, status, sort, minPrice, maxPrice, page: String(page), pageSize };
+  const values = { search, brand, model, category, fuel, transmission, onsite,reduced,newly,collection, bodyType, status, sort, min, max };
+  const params = { search, brand, model, category, fuel, transmission, onsite,reduced,newly,collection, bodyType, status, sort, minPrice, maxPrice, page: String(page), pageSize };
   const api = Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])));
   return { values, api, invalid, page, active: Object.entries(values).some(([key, value]) => key !== "sort" && value !== "") };
 }

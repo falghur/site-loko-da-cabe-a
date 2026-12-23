@@ -1,5 +1,21 @@
 # Portal do aluno — operação (GOAL 15B.1)
 
+## Jornada e comunidade no GOAL 20
+
+O início usa o perfil selecionado. A apresentação opcional guarda apenas a etapa no navegador, separada por conta e dependente. Nos perfis com escopo financeiro, o resumo considera a mensalidade em aberto de vencimento mais antigo do aluno. Os demais débitos ficam em Financeiro.
+
+Em **Minha graduação**, abra uma faixa e consulte os materiais disponíveis. Em **Técnicas e rotinas**, selecione modalidade, categoria e lista. O servidor revalida a autorização antes da operação. Salvar, consultar ou repetir um trecho não comprova domínio. O vídeo continua usando a reprodução privada. A leitura confirmada registra a revisão apresentada e não substitui assinatura ou autorização legal.
+
+Os convites pessoais podem ser revogados na biblioteca. A indicação, as perguntas e as pesquisas dependem de acesso pessoal adulto e matrícula ativa. O questionário de satisfação registra a identificação e não deve coletar dados médicos. Desafios mostram o total coletivo. Exportação da retrospectiva para menores permanece indisponível. Veja o [guia de comunicação](MARTIAL_ARTS_COMMUNICATION.md).
+
+## Minha graduação · GOAL 19C
+
+**Evolução** apresenta permanência na faixa, estudo e domínio técnico separadamente, além do histórico de avaliações compartilhadas. **Currículo** organiza os módulos por faixa e público, indica o próximo conteúdo e permite retomar o vídeo na biblioteca. **Técnicas e rotinas** mantém a exploração independente e **Histórico de graduações** apresenta as mudanças oficiais.
+
+Um responsável com vínculo acadêmico consulta somente os dependentes autorizados. Apenas o próprio aluno registra a consulta. A situação financeira restringe os materiais conforme a política da biblioteca e não impede a avaliação pelo professor. A graduação depende da avaliação e aprovação do professor.
+
+Consulte [regras e indicadores](MARTIAL_ARTS_CURRICULUM.md).
+
 ## Minha evolução · GOAL 19B
 
 No portal, escolha o aluno e abra **Evolução**. O seletor de modalidade alterna a faixa, a próxima graduação, o tempo cumprido, a previsão e o histórico oficial. O responsável precisa de acesso acadêmico ao dependente selecionado. A autorização financeira sozinha não concede essa consulta.
@@ -106,9 +122,9 @@ Uma futura regra de acesso a treinamento privado deve consultar as matrículas e
 
 ### Biblioteca privada de treinamento — GOAL 15C.1
 
-`/portal/alunos/{id}/biblioteca/` exige sessão autenticada e acesso acadêmico autorizado ao aluno. Cada consulta revalida o vínculo; responsáveis sem matrícula própria não recebem acesso independente. Somente materiais publicados e direcionados à modalidade matriculada, graduação oficial atual, idade e turma autorizada são listados. Graduações anteriores ou superiores não são presumidas; um mesmo material pode ser associado a várias combinações sem duplicar seus arquivos. Alunos em modalidades independentes são avaliados separadamente. Matrícula ativa e vigência também são verificadas.
+`/portal/alunos/{id}/biblioteca/` exige sessão autenticada e acesso acadêmico autorizado ao aluno. Cada consulta revalida o vínculo; responsáveis sem matrícula própria não recebem acesso independente. Somente materiais publicados e direcionados à modalidade matriculada, graduação oficial atual ou anterior, idade e turma autorizada são listados. A posição oficial define os níveis anteriores. Para sequências antigas sem posição oficial, vale a ordem cadastrada quando ambos os níveis não possuem posição. Níveis futuros exibem apenas os dados da faixa e o bloqueio. Um mesmo material pode ser associado a várias combinações sem duplicar seus arquivos. Alunos em modalidades independentes são avaliados separadamente. Matrícula ativa e vigência também são verificadas.
 
-A disponibilidade para alunos fica desativada até o GOAL 15C.3 estabelecer e implementar a política financeira. Neste estágio o servidor só permite habilitá-la em ambiente isolado de teste sintético. Administração pode pré-visualizar a audiência; essa prévia não concede acesso aos estudantes. Conteúdo real não deve ser liberado antes da política 15C.3.
+A escola configura a política e habilita o acesso em etapas separadas. A aba Técnicas e rotinas reúne busca, filtros e player. O POST autenticado em `/portal/training-library/{aluno}/materials/{material}/progress/{arquivo}` registra a posição em segundos por aluno e arquivo. A retomada é independente das avaliações da aba Evolução e dos registros em Histórico de graduações. A API revalida também capa, vídeo, PDF e progresso. Publicações com aviso habilitado aparecem na caixa interna dos destinatários elegíveis enquanto o acesso estiver vigente.
 
 ### Avisos e notificações — GOAL 15B.4
 
@@ -120,7 +136,7 @@ As notificações automáticas cobrem mensalidades recorrentes próximas ou venc
 
 ### Rotinas estruturadas de treinamento — GOAL 15C.2
 
-Dentro de Minha Biblioteca, estudantes elegíveis podem consultar rotinas publicadas para sua matrícula vigente, modalidade, graduação atual, faixa etária e turma autorizada. A tela apresenta descrição, duração, frequência recomendada e exercícios na ordem definida, com instruções, parâmetros e tipo de supervisão. Materiais vinculados continuam usando a autorização individual da biblioteca; a rotina não torna anexos ou vídeos públicos.
+Em Minha graduação → Técnicas e rotinas, estudantes elegíveis podem consultar rotinas publicadas para sua matrícula vigente, modalidade, graduação atual ou anterior, faixa etária e turma autorizada. A tela apresenta descrição, duração, frequência recomendada e exercícios na ordem definida, com instruções, parâmetros e tipo de supervisão. Materiais vinculados continuam usando a autorização individual da biblioteca; a rotina não torna anexos ou vídeos públicos.
 
 O estudante pode iniciar ou retomar uma sessão, marcar exercícios e concluir após marcar todas as etapas. O histórico e a contagem ficam separados por modalidade. Sessões preservam snapshots mesmo quando uma rotina muda ou é arquivada. A conclusão é autorrelatada: não cria chamada, avaliação de instrutor ou requisito automático de graduação.
 
@@ -186,3 +202,11 @@ As páginas autenticadas usam o shell A+ estrutural com a identidade Contemporar
 O início combina apenas dados retornados pelos endpoints autorizados que já existiam: matrícula e modalidades, próximo horário quando disponível, graduação, frequência, conquistas e notificações. Ações rápidas levam às páginas já autorizadas. Responsáveis mantêm o seletor de dependente; o perfil preserva atualização de senha e encerramento de sessões. A navegação prioriza Início, Treinos, Evolução, Agenda e Mais em telas pequenas. Nenhuma regra de negócio, contrato de API, permissão ou dado foi criado para esta aplicação visual.
 
 A implementação não mudou o manifest, o service worker, o escopo `/portal/`, os ícones ou a lista de cache. O cache continua restrito aos itens públicos offline previstos; sessão, APIs e conteúdo autenticado continuam exigindo rede e sem cache privado. Web Push permanece opt-in por ação, subordinado à configuração do servidor e da escola; nenhum push foi enviado nesta validação. Consulte os resultados locais e os limites em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-17f--portal-do-aluno-e-pwa-concluído-tecnicamente-aprovação-visual-pendente) e as [capturas Chromium](../screenshots/goal17f/README.md).
+
+### Família e documentos
+
+No início, abra o resumo acadêmico de cada dependente autorizado para conferir graduação, aulas e chamadas do mês. As aulas canceladas ou remarcadas aparecem destacadas. A matrícula suspensa não alimenta a agenda contratada.
+
+Em **Documentos e orientações**, escolha a modalidade. O atalho corresponde ao filtro da biblioteca. Um evento com inscrição confirmada oferece o filtro de materiais do evento. Cada arquivo conserva a autorização original, inclusive a financeira. Confirmar leitura vale para a revisão exibida e não constitui assinatura. A foto autorizada integra a carteirinha privada e o PDF local. O validador público não recebe a imagem.
+
+Na jornada de faixas, abra a data de uma graduação para consultar a mudança oficial e os certificados associados pela equipe. Um documento revogado deixa de aparecer nessa referência. No Hall pessoal, consulte promoções e reconhecimentos por modalidade. A escola não expõe essas informações a outros alunos.

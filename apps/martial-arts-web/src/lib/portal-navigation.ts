@@ -7,8 +7,8 @@ const sections = {
 
 const studentSections = {
   "": ["profile", "Acesso escolar"],
-  biblioteca: ["library", "Treinos e biblioteca"],
-  progresso: ["progression", "Minha evolução"],
+  biblioteca: ["library", "Minha graduação"],
+  progresso: ["progression", "Minha graduação"],
   frequencia: ["attendance", "Minha frequência"],
   horarios: ["schedule", "Minha agenda"],
   conquistas: ["achievements", "Desafios e conquistas"],

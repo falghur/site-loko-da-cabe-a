@@ -9,7 +9,7 @@ import { formatBrl, SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, Schoo
 
 type EventState = "draft" | "published" | "canceled" | "completed";
 type Event = { websiteVisible: boolean; participationNotes: string; photoIds: string[]; videoIds: string[]; id: string; name: string; description: string; eventType: string; startsAt: string; endsAt: string; location: string; capacity: number | null; registrationOpensAt: string; registrationClosesAt: string; paid: boolean; priceCents: number; disciplineId: string | null; graduationLevelId: string | null; audience: "all" | "adult" | "child"; classId: string | null; state: EventState; revision: number; confirmedCount: number };
-type Registration = { id: string; eventId: string; studentId: string; studentName: string; requestKind: "student" | "guardian" | "admin"; status: "pending" | "confirmed" | "rejected" | "canceled"; chargeId: string | null; attendanceStatus: "present" | "absent" | null; participationConfirmedAt: string | null; revision: number };
+type Registration = { id: string; eventId: string; studentId: string; studentName: string; requestKind: "student" | "guardian" | "admin"; status: "pending" | "confirmed" | "rejected" | "canceled"; chargeId: string | null; attendanceStatus: "present" | "absent" | "unmarked" | null; participationConfirmedAt: string | null; revision: number };
 type MediaOption = { id: string; name: string };
 type EventOptions = { photos: MediaOption[]; videos: MediaOption[]; disciplines: Array<{ id: string; name: string }>; levels: Array<{ id: string; name: string; disciplineId: string }>; classes: Array<{ id: string; name: string; disciplineId: string }>; students: Array<{ id: string; name: string }> };
 
@@ -81,21 +81,23 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setNotice("");
+    const notifyChanges=new FormData(event.currentTarget).has("notifyChanges");
     const { id, confirmedCount: _confirmedCount, ...input } = draft;
     try {
       await request(root + (id ? `/${id}` : ""), { method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf },
-        body: JSON.stringify({ ...input, startsAt: new Date(draft.startsAt).toISOString(), endsAt: new Date(draft.endsAt).toISOString(),
+        body: JSON.stringify({ ...input, notifyChanges, startsAt: new Date(draft.startsAt).toISOString(), endsAt: new Date(draft.endsAt).toISOString(),
           registrationOpensAt: new Date(draft.registrationOpensAt).toISOString(), registrationClosesAt: new Date(draft.registrationClosesAt).toISOString() }) });
       setDraft(blank()); setEditorOpen(false); setNotice("Evento salvo."); await client.invalidateQueries({ queryKey: ["school-events", org.id] });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Falha ao salvar o evento."); }
     finally { setBusy(false); }
   }
-  async function decide(item: Registration, action: "confirm" | "reject") {
+  async function decide(item: Registration, action: "confirm" | "reject" | "cancel") {
+    if(action==="cancel"&&!confirm("Cancelar a inscrição gratuita de "+item.studentName+"? O registro continuará no histórico."))return;
     setBusy(true); setNotice("");
     try {
       await request(`${root}/registrations/${item.id}/decision`, { method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": user.csrf }, body: JSON.stringify({ action, revision: item.revision }) });
       await client.invalidateQueries({ queryKey: ["school-event-regs", org.id, selected] }); await client.invalidateQueries({ queryKey: ["school-events", org.id] });
-      setNotice(action === "confirm" ? "Inscrição confirmada." : "Inscrição rejeitada.");
+      setNotice(action==="cancel"?"Inscrição cancelada.":action === "confirm" ? "Inscrição confirmada." : "Inscrição rejeitada.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Falha ao decidir a inscrição."); }
     finally { setBusy(false); }
   }
@@ -174,6 +176,7 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
               <p className="school-inline-note">A inscrição paga usa o fluxo financeiro manual existente. Esta tela não registra pagamentos nem emite estornos.</p>
             </div>
           </fieldset>
+          {draft.id&&draft.state==="published"&&<label><input type="checkbox" role="switch" name="notifyChanges"/>Avisar no Portal quem solicitou inscrição pendente ou confirmada sobre esta alteração</label>}
           <div className="school-action-row"><Button className="primary" disabled={busy}>Salvar evento</Button><Button type="button" onClick={() => { setDraft(blank()); setEditorOpen(false); }}>Cancelar</Button></div>
         </form>
       </Modal>}
@@ -209,6 +212,7 @@ export function SchoolEventsPage({ org, user }: { org: Organization; user: Ident
           <td>{item.attendanceStatus === "present" ? <SchoolStatus tone="positive">Presente · participação confirmada</SchoolStatus> : item.attendanceStatus === "absent" ? <SchoolStatus tone="warning">Ausente</SchoolStatus> : <SchoolStatus tone="neutral">Sem registro</SchoolStatus>}</td>
           <td><div className="school-table-actions">
             {item.status === "pending" && <><Button className="primary" disabled={busy} onClick={() => void decide(item, "confirm")}>Confirmar</Button><Button disabled={busy} onClick={() => void decide(item, "reject")}>Rejeitar</Button></>}
+            {item.status==="confirmed"&&item.attendanceStatus==="unmarked"&&!item.chargeId&&selectedEvent?.state==="published"&&!selectedEvent.paid&&Date.parse(selectedEvent.startsAt)>Date.now()&&<Button disabled={busy} onClick={()=>void decide(item,"cancel")}>Cancelar inscrição</Button>}
             {item.status === "confirmed" && item.attendanceStatus !== "present" && <Button className="primary" disabled={busy} onClick={() => void markAttendance(item, "present")}>Confirmar participação</Button>}
             {item.status === "confirmed" && item.attendanceStatus !== "absent" && <Button disabled={busy} onClick={() => void markAttendance(item, "absent")}>Registrar ausência</Button>}
           </div></td>

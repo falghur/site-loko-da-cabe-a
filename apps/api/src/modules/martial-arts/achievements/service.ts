@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Inject, Injectable } from "@nes
 import { sql } from "@platform/database";
 import type { z } from "zod";
 import { DatabaseService } from "../../../core/database/database.service.js";
-import type { achievementInput, recognitionInput, awardCorrectionInput } from "./contracts.js";
+import type { challengeInput, achievementInput, recognitionInput, awardCorrectionInput } from "./contracts.js";
 
 import { officialAchievementSources } from "./sources.js";
 
@@ -78,9 +78,45 @@ export class Achievements {
     });
   }
 
+
+  async challenge(org:string,actor:string,x:z.infer<typeof challengeInput>){
+    const {rows:[record]}=await this.db.execute(x.action==="create"?sql`
+      INSERT INTO platform.collective_challenges(organization_id,title,source,target,starts_on,ends_on,created_by)
+      VALUES(${org},${x.title},${x.source},${x.target},${x.starts},${x.ends},${actor}) RETURNING id`:sql`
+      UPDATE platform.collective_challenges SET archived_at=now(),archived_by=${actor}
+      WHERE organization_id=${org} AND id=${x.id} AND archived_at IS NULL RETURNING id`);
+    if(!record)throw new ConflictException("Desafio indisponível.");
+    return record;
+  }
+
+  async collective(org:string,student:string|null=null){
+    const {rows}=await this.db.execute(sql`
+      WITH clock AS (SELECT coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),'America/Sao_Paulo') AS zone),
+      facts AS (
+        SELECT 'attendance' AS source,a.student_id,s.session_date AS day FROM platform.attendance a
+        JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id
+        WHERE a.organization_id=${org} AND a.credit_kind IN ('regular','replacement') AND a.status IN ('present','late') AND s.status='scheduled'
+        UNION ALL SELECT 'events',r.student_id,(e.starts_at AT TIME ZONE clock.zone)::date
+        FROM platform.school_event_registrations r JOIN platform.school_events e ON e.organization_id=r.organization_id AND e.id=r.event_id CROSS JOIN clock
+        WHERE r.organization_id=${org} AND r.attendance_status='present' AND e.state IN ('published','completed')
+        UNION ALL SELECT 'assessments',a.student_id,a.assessed_on FROM platform.student_assessments a
+        WHERE a.organization_id=${org} AND a.published AND NOT EXISTS(SELECT 1 FROM platform.student_assessments b WHERE b.organization_id=a.organization_id AND b.supersedes=a.id)
+        UNION ALL SELECT 'awards',student_id,awarded_on FROM platform.student_achievement_awards
+        WHERE organization_id=${org} AND NOT revoked AND definition_snapshot->>'rule'<>'practice_days'
+      )
+      SELECT c.id,c.title,c.target,c.source,c.starts_on::text AS starts,c.ends_on::text AS ends,count(DISTINCT f.student_id)::int AS total
+      FROM platform.collective_challenges c CROSS JOIN clock
+      CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE clock.zone)::date AS today) t
+      LEFT JOIN facts f ON f.source=c.source AND f.day BETWEEN c.starts_on AND least(c.ends_on,t.today)
+      WHERE c.organization_id=${org} AND c.archived_at IS NULL AND (${student}::uuid IS NULL OR
+        (t.today BETWEEN c.starts_on AND c.ends_on AND EXISTS(SELECT 1 FROM platform.enrollments e WHERE e.organization_id=c.organization_id
+          AND e.student_id=${student} AND e.status='active' AND t.today BETWEEN e.start_date AND coalesce(e.end_date,'infinity'))))
+      GROUP BY c.organization_id,c.id ORDER BY c.starts_on DESC,c.id`);
+    return rows;
+  }
   async forStudent(org: string, studentId: string) {
-    const { rows: [student] } = await this.db.execute<{ adult: boolean; today: string }>(sql`
-      SELECT s.date_of_birth<=clock.today-interval '18 years' AS adult,clock.today::text AS today
+    const { rows: [student] } = await this.db.execute<{ birthday:boolean; adult: boolean; today: string }>(sql`
+      SELECT to_char(s.date_of_birth,'MMDD')=to_char(clock.today,'MMDD') AS birthday,s.date_of_birth<=clock.today-interval '18 years' AS adult,clock.today::text AS today
       FROM platform.students s CROSS JOIN LATERAL (
         SELECT (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings
           WHERE organization_id=${org}),'America/Sao_Paulo'))::date AS today
@@ -149,7 +185,37 @@ export class Achievements {
       SELECT achievement_id AS "achievementId" FROM platform.student_achievement_awards
       WHERE organization_id=${org} AND student_id=${studentId}`);
     const awardedIds = new Set(blocked.map(item => item.achievementId));
+    const {rows:promotions}=await this.db.execute(sql`
+      SELECT p.id,p.discipline_id AS "disciplineId",d.name AS discipline,l.name AS name,l.color,p.promotion_date::text AS day
+      FROM platform.progression_events p
+      JOIN platform.progression_levels l ON l.organization_id=p.organization_id AND l.discipline_id=p.discipline_id AND l.id=p.new_level_id
+      JOIN platform.disciplines d ON d.organization_id=p.organization_id AND d.id=p.discipline_id
+      WHERE p.organization_id=${org} AND p.student_id=${studentId} AND p.event_type='promotion'
+        AND p.promotion_date<=${student.today}::date
+      ORDER BY p.promotion_date DESC,p.created_at DESC LIMIT 100`);
+    const {rows:years}=await this.db.execute(sql`
+      WITH milestones AS (
+        SELECT s.session_date AS day,'classes' AS kind FROM platform.attendance a
+        JOIN platform.class_sessions s ON s.organization_id=a.organization_id AND s.id=a.session_id
+        WHERE a.organization_id=${org} AND a.student_id=${studentId} AND a.status IN ('present','late') AND s.status='scheduled'
+        UNION ALL SELECT promotion_date,'promotions' FROM platform.progression_events
+        WHERE organization_id=${org} AND student_id=${studentId} AND event_type NOT IN ('initial','correction')
+        UNION ALL SELECT start_date,'starts' FROM platform.enrollments WHERE organization_id=${org} AND student_id=${studentId}
+        UNION ALL SELECT (e.starts_at AT TIME ZONE coalesce(settings.timezone,'America/Sao_Paulo'))::date,'events'
+        FROM platform.school_event_registrations r JOIN platform.school_events e ON e.organization_id=r.organization_id AND e.id=r.event_id
+        LEFT JOIN platform.school_settings settings ON settings.organization_id=e.organization_id
+        WHERE r.organization_id=${org} AND r.student_id=${studentId} AND r.attendance_status='present' AND e.state IN ('published','completed')
+        UNION ALL SELECT a.assessed_on,'techniques' FROM platform.student_assessments a
+        WHERE a.organization_id=${org} AND a.student_id=${studentId} AND a.published AND a.curriculum_id IS NOT NULL
+        AND a.results->>a.item_id::text='Domínio confirmado'
+        AND NOT EXISTS(SELECT 1 FROM platform.student_assessments b WHERE b.organization_id=a.organization_id AND b.supersedes=a.id)
+        UNION ALL SELECT awarded_on,'awards' FROM platform.student_achievement_awards
+        WHERE organization_id=${org} AND student_id=${studentId} AND NOT revoked
+      )
+      SELECT extract(year FROM day)::int AS year,kind,count(*)::int AS total FROM milestones
+      WHERE day<=${student.today}::date GROUP BY 1,2 ORDER BY 1 DESC,2`);
     return {
+      promotions,challenges:await this.collective(org,studentId),birthday:student.adult && student.birthday,years,canExport:student.adult===true,
       awards,
       upcoming: definitions.filter(item => !item.hidden && !awardedIds.has(item.id)).map(item => ({
         id:item.id,name:item.name,description:item.description,icon:item.icon,disciplineId:item.disciplineId,

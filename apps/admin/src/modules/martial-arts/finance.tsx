@@ -7,7 +7,7 @@ import { StudentCombobox } from "./student-combobox";
 import { FormDialog, SchoolTable, SchoolBack } from "./school-ui";
 import { Modal } from "../../components/modal";
 import {useState} from 'react';import {useForm} from 'react-hook-form';import {useQuery,useQueryClient} from '@tanstack/react-query';import {Link,useParams,useSearchParams} from 'react-router-dom';import {z} from 'zod';import {Feedback,Loading,PageHeading} from '../../components/ui';import {adminRequest,type Identity,type Organization} from '../../lib/auth-api';
-const amount=z.union([z.string(),z.number()]);const charge=z.object({id:z.uuid(),studentId:z.uuid(),kind:z.string(),description:z.string(),originalCents:amount,discountCents:amount,dueDate:z.string(),cancelledAt:z.string().nullable(),revision:z.number()});const page=z.object({items:z.array(charge.extend({studentName:z.string(),payerName:z.string().nullable(),periodStart:z.string().nullable(),createdAt:z.string(),finalCents:z.string(),paidCents:z.string(),balanceCents:z.string(),overdue:z.boolean()})),page:z.number(),hasNext:z.boolean()});const payment=z.object({id:z.uuid(),amountCents:amount,date:z.string(),method:z.string(),reference:z.string().nullable(),notes:z.string().nullable(),reversedAt:z.string().nullable(),reversalReason:z.string().nullable()});const detail=z.object({charge:charge.extend({cancellationReason:z.string().nullable(),periodStart:z.string().nullable(),discountSource:z.enum(['none','manual','family']),discountSnapshot:z.record(z.string(),z.unknown()).nullable(),discountReason:z.string().nullable()}),payments:z.array(payment)});const money=(v:string|number)=>{const n=BigInt(v);return `R$ ${(n/100n).toLocaleString('pt-BR')},${(n%100n).toString().padStart(2,'0')}`;};
+const amount=z.union([z.string(),z.number()]);const charge=z.object({id:z.uuid(),studentId:z.uuid(),kind:z.string(),description:z.string(),originalCents:amount,discountCents:amount,dueDate:z.string(),cancelledAt:z.string().nullable(),revision:z.number()});const page=z.object({items:z.array(charge.extend({studentName:z.string(),payers:z.array(z.object({id:z.string(),name:z.string()})).default([]),payerName:z.string().nullable(),periodStart:z.string().nullable(),createdAt:z.string(),finalCents:z.string(),paidCents:z.string(),balanceCents:z.string(),overdue:z.boolean()})),page:z.number(),hasNext:z.boolean()});const payment=z.object({id:z.uuid(),amountCents:amount,date:z.string(),method:z.string(),reference:z.string().nullable(),notes:z.string().nullable(),reversedAt:z.string().nullable(),reversalReason:z.string().nullable()});const detail=z.object({charge:charge.extend({cancellationReason:z.string().nullable(),periodStart:z.string().nullable(),discountSource:z.enum(['none','manual','family']),discountSnapshot:z.record(z.string(),z.unknown()).nullable(),discountReason:z.string().nullable()}),payments:z.array(payment)});const money=(v:string|number):string=>{const n=BigInt(v);if(n<0n)return "-"+money(String(-n));return `R$ ${(n/100n).toLocaleString('pt-BR')},${(n%100n).toString().padStart(2,'0')}`;};
 const studentStatusLabels: Record<string, string> = { active: "Ativo", suspended: "Suspenso", inactive: "Inativo", former: "Ex-aluno" };
 function service(org:string,csrf:string){const root=`/admin/martial-arts/${org}`;return {read:async<T,>(path:string,schema:z.ZodType<T>,signal:AbortSignal)=>schema.parse(await(await adminRequest(root+path,{signal})).json()),write:async(path:string,method:string,body:unknown)=>{await adminRequest(root+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)});}};}
 const chargeKinds = {
@@ -18,11 +18,16 @@ const dateLabel = (value: string) => value.slice(0, 10).split('-').reverse().joi
 const localDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
 export function FinanceList({ org, user }: { org: Organization; user: Identity }) {
+  const pref="school.charges."+user.id+"."+org.id;
+  const [short,condense]=useState(()=>localStorage.getItem(pref+".short")==="1");
+  const [message,notify]=useState("");
+  const [selected,select]=useState<Bill[]>([]);
+  const canBatch=org.permissions.includes("martial_arts.payments.manage");
   const [showCharts,setShowCharts] = useState(false);
   const [index, setIndex] = useState(1);
   const [searchParams] = useSearchParams();
   const student = z.uuid().safeParse(searchParams.get('aluno'));
-  const [filters, setFilters] = useState({ search: '', status: 'all', kind: '', period: '', dueDate: '', overdue: '', studentId: student.success ? student.data : '' });
+  const [filters, setFilters] = useState({ plan:'',modality:'',search: '', status: 'all', kind: '', period: '', dueDate: '', overdue: '', studentId: student.success ? student.data : '' });
   const changeFilter = (field: keyof typeof filters, value: string) => {
     setFilters(current => ({ ...current, [field]: value }));
     setIndex(1);
@@ -31,6 +36,7 @@ export function FinanceList({ org, user }: { org: Organization; user: Identity }
   const client = useQueryClient();
   const key = ['school', user.id, org.id, 'charges'];
   const params = new URLSearchParams({ page: String(index) });
+  if(org.permissions.includes("martial_arts.guardians.read"))params.set("payers","yes");
   for (const [field, value] of Object.entries(filters)) {
     if (value) params.set(field, field === 'period' ? value + '-01' : value);
   }
@@ -42,6 +48,7 @@ export function FinanceList({ org, user }: { org: Organization; user: Identity }
 
   return <div className="school-page stock-page">
     <PageHeading title="Financeiro" description="Cobranças, pagamentos e descontos da escola." />
+    {canBatch&&selected.length>0&&<Batch key={selected.map(i=>i.id).join()} bills={selected} clear={()=>select([])} org={org} user={user}/>}
     {org.permissions.includes("martial_arts.reports.read") &&
       <details className="school-panel finance-insights" onToggle={event=>setShowCharts(event.currentTarget.open)}>
         <summary>Gráficos financeiros</summary>
@@ -62,31 +69,53 @@ export function FinanceList({ org, user }: { org: Organization; user: Identity }
         <option value="">Todos</option>
         {Object.entries(chargeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
+      {org.permissions.includes("martial_arts.plans.read") && <>
+        <label>Plano<input type="search" value={filters.plan} maxLength={120} onChange={e=>changeFilter("plan",e.target.value)}/></label>
+        <label>Modalidade do acordo<input type="search" value={filters.modality} maxLength={150} onChange={e=>changeFilter("modality",e.target.value)}/></label>
+      </>}
       <label>Período de cobrança<input type="month" value={filters.period} onChange={event => changeFilter('period', event.target.value)}/></label>
       <label>Vencimento<input type="date" value={filters.dueDate} onChange={event => changeFilter('dueDate', event.target.value)}/></label>
       <label>Situação<select value={filters.status} onChange={event => changeFilter('status', event.target.value)}>
         <option value="all">Todas</option><option value="open">Em aberto</option>
-        <option value="paid">Quitadas</option><option value="cancelled">Canceladas</option>
+        <option value="partial">Parcialmente pagas</option><option value="paid">Quitadas</option><option value="cancelled">Canceladas</option>
       </select></label>
       <label>Atraso<select value={filters.overdue} onChange={event => changeFilter('overdue', event.target.value)}>
         <option value="">Todas</option><option value="yes">Vencidas</option><option value="no">Sem atraso</option>
       </select></label>
     </div>
+    <details className="school-panel"><summary>Preferências da listagem</summary>
+      <div className="stock-actions">
+       <button role="switch" aria-checked={short} onClick={()=>{localStorage.setItem(pref+".short",short?"0":"1");condense(!short)}}>Ocultar valores originais e descontos</button>
+       <button onClick={()=>{
+         const {period,dueDate,kind,status,overdue}=filters;
+         localStorage.setItem(pref,JSON.stringify({period,dueDate,kind,status,overdue}));
+         notify("Datas, tipo, situação e atraso salvos neste navegador.");
+       }}>Salvar filtros</button>
+       <button onClick={()=>{
+          try{
+           const preset=z.object({period:z.string(),dueDate:z.string(),kind:z.string(),status:z.string(),overdue:z.string()}).parse(JSON.parse(localStorage.getItem(pref)??"null"));
+           setFilters(old=>({...old,...preset}));setIndex(1);notify("Filtros aplicados.");
+          }catch{notify("Nenhum filtro válido salvo.")}
+       }}>Aplicar filtros salvos</button>
+       <span role="status">{message}</span>
+      </div>
+    </details>
     {charges.isPending ? <Loading>Carregando cobranças…</Loading> : charges.isError
       ? <Feedback title="Cobranças indisponíveis" error/>
       : <>
         {charges.data.items.length ? <SchoolTable label="Cobranças" columns={[
-          'Aluno', 'Responsável pagador', 'Descrição', 'Tipo', 'Período', 'Original', 'Desconto', 'Total',
+          'Aluno', 'Responsável pagador', 'Descrição', 'Tipo', 'Período', ...(short?[]:['Original','Desconto']), 'Total',
           'Pago', 'Saldo', 'Vencimento', 'Situação', 'Criação',
         ]}>
           {charges.data.items.map(item => <tr key={item.id}>
             <td><div className="school-charge-student">
               <span>{item.studentName}</span>
+              {canBatch&&BigInt(item.balanceCents)>0&&<button type="button" aria-pressed={selected.some(s=>s.id===item.id)} onClick={()=>select(old=>old.some(i=>i.id===item.id)?old.filter(i=>i.id!==item.id):[...old,item])}>{selected.some(i=>i.id===item.id)?"Remover do lote":"Selecionar"}</button>}
               <Link to={`/martial-arts/finance/${item.id}`}>Abrir cobrança</Link>
-            </div></td><td>{item.payerName ?? '—'}</td><td>{item.description}</td>
+            </div></td><td>{item.payerName ?? (item.payers.map(p=>p.name).join(', ')||'—')}</td><td>{item.description}</td>
             <td>{chargeKinds[item.kind as keyof typeof chargeKinds] ?? item.kind}</td>
             <td>{item.periodStart ? item.periodStart.slice(0, 7).split('-').reverse().join('/') : '—'}</td>
-            <td>{money(item.originalCents)}</td><td>{money(item.discountCents)}</td><td>{money(item.finalCents)}</td>
+            {!short&&<><td>{money(item.originalCents)}</td><td>{money(item.discountCents)}</td></>}<td>{money(item.finalCents)}</td>
             <td>{money(item.paidCents)}</td><td>{money(item.balanceCents)}</td><td>{dateLabel(item.dueDate)}</td>
             <td><span className="stock-badge">{item.cancelledAt ? 'Cancelada' : item.balanceCents === '0' ? 'Quitada' : item.overdue ? 'Vencida' : 'Em aberto'}</span></td>
             <td>{localDate.format(new Date(item.createdAt))}</td>
@@ -242,6 +271,7 @@ const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "nume
 export function FinanceReport({ org, user }: { org: Organization; user: Identity }) {
   return <div className="school-page stock-page">
     <PageHeading title="Relatório financeiro" description="Recebimentos por tipo de cobrança, evolução e saldos."/>
+    {org.permissions.includes("martial_arts.payments.read")&&<Cash org={org} user={user}/>}
     <FinancialInsights org={org} user={user}/>
   </div>;
 }
@@ -394,4 +424,112 @@ function FinancialInsights({org,user,compact=false}:{org:Organization;user:Ident
           </section>
         </div>)}
   </div>;
+}
+
+type Bill=z.infer<typeof page>["items"][number];
+type FinanceProps={org:Organization;user:Identity};
+const schoolDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo"}).format(new Date());
+const methods=Object.entries(paymentMethods).map(([key,name])=><option key={key} value={key}>{name}</option>);
+function Batch({org,user,bills,clear}:FinanceProps&{bills:Bill[];clear:()=>void}){
+ const cache=useQueryClient();
+ const [id]=useState(()=>crypto.randomUUID());
+ const [open,show]=useState(false),[busy,lock]=useState(false),[message,say]=useState("");
+ const [day,date]=useState(schoolDay),[common,method]=useState("cash"),[payer,choose]=useState("");
+ const [rows,set]=useState(()=>bills.map(b=>({charge:b.id,balance:Number(b.balanceCents),revision:b.revision,amountCents:Number(b.balanceCents),date:"",method:"",notes:null,reference:null})));
+ const family=bills[0].payers.filter(p=>bills.every(b=>b.payers.some(v=>v.id===p.id)));
+ const total=rows.reduce((sum,r)=>sum+r.amountCents,0);
+ const invalid=rows.some(r=>r.amountCents<1||r.amountCents>r.balance)||!day||rows.length>100;
+ function edit(i:number,value:Partial<typeof rows[number]>){set(old=>old.map((r,n)=>n===i?{...r,...value}:r))}
+ async function submit(){
+   if(busy||invalid||!confirm("Confirmar "+money(total)+" em "+rows.length+" cobranças?"))return;
+   lock(true);
+   try{
+     await service(org.id,user.csrf).write("/payment-batches","POST",{id,confirmed:true,payer:payer||null,entries:rows.map(r=>({...r,date:r.date||day,method:r.method||common}))});
+     await cache.invalidateQueries({queryKey:["school",user.id,org.id]});
+     clear();
+   }catch{say("Confirmação indisponível. Confira os saldos e o histórico antes de criar outro lote.");lock(false)}
+ }
+ return <div className="stock-actions"><button onClick={()=>show(true)}>Revisar recebimentos · {rows.length}</button><button onClick={clear}>Limpar seleção</button>
+ {open&&<Modal drawer title="Revisar recebimentos" close={()=>show(false)} busy={busy}>
+ <div className="school-form-grid"><label>Data comum<input type="date" value={day} onChange={e=>date(e.target.value)}/></label>
+ <label>Método comum<select value={common} onChange={e=>method(e.target.value)}>{methods}</select></label>
+ {family.length>0&&<label>Responsável financeiro<select value={payer} onChange={e=>choose(e.target.value)}><option value="">Recebimentos individuais</option>{family.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}</div>
+ {bills.map((b,i)=><section className="school-panel" key={b.id}><strong>{b.studentName}</strong><p>{b.description} · {dateLabel(b.dueDate)} · Saldo {money(b.balanceCents)}</p>
+ <div className="school-form-grid"><label>Recebido (R$)<StoreMoneyInput cents={rows[i].amountCents} onChange={e=>{try{edit(i,{amountCents:parseStoreMoney(e.target.value)})}catch{edit(i,{amountCents:0})}}}/></label>
+ <label>Data<input type="date" value={rows[i].date||day} onChange={e=>edit(i,{date:e.target.value})}/></label>
+ <label>Método<select value={rows[i].method} onChange={e=>edit(i,{method:e.target.value})}><option value="">Comum</option>{methods}</select></label></div></section>)}
+ {invalid&&<p role="alert">Informe data e valores positivos até o saldo. Limite de 100 cobranças.</p>}
+ <p role="status">{message}</p><button className="button" disabled={busy||invalid} onClick={()=>void submit()}>Confirmar {money(total)}</button></Modal>}</div>
+}
+
+const expense=z.object({id:z.string(),revision:z.number(),description:z.string(),category:z.string(),date:z.string(),amountCents:z.string(),method:z.string().nullable(),notes:z.string().nullable(),reason:z.string().nullable(),rank:amount});
+const distribution=z.array(z.object({name:z.string(),total:z.number()}));
+const cashSchema=z.object({
+ monthly:z.array(z.object({month:z.string(),issued:z.string(),incoming:z.string(),reversals:z.string(),expenses:z.string()})),
+ partial:z.number(),modalities:distribution,plans:distribution,trials:z.object({requests:z.number(),converted:z.number()}),starts:z.array(z.object({month:z.string(),total:z.number()})),
+ people:z.number(),enrollments:z.number(),newcomers:z.number(),paused:z.number(),ended:z.number(),
+ contracted:z.string(),issued:z.string(),pending:z.string(),overdue:z.string(),discounts:z.string(),incoming:z.string(),store:z.string(),reversals:z.string(),expenses:z.string(),
+ records:z.array(expense),batches:z.array(z.object({id:z.string(),count:z.number(),total:z.string(),recorded:z.string()}))
+});
+function Cash({org,user}:FinanceProps){
+ const [from,start]=useState(schoolDay().slice(0,7)+"-01"),[to,end]=useState(schoolDay),[category,filter]=useState("");
+ const [draft,edit]=useState<z.infer<typeof expense>|null>(null),[busy,lock]=useState(false),[message,say]=useState("");
+ const api=service(org.id,user.csrf);
+ const q=useQuery({queryKey:["school",user.id,org.id,"cash",from,to],queryFn:({signal})=>api.read("/cash-summary?"+new URLSearchParams({from,to}),cashSchema,signal)});
+ const d=q.data;
+ const outgoing=d?BigInt(d.expenses)+BigInt(d.reversals):0n;
+ const manage=org.permissions.includes("martial_arts.payments.manage");
+ const categories=Array.from(new Set(d?.records.map(r=>r.category)));
+ function period(months:number){const today=schoolDay();const day=new Date(today.slice(0,7)+"-01");day.setUTCMonth(day.getUTCMonth()+1-months);start(day.toISOString().slice(0,10));end(today)}
+ async function save(form:FormData){
+   if(!draft||busy)return;
+   lock(true);
+   try{
+     const fields=Object.fromEntries(form);
+     await api.write("/expenses","POST",{id:draft.id,revision:draft.revision,description:fields.description,category:fields.category,method:fields.method||null,amountCents:parseStoreMoney(String(fields.amount)),date:fields.date,reason:fields.reason||null,notes:fields.notes||null});
+     await q.refetch();edit(null);say("Despesa registrada.");
+   }catch{say("Verifique valor, data e revisão do lançamento.")}finally{lock(false)}
+ }
+ return <section className="school-panel"><h2>Visão executiva</h2>
+ <div className="stock-actions"><div className="cash-periods">{[1,3,6,12].map(n=><button key={n} onClick={()=>period(n)}>{n===1?"Este mês":n+" meses"}</button>)}</div>
+ <label>De<input type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Até<input type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
+ {q.isPending?<Loading>Consultando caixa…</Loading>:!d?<Feedback error title="Verifique o período ou tente novamente"/>:<>
+ <p>Hoje · {d.people} alunos ativos · {d.enrollments} matrículas ativas · {d.paused} suspensas · {money(d.contracted)} em acordos mensais vigentes</p>
+ <details><summary>Distribuição e evolução da escola</summary>
+  <p>Alunos ativos por modalidade · {d.modalities.map(m=>m.name+" ("+m.total+")").join(" · ")||"Sem matrículas"}</p>
+  <p>Acordos vigentes por plano · {d.plans.map(m=>m.name+" ("+m.total+")").join(" · ")||"Sem acordos"}</p>
+  <p>Experimentais solicitadas no período · {d.trials.requests} solicitações, {d.trials.converted} conversões com matrícula vinculada</p>
+  <h3>Movimentação mensal no período</h3>
+  <p>Mensalidades pelo vencimento e caixa pela data do movimento. O valor contratado atual não é projetado no passado.</p>
+  {d.monthly.length?d.monthly.map(s=><details key={s.month}><summary>{s.month} · caixa {money(String(BigInt(s.incoming)-BigInt(s.reversals)-BigInt(s.expenses)))}</summary>
+    <p>Mensalidades emitidas {money(s.issued)} · Entradas {money(s.incoming)} · Estornos {money(s.reversals)} · Despesas {money(s.expenses)}</p>
+  </details>):<p>Sem movimentações registradas no período.</p>}
+  <p>Inícios registrados por mês · dados de entrada, sem reconstrução do número de alunos ativos no passado.</p>
+  {d.starts.map(s=><p key={s.month}>{s.month} <meter max={Math.max(...d.starts.map(x=>x.total))} value={s.total} aria-label={"Matrículas em "+s.month}/> {s.total}</p>)}
+ </details>
+ <p>No período · {d.newcomers} primeiras matrículas · {d.ended} encerramentos</p>
+ <div className="school-form-grid">{[["Entradas",d.incoming],["Saídas",String(outgoing)],["Resultado de caixa",String(BigInt(d.incoming)-outgoing)]].map(([label,value])=><article className="school-panel" key={label}>{label}<h3>{money(value)}</h3></article>)}</div>
+ <p>Loja nas entradas · {money(d.store)}. Saídas incluem {money(d.expenses)} em despesas e {money(d.reversals)} em estornos.</p>
+ <p>Por vencimento no período · Mensalidades emitidas líquidas {money(d.issued)} · Descontos {money(d.discounts)} · Saldo atual {money(d.pending)}, dos quais {money(d.overdue)} vencidos. {d.partial} cobranças parcialmente pagas.</p>
+ <details><summary>Lotes registrados · {d.batches.length}</summary>{d.batches.map(b=><p key={b.id}>{localDate.format(new Date(b.recorded))} · {b.count} pagamentos · {money(b.total)} · {b.id}</p>)}</details>
+ <h3>Despesas pagas</h3>
+ <div className="stock-actions"><label>Categoria<select value={category} onChange={e=>filter(e.target.value)}><option value="">Todas</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+ {manage&&<button onClick={()=>{say("");edit({id:crypto.randomUUID(),revision:0,amountCents:"0",date:schoolDay(),category:"",method:null,description:"",notes:null,reason:null,rank:1})}}>Registrar despesa</button>}</div>
+ {!d.records.length&&<p>Nenhuma despesa no período.</p>}
+ {d.records.filter(r=>Number(r.rank)===1&&(!category||r.category===category)).map(r=><details key={r.id}><summary>{dateLabel(r.date)} · {r.category} · {r.description} · {money(r.amountCents)}</summary>
+ {d.records.filter(v=>v.id===r.id).map(v=><p key={v.revision}>v{v.revision} · {dateLabel(v.date)} · {v.description} · {v.category} · {money(v.amountCents)} · {v.notes} {v.reason}</p>)}
+ {manage&&<button onClick={()=>{say("");edit(r)}}>Corrigir</button>}</details>)}
+ </>}
+ {draft?<Modal drawer title={draft.revision?"Corrigir despesa":"Registrar despesa"} busy={busy} close={()=>edit(null)}>
+ <form className="school-form-grid" onSubmit={e=>{e.preventDefault();void save(new FormData(e.currentTarget))}}>
+ <label>Descrição<input required name="description" defaultValue={draft.description}/></label>
+ <label>Categoria<input required name="category" list="expense-types" defaultValue={draft.category}/></label>
+ <datalist id="expense-types">{[...new Set([...categories,"Aluguel","Energia","Água","Internet","Equipamentos","Limpeza","Professores","Marketing"])].map(v=><option key={v}>{v}</option>)}</datalist>
+ <label>Valor (R$)<StoreMoneyInput required name="amount" cents={draft.amountCents}/></label>
+ <label>Pagamento<input required type="date" name="date" max={schoolDay()} defaultValue={draft.date}/></label>
+ <label>Método<select name="method" defaultValue={draft.method??""}><option value="">Não informado</option>{methods}</select></label>
+ <label>Observação<input name="notes" defaultValue={draft.notes??""}/></label>
+ {!!draft.revision&&<label>Justificativa<input name="reason" required/></label>}
+ <button disabled={busy}>Salvar</button><p role="status">{message}</p></form></Modal>:<p role="status">{message}</p>}
+ </section>
 }

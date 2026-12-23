@@ -7,6 +7,8 @@ import SiteFooter from "../../components/SiteFooter.astro";
 import PublicVehicleGallery from "../../components/PublicVehicleGallery.astro";
 import { liveInventory, liveVisitSchedule } from "../../features/catalog/live";
 import { browserPhoto } from "../../features/catalog/photo-path";
+import VisitState from "../../components/VisitState.astro";
+import GarageActions from "../../components/GarageActions.astro";
 import VehiclePrice from "../../components/VehiclePrice.astro";
 import { vehiclePath, vehicleSpecs } from "../../features/catalog/presentation";
 import { automotiveLogoUrl, liveContactSettings, vehicleWhatsAppUrl } from "../../features/catalog/contacts";
@@ -61,7 +63,10 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
           {vehicle.demonstration && <p class="market-label">Veículo demonstrativo</p>}
           <h1>{vehicle.brand} {vehicle.model}</h1>
           {vehicle.version && <p class="detail-version">{vehicle.version}</p>}
-          <VehiclePrice vehicle={vehicle} detail />
+          <VehiclePrice vehicle={vehicle} detail /><VisitState vehicle={vehicle} />
+          {vehicle.status==="sold"&&<div class="gm-tools"><a href={"/entregas/?veiculo="+vehicle.slug}>Consultar história de entrega</a><a href="/radar/">Procurar semelhantes no Radar</a></div>}
+          {vehicle.status==="available"&&<a href={`/radar/?reducao=${vehicle.slug}&category=${vehicle.category}`}>Acompanhar redução de preço →</a>}
+    <GarageActions slug={vehicle.slug} sold={vehicle.status==="sold"} detail />
 
           <dl class="detail-facts">{specs.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           <div class="detail-actions">
@@ -73,6 +78,7 @@ const cover = vehicle && browserPhoto(vehicle.cover.src, "medium");
             </div>
           </div>
         <div class="detail-copy market-panel">
+          {vehicle.transparency&&<section><h2>Ficha de transparência</h2><dl class="gm-grid">{Object.entries({manual:"Manual",key:"Chave reserva",maintenance:"Histórico de revisões",condition:"Estado de conservação",inspection:"Inspeções",report:"Laudo cautelar",warranty:"Garantia"}).map(([key,name])=><div><dt>{name}</dt><dd>{String(vehicle.transparency?.[key]??"Não verificado")}</dd></div>)}</dl><p>{String(vehicle.transparency.publicNote??"")}</p></section>}
           {vehicle.description && <section><h2>Sobre o veículo</h2><p>{vehicle.description}</p></section>}
           <h2>Ficha técnica</h2>
           <dl class="detail-specs">

@@ -235,7 +235,7 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.match(await (await site("/veiculos/")).text(), /Nenhum veículo publicado/);
-    assert.match(await (await site("/")).text(), /Automotive/);
+    assert.match(await (await site("/")).text(), /<title>Guara Motors/);
     await site("/sitemap.xml", 404);
   }
   const settingsPath = admin() + "/settings";
@@ -529,7 +529,7 @@ try {
     }
   }
   assert.equal(publicVehicle.price, fields.price);
-  assert.deepEqual(Object.keys(publicVehicle).sort(), ["demonstration","slug","category","brand","model","version","manufactureYear","modelYear",
+  assert.deepEqual(Object.keys(publicVehicle).sort(), ["visit","transparency","reduction","demonstration","slug","category","brand","model","version","manufactureYear","modelYear",
     "mileage","color","fuel","transmission","engine","bodyType","doors","displacementCc","price","description","status","featured","cover","images","features","socialLinks","videos"].sort());
   assert.deepEqual(publicVehicle.videos, []);
   assert.equal(publicVehicle.cover.id, firstPhoto.id);
@@ -653,7 +653,7 @@ try {
     try {
       const search = "search=Pagina%C3%A7%C3%A3o+fixture&sort=price-asc";
       const firstPage = await (await site("/veiculos/?" + search)).text();
-      const matches = (html) => [...html.matchAll(/href="\/veiculos\/pagina-fixture-(\d+)\/"/g)].map((match) => Number(match[1]));
+      const matches = (html) => [...html.matchAll(/class="vehicle-title-link" href="\/veiculos\/pagina-fixture-(\d+)\/"/g)].map((match) => Number(match[1]));
       assert.deepEqual(matches(firstPage), Array.from({ length: 12 }, (_, index) => index + 1));
       const next = /href="([^"]*page=2[^"]*)"[^>]*>Próxima página/.exec(firstPage)?.[1]?.replaceAll("&amp;", "&");
       assert.ok(next);
@@ -664,6 +664,10 @@ try {
     } finally {
       for (const item of paginationFixtures) await transition(item, "hide");
     }
+  }
+  if(process.env.GM_TEST==="1"){
+    const {commercial}=await import("./test-guara.mjs");
+    await commercial({available,linkedLead,admin,vehicle,published,write,get,org,limited,user,base,publicBridge,publicPayload,submitPublicLead,publicSite,origin,bridge,email:email(user),password,fixture,transition,create,fields,upload,session,useDatabase,inventory});
   }
   await write(catalog("models/" + car.id + "/deactivate"), 200);
   await write(catalog("brands/" + brand.id + "/deactivate"), 200);

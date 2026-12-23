@@ -19,6 +19,7 @@ const weekday=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-f
 
 export function AgreementCreator({org,user,onCreated}:{org:Organization;user:Identity;onCreated:()=>Promise<unknown>}){
  const root=`/admin/martial-arts/${org.id}`,cache=useQueryClient();
+ const [cycle,setCycle]=useState("");
  const [open,setOpen]=useState(false),studentSearch=useStudentSearch(),[studentPage,setStudentPage]=useState(1),[studentId,setStudentId]=useState(''),[planId,setPlanId]=useState(''),[startsOn,setStartsOn]=useState(new Date().toISOString().slice(0,10)),[message,setMessage]=useState(''),[slotsByModality,setSlotsByModality]=useState<Record<string,string[]>>({}),[enrollmentByModality,setEnrollmentByModality]=useState<Record<string,string>>({}),[replaceId,setReplaceId]=useState('');
  const studentsQuery=useQuery<z.infer<typeof students>>({queryKey:['school',user.id,org.id,'students',studentPage,studentSearch.text],placeholderData:(data,previous)=>previous?.queryKey[1]===user.id && previous.queryKey[2]===org.id ? data : undefined,queryFn:async({signal})=>students.parse(await(await adminRequest(`${root}/students?page=${studentPage}&search=${encodeURIComponent(studentSearch.text)}`,{signal})).json()),enabled:open});
  const optionsQuery=useQuery({queryKey:['school',user.id,org.id,'agreement-options',studentId],queryFn:async({signal})=>agreementOptionsSchema.parse(await(await adminRequest(`${root}/enrollments/agreements/options?studentId=${encodeURIComponent(studentId)}`,{signal})).json()),enabled:open&&!!studentId});
@@ -41,7 +42,9 @@ export function AgreementCreator({org,user,onCreated}:{org:Organization;user:Ide
       slots:selected.map(weeklySessionId=>{const slot=data.slots.find(item=>item.weeklySessionId===weeklySessionId);if(!slot)throw new Error('Um horário selecionado não está mais disponível. Atualize a página.');return {weeklySessionId,classRevision:slot.classRevision};})};
    });
    const replaces=choices.find(item=>item.id===replaceId);
-   const response=await adminRequest(`${root}/enrollments/agreements`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({studentId,planId,planRevision:plan.revision,agreedCents,priceOverrideReason:reason,startsOn,dueDay,replacesStudentPlan:replaces?{id:replaces.id,revision:replaces.revision}:null,modalities})});
+   const cycleChange=replaces?{decision:cycle,reason:String(form.get("cycleReason")??"").trim()}:undefined;
+   if(replaces&&(!cycle||!cycleChange||cycleChange.reason.length<3))throw new Error("Escolha o tratamento do ciclo e justifique a mudança.");
+   const response=await adminRequest(`${root}/enrollments/agreements`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':user.csrf},body:JSON.stringify({studentId,planId,planRevision:plan.revision,agreedCents,priceOverrideReason:reason,startsOn,dueDay,cycleChange,replacesStudentPlan:replaces?{id:replaces.id,revision:replaces.revision}:null,modalities})});
    const result=await response.json().catch(()=>null) as {message?:string|string[]}|null;
    if(!response.ok)throw new Error(Array.isArray(result?.message)?result.message.join(' '):result?.message??'Não foi possível salvar o contrato.');
    setMessage('Contrato salvo. Uma única atribuição financeira foi criada para o plano.');setOpen(false);setPlanId('');setStudentId('');setSlotsByModality({});setEnrollmentByModality({});setReplaceId('');
@@ -56,7 +59,18 @@ export function AgreementCreator({org,user,onCreated}:{org:Organization;user:Ide
     <label>Plano comercial<select required value={planId} onChange={event=>{setPlanId(event.target.value);setSlotsByModality({});setEnrollmentByModality({});}}><option value="">Selecione um plano disponível</option>{data.plans.map(item=><option key={item.id} value={item.id}>{item.name} · {item.modalities.map(modality=>`${modality.name}: ${modality.weeklyLessons}/semana`).join(' + ')} · {formatBrl(item.priceCents)}/mês</option>)}</select></label>
     {plan&&<>
      <p>O preço configurado é {formatBrl(plan.priceCents)}. As modalidades e quantidades semanais serão salvas como parte deste contrato.</p>
-     {data.agreements.length>0&&<label>Contrato a substituir (opcional)<select value={replaceId} onChange={event=>setReplaceId(event.target.value)}><option value="">Nenhum contrato vigente</option>{choices.map(item=><option key={item.id} value={item.id}>{item.planName} · início {item.startsOn}{item.endsOn?` · fim ${item.endsOn}`:''}</option>)}</select></label>}
+     {data.agreements.length>0&&<label>Contrato a substituir (opcional)<select value={replaceId} onChange={event=>{setReplaceId(event.target.value);setCycle("")}}><option value="">Nenhum contrato vigente</option>{choices.map(item=><option key={item.id} value={item.id}>{item.planName} · início {item.startsOn}{item.endsOn?` · fim ${item.endsOn}`:''}</option>)}</select></label>}
+     {replaceId&&<fieldset className="school-form-wide"><legend>Mudança contratual</legend>
+      <label>Tratamento do ciclo<select required value={cycle} onChange={e=>{
+       const choice=e.target.value;setCycle(choice);
+       const day=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo"}).format(new Date());
+       const first=new Date(day.slice(0,7)+"-01T00:00:00Z");first.setUTCMonth(first.getUTCMonth()+1);
+       if(choice!=="scheduled")setStartsOn(choice==="next"?first.toISOString().slice(0,10):day);
+      }}><option value="">Selecione</option><option value="scheduled">Outra vigência futura</option><option value="next">Próximo vencimento mensal</option>
+       <option value="manual">Imediata com ajuste manual</option><option value="no_extra">Imediata sem cobrança adicional neste ciclo</option></select></label>
+      <label>Justificativa<input name="cycleReason" minLength={3} maxLength={500} required/></label>
+      {cycle&&<p>Vigência a partir de {startsOn.split("-").reverse().join("/")}. Cobranças emitidas e pagamentos serão preservados. {cycle==="manual"?"Registre o ajuste autorizado separadamente em Financeiro.":cycle==="scheduled"?"O novo valor segue a vigência selecionada.":cycle==="next"?"O novo valor vale a partir da próxima competência mensal.":"O novo acordo não emitirá mensalidade nesta competência."}</p>}
+     </fieldset>}
      <label>Data de início<input name="startsOn" type="date" required value={startsOn} onChange={event=>{setStartsOn(event.target.value);setReplaceId(value=>choices.some(item=>item.id===value)?value:'');}}/></label>
      <label>Dia de vencimento<input name="dueDay" type="number" min={1} max={28} defaultValue={10} required/></label>
      <label>Valor mensal acordado (R$)<StoreMoneyInput name="agreed" cents={plan.priceCents} required/></label>

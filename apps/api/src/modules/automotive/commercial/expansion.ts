@@ -4,6 +4,8 @@ import { sql } from "@platform/database";
 import { z } from "zod";
 import { DatabaseService } from "../../../core/database/database.service.js";
 import { VideoLibrary } from "../../../core/video/video.service.js";
+import {showroomJoin,visitReady,publicRoom,type Tx} from "./records.js";
+import {lockRadar} from "../radar/persistence.js";
 import { Vehicles } from "../inventory/vehicles.js";
 import { UpcomingArrivalMedia } from "./arrival-media.js";
 
@@ -37,6 +39,7 @@ const visitFields = { name: z.string().trim().min(1).max(120), phone: visitPhone
   purpose: z.enum(["store", "vehicle", "negotiation", "trade_in", "other"]), vehicleId: uuid.nullable(), upcomingArrivalId: uuid.nullable(),
   desiredAt: z.iso.datetime({ offset: true }), observations: z.string().trim().max(2000).nullable() };
 export const publicVisitInput = z.strictObject({ submissionKey: uuid, ...visitFields,
+  additional:z.array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(120)).max(9).optional(),
   vehicleSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120).nullable().optional().default(null),
   privacyAccepted: z.literal(true), honeypot: z.string().max(200).optional().default("") })
   .refine(v => !(v.vehicleId && v.upcomingArrivalId), { message: "Escolha um único veículo ou chegada." })
@@ -221,10 +224,33 @@ export class AutomotiveExpansion {
     return settings;
   }
 
+  private async revalidate(tx:Tx,org:string,first:unknown,appointment?:string,arrival?:unknown){
+    await lockRadar(tx,org);
+    if(arrival){
+      const {rows:[item]}=await tx.execute(sql`SELECT converted_vehicle_id FROM platform.upcoming_arrivals
+       WHERE organization_id=${org} AND id=${arrival} FOR SHARE`);
+      if(!item)throw new BadRequestException("Chegada inválida.");
+      first=item.converted_vehicle_id;
+    }
+    if(first&&!(await tx.execute(sql`SELECT id FROM platform.vehicles WHERE organization_id=${org} AND id=${first} FOR SHARE`)).rows.length)
+      throw new BadRequestException("Veículo inválido.");
+    const {rows:[bad]}=await tx.execute(sql`SELECT v.id FROM platform.vehicles v ${showroomJoin}
+    WHERE v.organization_id=${org} AND (v.id=${first??null} OR v.id IN (SELECT vehicle_id FROM platform.visit_vehicles
+    WHERE organization_id=${org} AND appointment_id=${appointment??null})) AND
+    (v.publication_status<>'published' OR v.archived_at IS NOT NULL OR (${visitReady}) IS NOT TRUE) LIMIT 1`);
+    if(bad)throw new ConflictException("Confirme a presença e libere a apresentação de todos os veículos antes de confirmar.");
+  }
+
   async submitVisit(org: string, input: VisitInput) {
     if (input.honeypot) return { accepted: true };
     return this.db.transaction(async tx => {
       await this.validVisitSlot(tx, org, input.desiredAt, false);
+      if(input.additional?.length&&!input.vehicleSlug)throw new BadRequestException("Escolha um veículo principal.");
+      const slugs=[...new Set([input.vehicleSlug,...input.additional??[]].filter((v):v is string=>Boolean(v)))];
+      const vehicles=slugs.length?(await tx.execute(sql`SELECT id,slug FROM platform.vehicles WHERE organization_id=${org}
+        AND slug IN (${sql.join(slugs.map(s=>sql`${s}`),sql`,`)}) AND publication_status='published' AND archived_at IS NULL
+        AND commercial_status<>'sold' ORDER BY id FOR SHARE`)).rows:[];
+      if(vehicles.length!==slugs.length)throw new NotFoundException("Revise os veículos selecionados.");
       let vehicleId = input.vehicleId;
       if (input.vehicleSlug) {
         const { rows: [vehicle] } = await tx.execute(sql`SELECT id FROM platform.vehicles WHERE organization_id=${org} AND slug=${input.vehicleSlug}
@@ -232,7 +258,7 @@ export class AutomotiveExpansion {
         if (!vehicle) throw new NotFoundException("Veículo indisponível para seleção.");
         vehicleId = String(vehicle.id);
       } else if (vehicleId) {
-        const { rows } = await tx.execute(sql`SELECT 1 FROM platform.vehicles WHERE organization_id=${org} AND id=${vehicleId}
+        const { rows } = await tx.execute(sql`SELECT 1 FROM platform.vehicles WHERE organization_id=${org} AND id=${vehicleId} AND commercial_status<>'sold'
           AND publication_status='published' AND archived_at IS NULL`);
         if (!rows.length) throw new NotFoundException("Veículo indisponível para seleção.");
       }
@@ -244,6 +270,7 @@ export class AutomotiveExpansion {
         (organization_id,lead_id,vehicle_id,upcoming_arrival_id,name,phone,email,purpose,observations,requested_at,submission_key)
         VALUES (${org},NULL,${vehicleId},${input.upcomingArrivalId},${input.name},${input.phone},${input.email},${input.purpose},${input.observations},${input.desiredAt},${input.submissionKey})
         ON CONFLICT (organization_id,submission_key) DO NOTHING RETURNING id`);
+      if(created)for(const vehicle of vehicles)await tx.execute(sql`INSERT INTO platform.visit_vehicles(organization_id,appointment_id,vehicle_id,slug) VALUES(${org},${created.id},${vehicle.id},${vehicle.slug})`);
       if (created) await tx.execute(sql`INSERT INTO platform.visit_appointment_events (organization_id,appointment_id,event_type,new_state)
         VALUES (${org},${created.id},'requested',${JSON.stringify({ requestedAt: input.desiredAt })}::jsonb)`);
       return { accepted: true };
@@ -253,6 +280,7 @@ export class AutomotiveExpansion {
   async createManualVisit(org: string, actor: string, input: z.infer<typeof manualVisitInput>) {
     return this.db.transaction(async tx => {
       await this.validVisitSlot(tx, org, input.desiredAt, true, undefined, false);
+      if(input.vehicleId||input.upcomingArrivalId)await this.revalidate(tx,org,input.vehicleId,undefined,input.upcomingArrivalId);
       if (input.leadId) {
         const { rows } = await tx.execute(sql`SELECT 1 FROM platform.automotive_leads WHERE organization_id=${org} AND id=${input.leadId}`);
         if (!rows.length) throw new NotFoundException("Interessado não encontrado.");
@@ -271,6 +299,9 @@ export class AutomotiveExpansion {
   async appointments(org: string, query: z.infer<typeof appointmentQuery>) {
     const { rows } = await this.db.execute(sql`SELECT a.id,a.lead_id AS "leadId",a.vehicle_id AS "vehicleId",a.upcoming_arrival_id AS "upcomingArrivalId",
       a.name,a.phone,a.email,a.purpose,a.observations,a.requested_at AS "requestedAt",a.confirmed_at AS "confirmedAt",a.status,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('slug',s.slug,'visit',s.visit)),'[]') FROM (
+       SELECT v.slug,${publicRoom} FROM platform.vehicles v ${showroomJoin} WHERE v.organization_id=a.organization_id
+       AND (v.id=a.vehicle_id OR v.id=u.converted_vehicle_id OR v.id IN (SELECT vehicle_id FROM platform.visit_vehicles WHERE organization_id=a.organization_id AND appointment_id=a.id))) s) AS selection,
       a.internal_notes AS "internalNotes",a.revision,a.created_at AS "createdAt",v.slug AS "vehicleSlug",b.name AS brand,m.name AS model,u.title AS "arrivalTitle",
       coalesce((SELECT jsonb_agg(jsonb_build_object('id',e.id,'actorId',e.actor_id,'event',e.event_type,'previous',e.previous_state,'current',e.new_state,'createdAt',e.created_at)
         ORDER BY e.created_at,e.id) FROM platform.visit_appointment_events e WHERE e.organization_id=a.organization_id AND e.appointment_id=a.id),'[]'::jsonb) AS events
@@ -304,6 +335,7 @@ export class AutomotiveExpansion {
       const nextDate = nextStatus === "confirmed" ? (input.confirmedAt ?? current.confirmed_at ?? current.requested_at)
         : nextStatus === "rescheduled" ? input.confirmedAt : current.confirmed_at;
       if (["confirmed", "rescheduled"].includes(nextStatus)) {
+        await this.revalidate(tx,org,current.vehicle_id,id,current.upcoming_arrival_id);
         if (!nextDate) throw new BadRequestException("Informe a data e o horário confirmados.");
         await this.validVisitSlot(tx, org, new Date(String(nextDate)).toISOString(), true, id);
       }

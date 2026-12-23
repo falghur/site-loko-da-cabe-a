@@ -191,6 +191,7 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
           <td><SchoolStatus tone={item.status === "active" ? "positive" : "neutral"}>{item.status === "active" ? "Válido" : `Revogado${item.revocationReason ? `: ${item.revocationReason}` : ""}`}</SchoolStatus></td>
           <td><div className="school-table-actions">
             {item.status === "active" && <Button onClick={() => void download(item.id)}>Baixar PDF privado</Button>}
+            {canManage&&item.status==="active"&&org.permissions.includes("martial_arts.graduation.manage")&&<CertificateLink org={org.id} item={item} user={user}/>}
             {canManage && item.status === "active" && <Button disabled={busy} onClick={() => startReplacement(item)}>Substituir</Button>}
             {canManage && item.status === "active" && revokeId !== item.id && <Button disabled={busy} onClick={() => { setRevokeId(item.id); setReason(""); }}>Revogar</Button>}
             {canManage && revokeId === item.id && <form onSubmit={event => { event.preventDefault(); void revoke(item); }}>
@@ -202,4 +203,34 @@ export function SchoolCertificatesPage({ org, user, canManage }: { org: Organiza
       </section>
     </SchoolTabPanel>
   </main>;
+}
+
+
+function CertificateLink({org,item,user}:{org:string;item:Certificate;user:Identity}){
+  const [open,toggle]=useState(false),[busy,wait]=useState(false),[message,say]=useState("");
+  const url=`/admin/martial-arts/${org}/certificates/${item.id}/progression`;
+  const q=useQuery({queryKey:["school",org,user.id,item.id,"certificate-link"],enabled:open,
+    queryFn:()=>jsonRequest<{revision:number;progression:string|null;items:{id:string;discipline:string;level:string;day:string}[]}>(url)});
+  const data=q.data;
+  return <><Button onClick={()=>{say("");toggle(true)}}>Relacionar graduação</Button>
+    {open&&<Modal drawer title="Certificado e graduação" busy={busy} close={()=>toggle(false)}>
+      <p>{item.studentName} · {item.eventName}</p>
+      <p>Relacione apenas registros confirmados pela escola. O PDF e a graduação permanecem inalterados.</p>
+      {data?<form key={data.revision} className="stock-form" onSubmit={async e=>{
+        e.preventDefault();const progression=new FormData(e.currentTarget).get("progression")||null;
+        wait(true);
+        try{
+          await jsonRequest(url,{method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify({progression,revision:data.revision})});
+          await q.refetch();say("Vínculo atualizado.");
+        }catch{say("Verifique as permissões e a versão do registro.");await q.refetch()}
+        finally{wait(false)}
+      }}>
+        <label>Graduação oficial<Select name="progression" defaultValue={data.progression??""}>
+          <option value="">Sem vínculo</option>{data.items.map(p=><option value={p.id} key={p.id}>{p.discipline} · {p.level} · {p.day.split("-").reverse().join("/")}</option>)}
+        </Select></label>
+        <Button type="submit" disabled={busy}>Salvar vínculo</Button>
+      </form>:<p>{q.isError?"Consulta indisponível.":"Consultando histórico…"}</p>}
+      <p role="status">{message}</p>
+    </Modal>}
+  </>;
 }

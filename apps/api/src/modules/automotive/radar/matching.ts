@@ -1,6 +1,7 @@
 import { publicBodyTypes } from "../inventory/contracts.js";
 
 export type RadarCriteria = {
+  reducedSlug?:string;
   category: string;
   brand?: string;
   model?: string;
@@ -16,6 +17,7 @@ export type RadarCriteria = {
 };
 
 export type RadarVehicle = {
+  slug?:string; reduced?:boolean;
   category: string | null;
   brand: string | null;
   model: string | null;
@@ -44,6 +46,7 @@ export function matchVehicle(criteria: RadarCriteria, vehicle: RadarVehicle, all
   if (vehicle.publication !== "published" || vehicle.status !== "available" ||
     vehicle.archivedAt !== null || vehicle.category !== criteria.category) return null;
 
+  if(criteria.reducedSlug&&(!vehicle.reduced||vehicle.slug!==criteria.reducedSlug))return null;
   const strict = [
     ["Ano do modelo", criteria.minYear !== undefined || criteria.maxYear !== undefined,
       vehicle.modelYear !== null && vehicle.modelYear >= (criteria.minYear ?? 0) && vehicle.modelYear <= (criteria.maxYear ?? Infinity)],

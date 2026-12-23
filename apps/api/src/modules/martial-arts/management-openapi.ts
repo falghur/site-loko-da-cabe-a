@@ -1,7 +1,13 @@
+import {closureInput} from "./attendance/contracts.js";
+import {challengeInput} from "./achievements/contracts.js";
+import {experienceInput} from "./portal/announcements.service.js";
+import {editorialInput} from "./content/contracts.js";
+import {feedbackInput,studentInput} from "./training-library/community.js";
+import {command,assessment,clearance} from "./training-library/curriculum-contracts.js";
 import { z } from 'zod';
-import { createStudentInput } from './students/contracts.js';
+import { createStudentInput,portraitInput } from './students/contracts.js';
 import { cardVerification, recoveryRequest, portalRecovery } from './portal/contracts.js';
-import { chargeCorrectionInput, planInput, planLifecycleInput } from './finance/contracts.js';
+import { batchInput,expenseInput,chargeCorrectionInput, planInput, planLifecycleInput } from './finance/contracts.js';
 import { batchPromotionInput } from './progression/contracts.js';
 import { submissionInput, templateInput } from './assessments/contracts.js';
 
@@ -46,7 +52,78 @@ function publicRequest(summary: string, schema: object, status: number) {
 const assessmentRoute = root + '/inquiries/{inquiry}/assessments';
 const assessmentIds = ['inquiry', 'id'];
 
+function curriculumOperation(summary: string, permissions: string[], body?: object, ids?: string[]) {
+  return {
+    ...operation(summary, permissions, { ids, body, mutation: !!body, created: !!body }),
+    'x-any-permissions': ['martial_arts.content.manage', 'martial_arts.training.assigned.manage'],
+  };
+}
+const portalStudent = [path('studentId'), { name: 'martial_portal_session', in: 'cookie', required: true,
+  description: 'Sessão do portal com vínculo acadêmico. Prefixo __Host- sob HTTPS.', schema: { type: 'string' } }];
+
+function personalAction(summary:string,body:z.ZodType,material=false){
+  return {post:{summary,security:[{authBridge:[]}],parameters:[...portalStudent,...(material?[path("material")]:[]),csrf],
+    requestBody:{required:true,content:json(input(body))},responses:{201:response,400:{description:"Entrada inválida"},403:{description:"Acesso negado"},409:{description:"Operação indisponível"}}}};
+}
+
 export const schoolManagementOpenApi = {
+  [root+'/certificates/{id}/progression']:{
+    get:operation('Graduações relacionadas ao certificado',['certificates.read','certificates.manage','graduation.manage'],{ids:['id']}),
+    put:operation('Vincular ou desvincular certificado de uma graduação',['certificates.read','certificates.manage','graduation.manage'],{ids:['id'],mutation:true,body:input(z.strictObject({revision:z.number().int().nonnegative(),progression:z.uuid().nullable()}))})
+  },
+  [root+'/sessions/closure']:{post:operation('Feriado ou recesso da turma',['classes.manage'],{mutation:true,created:true,body:input(closureInput)})},
+  [root+'/inquiries/{id}/workflow']:{post:operation('Assumir atendimento ou registrar retorno',['inquiries.manage'],{ids:['id'],mutation:true,created:true,body:input(z.strictObject({action:z.enum(['assigned','follow_up'])}))})},
+  [root+'/portal-access/announcements/{id}/contact']:{post:operation('Solicitar conversa manual com adulto',['portal.manage','students.read'],{ids:['id'],mutation:true,created:true,body:input(z.strictObject({revision:z.number().int().positive()}))})},
+  [root+'/inquiries/{id}/manual-contact']:{post:operation('Registrar abertura manual de WhatsApp',['inquiries.manage'],{ids:['id'],mutation:true,created:true})},
+  [root+'/birthdays']:{get:operation('Aniversários de adultos em 30 dias',['students.read','classes.read'])},
+  [root+'/achievements/challenges']:{
+    get:operation('Progresso coletivo',['graduation.manage']),
+    post:operation('Abrir ou arquivar desafio',['graduation.manage'],{mutation:true,created:true,body:input(challengeInput)})},
+  [root+'/portal-access/feedback']:{
+    get:operation('Respostas e satisfação agregada',['portal.manage']),
+    post:operation('Registrar revisão de resposta',['portal.manage'],{mutation:true,created:true,body:input(z.object({id:z.uuid()}))})},
+  [root+'/editorial']:{
+    get:operation('Versões editoriais e planos com plans.read',['settings.manage'],{query:[query("plans")]}),
+    put:operation('Revisar publicação. Oferta requer plans.manage',['settings.manage'],{mutation:true,body:input(editorialInput)})},
+  [root+'/cash-summary']:{get:operation('Resultado de caixa por período',['reports.read','payments.read'],{query:["from","to"].map(name=>({...query(name,{type:"string",format:"date"}),required:true}))})},
+  [root+'/expenses']:{post:operation('Lançar ou corrigir despesa',['payments.manage','reports.read'],{mutation:true,created:true,body:input(expenseInput)})},
+  [root+'/payment-batches']:{post:operation('Recebimento em lote. Responsável exige guardians.read',['payments.manage','charges.read'],{mutation:true,created:true,body:input(batchInput)})},
+  [root+'/training-library/search']:{get:{...curriculumOperation('Busca de títulos autorizados',[]),parameters:[path('organizationId'),{...query('term',{type:'string',minLength:2,maxLength:80}),required:true}]}},
+  [root+'/training-library/materials/{id}/discussion']:{
+    get:curriculumOperation('Consultar dúvidas privadas',[],undefined,['id']),
+    post:curriculumOperation('Configurar leitura e responder dúvidas',[],input(feedbackInput),['id'])},
+  '/portal/study/{studentId}/{material}':personalAction('Consultar, perguntar ou confirmar leitura',studentInput,true),
+  '/portal/study/{studentId}':personalAction('Lista pessoal de estudos',z.object({kind:z.enum(["material","routine"]),id:z.uuid(),action:z.enum(["visit","save","remove"])})),
+  '/portal/referrals/{studentId}':personalAction('Indicação pessoal',z.object({action:z.enum(["get","create","revoke"])})),
+  '/portal/experience/{studentId}':personalAction('Satisfação e sugestões',experienceInput),
+  [root + '/curricula']: {
+    get: curriculumOperation('Currículos e referências no escopo do professor', []),
+    post: curriculumOperation('Salvar, versionar e gerenciar publicação', [], input(command)),
+  },
+  [root + '/curricula/assessment']: {
+    get: curriculumOperation('Acompanhamento curricular', ['graduation.manage']),
+    post: curriculumOperation('Registrar resultado individual e feedback', ['graduation.manage'], input(assessment)),
+  },
+  [root+'/curricula/assessment/teaching']:{get:curriculumOperation('Resumo docente no escopo de treinamento',['graduation.manage'])},
+  [root + '/curricula/assessment/history/{id}']: {
+    get: curriculumOperation('Histórico técnico da versão', ['graduation.manage'], undefined, ['id']),
+  },
+  [root + '/curricula/assessment/study/{id}']: {
+    get: curriculumOperation('Consulta de materiais por matrícula', ['graduation.manage'], undefined, ['id']),
+  },
+  [root + '/curricula/assessment/preparation']: {
+    get: curriculumOperation('Preparação para exame', ['graduation.manage','exams.read']),
+  },
+  [root + '/curricula/assessment/clearance']: {
+    post: curriculumOperation('Registrar decisão do professor', ['graduation.manage','exams.manage'], input(clearance)),
+  },
+  '/portal/curricula/{studentId}': {
+    get: {summary:'Trilhas autorizadas e indicadores técnicos',security:[{authBridge:[]}],parameters:portalStudent,responses:{200:response}},
+  },
+  '/portal/curricula/{studentId}/{plan}/{item}': {
+    post: {summary:'Registrar consulta pelo próprio aluno',security:[{authBridge:[]}],
+      parameters:[...portalStudent,path('plan'),path('item'),csrf],responses:{201:response}},
+  },
   '/public/martial-arts/{organizationId}/events': {
     get: { summary: 'Eventos autorizados no site da escola', security: [], parameters: [path('organizationId')],
       description: 'items inclui eventos publicados e concluídos. discipline nula indica ambas as modalidades. status é upcoming, ongoing ou past.',
@@ -148,6 +225,10 @@ export const schoolManagementOpenApi = {
   },
   [assessmentRoute + '/{id}/revoke']: {
     put: operation('Revogar link da avaliação', ['assessments.manage'], { ids: assessmentIds, mutation: true }),
+  },
+  [root + '/students/{id}/portrait']: {
+    get: operation('Consultar estado da fotografia privada', ['students.read','students.sensitive.read'], { ids: ['id'] }),
+    put: operation('Autorizar, remover ou revogar fotografia', ['students.read','students.sensitive.read','students.sensitive.manage','guardians.read'], { ids: ['id'],mutation:true,body:input(portraitInput) }),
   },
   [root + '/students/{id}/assessment-precautions']: {
     get: operation('Ler precauções de aluno atribuído', ['assessments.assigned.read'], { ids: ['id'] }),

@@ -1,3 +1,4 @@
+import {Operations} from "./operations";
 import { useState } from "react";
 import { ChartFilter, dayTick, monthTick, periodLabel, useChartPeriod } from "../../../components/chart-period";
 import { useQuery } from "@tanstack/react-query";
@@ -42,5 +43,6 @@ export function InventoryDashboard({ userId, orgId }: { userId: string; orgId: s
         { label: "Cadastros", points: points("additions"), note: periodLabel(dates)+" · Inclui arquivados." },
         { label: "Vendas", points: points("sales"), note: periodLabel(dates)+" · Inclui arquivados." },
       ]}/>}
+    <Operations user={userId} org={orgId} dates={dates}/>
   </>;
 }

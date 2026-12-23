@@ -1,0 +1,34 @@
+---
+import {loadVideos,type Content} from "../lib/live";
+import VideoGallery from "./VideoGallery.astro";
+type Entry=Content["editorial"][number];
+const {items,data}=Astro.props as {items:Entry[];data:Content};
+const videos=items.some(item=>item.video)?await loadVideos({placement:"gallery"}):[];
+---
+<div class="journal">
+ {items.map(item=>{
+   const cover=data.gallery.find(photo=>photo.id===item.photo);
+   const discipline=data.disciplines.find(d=>d.id===item.discipline);
+   const clips=videos.filter(v=>v.id===item.video);
+   return <article id={"post-"+item.id} class="school-panel">
+     {cover&&<img loading="lazy" src={"/media/"+cover.id+"/medium"} alt={cover.alt}/>}
+     <div>
+       <p class="eyebrow">{[item.day?.split("-").reverse().join("/"),item.category,item.audience,discipline?.name].filter(Boolean).join(" · ")}</p>
+       {item.facultyId&&<a href={"#perfil-"+item.facultyId}>{data.instructors.find(i=>i.id===item.facultyId)?.name}</a>}
+       <h2>{item.title}</h2>
+       {item.event&&<a href={"/eventos/"+(item.event.slug==="krav-maga-bukan"?"krav-maga":"kung-fu")+"/"+item.event.id+"/"}>{item.event.name} →</a>}
+       <p class="school-preline">{item.body}</p>
+       {clips.length>0&&<VideoGallery videos={clips} heading="Vídeo"/>}
+       {item.kind==="campaign"&&data.school?.experimentalEnabled&&<a class="button" href={"/contato/?campanha="+item.id+(discipline?"&modalidade="+discipline.slug:"")+"#aula-experimental"}>Solicitar aula experimental →</a>}
+     </div>
+   </article>
+ })}
+</div>
+<style>
+.journal{display:grid;gap:1.5rem;margin-block:1.5rem}
+.journal article{display:flex;gap:clamp(1rem,3vw,3rem);align-items:start;overflow-wrap:anywhere}
+.journal article>div{min-width:0;flex:1}
+.journal p{max-width:75ch;line-height:1.7;white-space:pre-line}
+.journal img{width:36%;max-height:30rem;object-fit:contain;border-radius:1rem}
+@media(max-width:700px){.journal article{display:grid}.journal img{width:100%}}
+</style>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import {Pipeline} from "./pipeline";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button, Loading, PageHeading } from "../../../components/ui";
 import { useInventory } from "./context";
@@ -34,6 +35,7 @@ export function LeadsPage() {
   return <div className="stock-page">
     <PageHeading title="Interessados" description={upcomingArrivalId ? "Solicitações associadas ao anúncio de chegada selecionado." : "Solicitações de contato da organização ativa."}
       actions={upcomingArrivalId && <Link className="button" to="/automotive/arrivals">Voltar às próximas chegadas</Link>} />
+    {allowed("deals.manage")&&<Pipeline/>}
     <form className="stock-filters stock-filter-top" onSubmit={filter}>
       <label className="field">Buscar por nome ou contato<input className="input" name="search" defaultValue={filters.search} maxLength={120} /></label>
       <label className="field">Situação<select name="status" defaultValue={filters.status}><option value="">Todas</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -80,6 +82,7 @@ export function LeadDetailPage() {
       {lead.message && <div className="stock-wide"><dt>Mensagem</dt><dd className="stock-description">{lead.message}</dd></div>}</dl>
       <a className="button" href={whatsapp(lead.phone)} target="_blank" rel="noopener noreferrer">Conversar pelo WhatsApp</a>
     </section>
+    {allowed("deals.manage")&&<Pipeline key={id} lead={lead}/>}
     <section className="stock-section"><h2>Atendimento interno</h2><form className="stock-form" onSubmit={submit} onChange={() => { if (manage) setDirty(true); }}>
       <label className="field">Situação<select className="input" value={status} disabled={!manage} onChange={(event) => { setStatus(event.target.value as LeadStatus); setDirty(true); }}>
         {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

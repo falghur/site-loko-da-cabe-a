@@ -6,6 +6,7 @@ export const prerender = false;
 const submission = z.strictObject({ submissionKey: z.uuid(), name: z.string().trim().min(1).max(120), phone: z.string().trim().min(8).max(32),
   email: z.string().trim().max(254).nullable(), purpose: z.enum(["store", "vehicle", "negotiation", "trade_in", "other"]),
   vehicleId: z.uuid().nullable(), upcomingArrivalId: z.uuid().nullable(), desiredAt: z.iso.datetime({ offset: true }),
+  additional:z.array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(120)).max(9).optional(),
   vehicleSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120).nullable().optional(),
   observations: z.string().trim().max(2000).nullable(), privacyAccepted: z.literal(true), honeypot: z.string().max(200).optional().default("") });
 

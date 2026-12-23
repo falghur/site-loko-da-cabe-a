@@ -12,7 +12,7 @@ const automotiveGroups = [
 const schoolGroups = [
   ["Acadêmico", GraduationCap, ["students", "enrollments", "classes", "attendance", "disciplines", "instructors", "graduation", "exams", "academic-assessments", "achievements"]],
   ["Financeiro", Wallet, ["plans", "finance", "reports"]],
-  ["Treinamento", Dumbbell, ["training-library", "training-routines"]],
+  ["Treinamento", Dumbbell, ["curricula", "training-library", "training-routines"]],
   ["Eventos", CalendarDays, ["events", "certificates"]],
   ["Loja", ShoppingBag, ["store"]],
   ["Comunicação", Megaphone, ["inquiries", "announcements"]],

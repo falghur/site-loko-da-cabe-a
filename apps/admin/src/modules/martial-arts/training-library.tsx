@@ -1,3 +1,4 @@
+import {useLocation} from "react-router-dom";
 import { Modal } from "../../components/modal";
 import { useStudentSearch } from "./student-search";
 import { useEffect, useState } from "react";
@@ -9,10 +10,11 @@ import { SchoolBack, SchoolStatus, SchoolTable, SchoolTabPanel, SchoolTabs } fro
 type Target = { disciplineId: string; graduationId: string; classId: string | null };
 type MaterialTarget = Target & { disciplineName: string; graduationName: string; className: string | null };
 type Asset = { id: string; assetType: "image" | "pdf" | "video"; displayName: string; mimeType: string; byteSize: number; revision: number; state?: string; videoState?: string; scanErrorMessage?: string | null };
-type Material = { id: string; title: string; description: string; contentMarkdown: string; categoryId: string; categoryName: string; audience: "all" | "adult" | "child"; state: "draft" | "published" | "archived"; displayOrder: number; revision: number; targets: MaterialTarget[]; assets: Asset[] };
+type Material = { instructorId:string|null; instructorName:string|null; createdAt:string; id: string; title: string; description: string; contentMarkdown: string; categoryId: string; categoryName: string; audience: "all" | "adult" | "child"; state: "draft" | "published" | "archived"; displayOrder: number; revision: number; targets: MaterialTarget[]; assets: Asset[] };
 type Preview = { material: Material; students: Array<{ id: string; name: string }>; studentCount: number };
 type Category = { id: string; name: string; active: boolean };
 type Options = {
+  instructors:Array<{id:string;name:string}>;
   categories: Category[];
   disciplines: Array<{ id: string; name: string }>;
   graduations: Array<{ id: string; disciplineId: string; name: string }>;
@@ -57,6 +59,9 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
   const [targets, setTargets] = useState<Target[]>([]);
   const [discipline, setDiscipline] = useState("");
   const [graduation, setGraduation] = useState("");
+  const [instructorId,setInstructorId]=useState("");
+  const [notify,setNotify]=useState<string[]>([]);
+  const [order,setOrder]=useState(0);
   const [classId, setClassId] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -93,6 +98,11 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
   const graduations = (options.data?.graduations ?? []).filter(item => item.disciplineId === discipline);
   const classes = (options.data?.classes ?? []).filter(item => item.disciplineId === discipline);
   const settings = options.data?.settings;
+  const route=useLocation();
+  useEffect(()=>{
+    const match=list.data?.items.find(item=>item.id===route.state?.material);
+    if(match){setActiveTab("materials");setSearch(match.title)}
+  },[route.key,route.state,list.data]);
   const materials = (list.data?.items ?? []).filter(item => {
     const query = search.trim().toLocaleLowerCase("pt-BR");
     return !query || [item.title, item.description, item.categoryName, ...item.targets.map(target => `${target.disciplineName} ${target.graduationName} ${target.className ?? ""}`)]
@@ -109,12 +119,12 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
 
   function csrfHeaders() { return { "Content-Type": "application/json", "X-CSRF-Token": user.csrf }; }
   function resetEditor() {
-    setEditing(null); setTitle(""); setDescription(""); setContent("");
+    setInstructorId(""); setOrder(list.data?.items.length??0); setEditing(null); setTitle(""); setDescription(""); setContent("");
     setCategoryId(categories.find(item => item.active)?.id ?? ""); setAudience("all"); setTargets([]);
     setDiscipline(""); setGraduation(""); setClassId(""); setEditorOpen(false);
   }
   function edit(item: Material) {
-    setEditing(item); setTitle(item.title); setDescription(item.description); setContent(item.contentMarkdown);
+    setInstructorId(item.instructorId??""); setOrder(item.displayOrder); setEditing(item); setTitle(item.title); setDescription(item.description); setContent(item.contentMarkdown);
     setCategoryId(item.categoryId); setAudience(item.audience);
     setTargets(item.targets.map(({ disciplineId, graduationId, classId: targetClassId }) => ({ disciplineId, graduationId, classId: targetClassId })));
     setNotice(""); setEditorOpen(true); setActiveTab("materials");
@@ -123,7 +133,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
     event.preventDefault(); setBusy(true); setNotice("");
     try {
       const body = { title, description, contentMarkdown: content, categoryId, audience,
-        displayOrder: editing?.displayOrder ?? (list.data?.items.length ?? 0), targets, revision: editing?.revision ?? 0 };
+        displayOrder:order, instructorId:instructorId||null, targets, revision: editing?.revision ?? 0 };
       await request(`${root}/materials${editing ? `/${editing.id}` : ""}`, {
         method: editing ? "PUT" : "POST", headers: csrfHeaders(), body: JSON.stringify(body),
       });
@@ -177,7 +187,8 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
   async function action(item: Material, actionName: "publish" | "unpublish" | "archive") {
     setBusy(true); setNotice("");
     try {
-      await request(`${root}/materials/${item.id}/${actionName}`, { method: "POST", headers: csrfHeaders(), body: JSON.stringify({ revision: item.revision }) });
+      await request(`${root}/materials/${item.id}/${actionName}`, { method: "POST", headers: csrfHeaders(), body: JSON.stringify({ revision: item.revision,notify:actionName==="publish"&&notify.includes(item.id) }) });
+      setNotify(ids=>ids.filter(id=>id!==item.id));
       await client.invalidateQueries({ queryKey: key });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Falha na operação."); }
     finally { setBusy(false); }
@@ -244,7 +255,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
 
   const tabs = [
     { id: "materials", label: "Materiais", count: list.data.items.length },
-    { id: "access", label: "Acesso e mensalidades" },
+    ...(org.permissions.includes("martial_arts.content.manage")?[{ id: "access", label: "Acesso e mensalidades" }]:[]),
     { id: "categories", label: "Categorias", count: categories.length },
   ];
   const openNewMaterial = () => { resetEditor(); setNotice(""); setEditorOpen(true); setActiveTab("materials"); };
@@ -252,7 +263,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
 
   return <main className="school-page">
     <SchoolBack to="/martial-arts">Voltar à escola</SchoolBack>
-    <PageHeading title="Biblioteca de treinamento" description="Materiais privados, segmentação de acesso e elegibilidade por mensalidade. A galeria pública é gerenciada separadamente."
+    <PageHeading title="Conteúdos de treinamento" description="Salve um rascunho para anexar a capa, os vídeos e os materiais complementares."
       actions={<Button className="primary" onClick={openNewMaterial}>Novo material</Button>} />
     <SchoolTabs label="Gestão da biblioteca" items={tabs} active={activeTab} onChange={setActiveTab} idPrefix="training-library" />
     {notice && <p role="status" aria-live="polite">{notice}</p>}
@@ -265,10 +276,15 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
           <fieldset className="school-form-section"><legend>Identificação e conteúdo</legend>
             <div className="school-form-grid">
               <label>Título<Input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} /></label>
+              <label>Professor responsável<Select value={instructorId} onChange={event=>setInstructorId(event.target.value)}>
+                <option value="">Autor vinculado ao cadastro</option>
+                {options.data.instructors.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}
+              </Select></label>
+              <label>Ordem de apresentação<Input type="number" required min={0} max={10000} value={order} onChange={e=>setOrder(Number(e.target.value))}/></label>
               <label>Categoria<Select required value={categoryId} onChange={event => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
               <label>Público por idade<Select value={audience} onChange={event => setAudience(event.target.value as Material["audience"])}><option value="all">Todas as idades</option><option value="adult">Adultos</option><option value="child">Crianças</option></Select></label>
               <label className="school-form-wide">Descrição<Input maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} /></label>
-              <label className="school-form-wide">Texto do material<Textarea value={content} maxLength={20000} rows={7} onChange={event => setContent(event.target.value)} placeholder="Markdown seguro: títulos, listas, negrito e links HTTPS." /></label>
+              <label className="school-form-wide">Orientações complementares<Textarea value={content} maxLength={20000} rows={7} onChange={event => setContent(event.target.value)} placeholder="Markdown seguro. Para capítulos, escreva MM:SS Título para todos os vídeos ou [V2] MM:SS Título apenas para o segundo vídeo, na ordem de exibição." /></label>
             </div>
           </fieldset>
           <fieldset className="school-form-section"><legend>Público autorizado</legend>
@@ -276,8 +292,8 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
             <div className="school-form-grid">
               <label>Modalidade<Select value={discipline} onChange={event => { setDiscipline(event.target.value); setGraduation(""); setClassId(""); }}><option value="">Selecione</option>{disciplines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
               <label>Graduação<Select value={graduation} onChange={event => setGraduation(event.target.value)}><option value="">Selecione</option>{graduations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
-              <label>Turma opcional<Select value={classId} onChange={event => setClassId(event.target.value)}><option value="">Todas as turmas da modalidade</option>{classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
-              <div className="school-action-row"><Button type="button" disabled={!discipline || !graduation || targets.some(target => target.disciplineId === discipline && target.graduationId === graduation && target.classId === (classId || null))}
+              <label>Turma<Select value={classId} onChange={event => setClassId(event.target.value)}><option value="">{org.permissions.includes("martial_arts.content.manage")?"Todas as turmas da modalidade":"Selecione a turma"}</option>{classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
+              <div className="school-action-row"><Button type="button" disabled={!discipline || !graduation || (!classId&&!org.permissions.includes("martial_arts.content.manage")) || targets.some(target => target.disciplineId === discipline && target.graduationId === graduation && target.classId === (classId || null))}
                 onClick={() => setTargets(current => [...current, { disciplineId: discipline, graduationId: graduation, classId: classId || null }])}>Adicionar combinação</Button></div>
             </div>
             {targets.length ? <ul className="school-record-list">{targets.map((target, index) => <li key={`${target.disciplineId}-${target.graduationId}-${target.classId}`}>
@@ -292,15 +308,25 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
         </form>
       </Modal>}
 
-      {preview && <section className="school-panel" aria-label="Prévia de acesso">
+      {preview && <Modal drawer title={preview.material.title} close={()=>setPreview(null)} busy={busy}>
         <div className="school-section-heading"><div><h2>Prévia administrativa</h2><p>{preview.studentCount} aluno(s) atendem hoje aos critérios de <strong>{preview.material.title}</strong>.</p></div>
           <Button onClick={() => setPreview(null)}>Fechar prévia</Button></div>
         <p><strong>Faixa etária:</strong> {audienceLabels[preview.material.audience]} · <strong>Categoria:</strong> {preview.material.categoryName}</p>
         <ul>{preview.material.targets.map((target, index) => <li key={`${target.disciplineId}-${target.graduationId}-${target.classId}-${index}`}>{target.disciplineName} · {target.graduationName} · {target.className ?? "todas as turmas"}</li>)}</ul>
+        <MaterialDiscussion key={preview.material.id} org={org} user={user} id={preview.material.id}/>
+        <p>{preview.material.description}</p>
+        <p style={{whiteSpace:"pre-wrap"}}>{preview.material.contentMarkdown}</p>
+        {preview.material.instructorName && <p>{preview.material.instructorName}</p>}
+        {preview.material.assets.map(asset=>{
+          const path=root+"/materials/"+preview.material.id+"/assets/"+asset.id;
+          return <div key={asset.id}>{asset.assetType==="image"?<img style={{width:"100%",borderRadius:14}} src={path+"/thumbnail"} alt={asset.displayName}/>:
+            asset.assetType==="video" && asset.videoState==="ready"?<video style={{width:"100%"}} controls preload="none" src={path+"/content"}/>:
+            asset.assetType==="pdf" && asset.state==="approved"?<a href={path+"/content"}>{asset.displayName}</a>:assetState(asset)}</div>;
+        })}
         <details><summary>Ver alunos elegíveis ({preview.students.length})</summary>
           {preview.students.length ? <ul>{preview.students.map(student => <li key={student.id}>{student.name}</li>)}</ul> : <p>Nenhum aluno elegível no momento.</p>}
         </details>
-      </section>}
+      </Modal>}
 
       <section className="school-panel">
         <div className="school-section-heading"><div><h2>Materiais cadastrados</h2><p>Estado, público autorizado e arquivos privados.</p></div></div>
@@ -322,15 +348,19 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
               {item.state === "draft" && <Button type="button" disabled={busy} onClick={() => void removeAsset(item, asset)}>Remover arquivo</Button>}
             </li>)}</ul> : <span>Texto</span>}
               {item.state === "draft" && <label className="school-upload-control">Adicionar arquivo
+                <small>Primeira imagem como capa · Imagens até 12 MB · PDF até 20 MB · MP4 até 250 MB e 5 min</small>
+                {uploadingMaterialId===item.id&&<progress aria-label="Envio em andamento"/>}
                 <input aria-label={`Adicionar arquivo ao material ${item.title}`} type="file" accept="image/*,.pdf,video/mp4" disabled={uploadingMaterialId === item.id}
                   onChange={event => { const file = event.currentTarget.files?.[0]; if (file) { const type = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "video"; void upload(item, type, file); event.currentTarget.value = ""; } }} />
               </label>}
             </td>
             <td><div className="school-table-actions">
-              <Button type="button" onClick={() => void showPreview(item)}>Ver elegíveis</Button>
+              <Button type="button" onClick={() => void showPreview(item)}>Prévia e elegíveis</Button>
               <Button type="button" aria-label={`Mover ${item.title} para cima`} onClick={() => void move(item, -1)} disabled={index === 0}>↑</Button>
               <Button type="button" aria-label={`Mover ${item.title} para baixo`} onClick={() => void move(item, 1)} disabled={index === materials.length - 1}>↓</Button>
               <Button type="button" onClick={() => edit(item)} disabled={item.state !== "draft"}>Editar</Button>
+              {item.state==="draft"&&<label className="school-check-label"><input type="checkbox" role="switch" checked={notify.includes(item.id)}
+                onChange={e=>setNotify(ids=>e.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>Notificar alunos elegíveis</label>}
               {item.state === "draft" && <Button type="button" className="primary" disabled={busy} onClick={() => void action(item, "publish")}>Publicar</Button>}
               {item.state === "published" && <Button type="button" disabled={busy} onClick={() => void action(item, "unpublish")}>Retirar</Button>}
               {item.state !== "archived" && <Button type="button" disabled={busy} onClick={() => void action(item, "archive")}>Arquivar</Button>}
@@ -345,7 +375,7 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
         <h2>Disponibilidade no portal</h2>
         <p>Salve a regra financeira antes de liberar materiais e rotinas aos alunos.</p>
         <div className="school-form-grid">
-          <label className="school-check-label"><input type="checkbox" checked={tuitionEnabled} onChange={event => setTuitionEnabled(event.target.checked)} /> Restringir acesso por mensalidades</label>
+          <label className="school-check-label"><input type="checkbox" checked={tuitionEnabled} onChange={event => setTuitionEnabled(event.target.checked)} /> Exigir plano e cobranças confirmados. Débitos vencidos após a carência sempre bloqueiam o acesso, salvo isenção.</label>
           <label>Carência após o vencimento (dias)<Input type="number" min={0} max={365} value={graceDays} onChange={event => setGraceDays(Math.max(0, Math.min(365, Number(event.target.value) || 0)))} /></label>
         </div>
         <div className="school-action-row"><Button disabled={busy} onClick={() => void savePolicy(false)}>Salvar política financeira</Button>
@@ -391,4 +421,50 @@ export function TrainingLibraryPage({ org, user }: { org: Organization; user: Id
       </section>
     </SchoolTabPanel>
   </main>;
+}
+
+type Replies={history:{revision:number;version:number;document:boolean;title:string;date:string;instructions:string}[];eventId?:string|null;revision:number;total:number;questions:boolean;acknowledge:boolean;messages:Array<{id:string;question:string;answer:string|null}>};
+function MaterialDiscussion({user,org,id}:{user:Identity;org:Organization;id:string}){
+  const events=org.permissions.includes("martial_arts.events.read")&&org.permissions.includes("martial_arts.events.manage");
+  const options=useQuery({queryKey:["school-events",org.id,user.id,"placement"],enabled:events,queryFn:()=>request<{id:string;name:string}[]>("/admin/martial-arts/"+org.id+"/events")});
+  const url=path(org.id)+"/materials/"+id+"/discussion";
+
+  const [feedback,notify]=useState("");
+  const [busy,set]=useState(false);
+  const query=useQuery({queryKey:["school",user.id,org.id,"discussion",id,events],queryFn:()=>request<Replies>(url+(events?"?events=1":""))});
+  const data=query.data;
+  async function save(body:unknown){
+    set(true);
+    try{
+      await request(url,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":user.csrf},body:JSON.stringify(body)});
+      await query.refetch();notify("Atualizado.");
+    }catch{notify("Não foi possível registrar a mudança. Confira a versão e as permissões.")}
+    finally{set(false)}
+  }
+  if(!data)return <p role="status">{query.isError?"Dúvidas indisponíveis.":"Consultando dúvidas…"}</p>;
+  const last=data.history[0];
+  return <section className="school-panel">
+    {org.permissions.includes("martial_arts.content.manage")&&<details><summary>Documentos e eventos</summary>
+      <p>Vincule a versão publicada. Após editar o material, revise o vínculo. O acesso continua sujeito às regras da biblioteca.</p>
+      <form key={last?.revision??0} onSubmit={e=>{
+        e.preventDefault();const f=new FormData(e.currentTarget);
+        void save({action:"placement",document:f.has("document"),revision:last?.revision??0,...(events?{eventId:f.get("event")||null}:{})});
+      }}>
+        <label className="school-check-label"><input type="checkbox" role="switch" name="document" defaultChecked={last?.document}/>Exibir em documentos e orientações</label>
+        {events&&options.data&&<label>Evento para inscritos confirmados<select name="event" defaultValue={data.eventId??""}><option value="">Sem evento</option>{options.data.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+        <button disabled={busy||events&&!options.data}>Salvar vínculo</button>
+      </form>
+      {data.history.map(h=><details key={h.revision}><summary>{new Date(h.date).toLocaleDateString("pt-BR")} · {h.title} · v{h.version} · {h.document?"Documento":"Biblioteca"}</summary><p style={{whiteSpace:"pre-wrap"}}>{h.instructions||"Sem orientações complementares."}</p></details>)}
+    </details>}
+    <h3>Dúvidas e leitura</h3>
+    {org.permissions.includes("martial_arts.content.manage")&&<div className="stock-actions">
+      <button role="switch" aria-checked={data.questions} disabled={busy} onClick={()=>void save({action:"preferences",revision:data.revision,questions:!data.questions,acknowledge:data.acknowledge})}>Dúvidas de adultos · {data.questions?"Sim":"Não"}</button>
+      <button role="switch" aria-checked={data.acknowledge} disabled={busy} onClick={()=>void save({action:"preferences",revision:data.revision,questions:data.questions,acknowledge:!data.acknowledge})}>Solicitar leitura · {data.acknowledge?"Sim":"Não"}</button>
+    </div>}
+    {data.acknowledge&&<p>{data.total} confirmações nesta versão.</p>}
+    {data.questions&&!data.messages.length&&<p>Nenhuma dúvida recebida.</p>}
+    {data.messages.map(m=><article key={m.id}><strong>{m.answer?"Respondida":"Pendente"}</strong><p>{m.question}</p>{m.answer?<p>{m.answer}</p>:<form onSubmit={e=>{e.preventDefault();void save({action:"answer",id:m.id,answer:new FormData(e.currentTarget).get("answer")})}}>
+      <label>Resposta privada<textarea maxLength={1600} required name="answer"/></label><button disabled={busy}>Responder</button></form>}</article>)}
+    <p role="status">{feedback}</p>
+  </section>
 }

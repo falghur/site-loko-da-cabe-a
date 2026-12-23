@@ -89,6 +89,7 @@ export class PortalPushWorker implements OnModuleInit, OnModuleDestroy {
       FROM platform.portal_notifications n
       LEFT JOIN platform.portal_announcements a ON (a.organization_id,a.id)=(n.organization_id,n.announcement_id)
       WHERE n.organization_id=${org} AND n.recipient_user_id=${device.userId}
+        AND n.source_key NOT LIKE 'academic:%' AND n.source_key NOT LIKE 'event-change:%'
         AND n.category IN ('announcement','graduation_recorded','event_registration','tuition_upcoming','tuition_overdue','payment_confirmed')
         AND CASE WHEN n.announcement_id IS NULL THEN n.created_at>=${since}
           ELSE a.state='published' AND a.starts_at<=now() AND (a.expires_at IS NULL OR a.expires_at>now())
@@ -149,13 +150,13 @@ export class PortalPushWorker implements OnModuleInit, OnModuleDestroy {
       if (device.categories.includes("training")) {
         const { rows: published } = await this.school.execute<{id:string;publishedAt:Date}>(sql`
           SELECT id,published_at AS "publishedAt" FROM platform.training_materials
-          WHERE organization_id=${org} AND state='published' AND published_at>=${since}
+          WHERE organization_id=${org} AND state='published' AND notify_students AND published_at>=${since}
         `);
         if (published.length) {
           const available = await this.library.listForStudent(org,device.userId,student.id,true);
           const eligible = new Set(available.items.map(item=>item.id));
           for (const material of published) if (eligible.has(material.id)) result.push({
-            key:`material:${material.id}:${new Date(material.publishedAt).toISOString()}`,
+            key:`material:${material.id}`,
             student:student.id,scope:"academic",category:"training",
           });
         }

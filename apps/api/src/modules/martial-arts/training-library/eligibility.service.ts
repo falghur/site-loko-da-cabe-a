@@ -61,8 +61,6 @@ export class TrainingLibraryEligibility {
     ) AS active`);
     if (!enrollment?.active) return result(disciplineId, false, "inactive_enrollment", "Não há matrícula ativa nesta modalidade.", grace);
 
-    if (!policy.tuitionEnforcementEnabled) return result(disciplineId, true, "enforcement_disabled", "A restrição por mensalidade está desativada.", grace);
-
     const { rows: [exemption] } = await this.db.execute<{ id: string }>(sql`SELECT id FROM platform.training_library_exemptions
       WHERE organization_id=${organizationId} AND student_id=${studentId} AND revoked_at IS NULL
         AND starts_on<=${today}::date AND ends_on>=${today}::date
@@ -82,9 +80,6 @@ export class TrainingLibraryEligibility {
       WHERE sp.organization_id=${organizationId} AND sp.student_id=${studentId} AND sp.active
         AND sp.starts_on<=${today}::date AND (sp.ends_on IS NULL OR sp.ends_on>=${today}::date)
         AND e.status='active' AND e.start_date<=${today}::date AND (e.end_date IS NULL OR e.end_date>=${today}::date)`);
-    if (!agreements.length) return result(disciplineId, false, "missing_agreement", "Não foi possível confirmar um acordo de mensalidade ligado a esta matrícula.", grace);
-    if (agreements.length > 1) return result(disciplineId, false, "ambiguous_agreement", "Há mais de um acordo vigente para esta modalidade; revise o financeiro.", grace);
-
     const { rows: allAgreements } = await this.db.execute<Agreement>(sql`SELECT DISTINCT sp.id,sp.starts_on::text AS "startsOn",
       sp.ends_on::text AS "endsOn",sp.interval_months AS "intervalMonths",sp.due_day AS "dueDay",sp.active
       FROM platform.student_plans sp JOIN platform.student_plan_modalities modality
@@ -123,10 +118,6 @@ export class TrainingLibraryEligibility {
         if (!chargeByPeriod.has(`${agreement.id}:${periodStart}`)) missingExpected.push(expectedDueDate);
       }
     }
-    if (missingExpected.length) return result(disciplineId, false, "missing_billing",
-      "Há períodos de mensalidade vencidos sem registro de cobrança; revise o financeiro.", grace,
-      { dueDate: missingExpected.sort()[0] });
-
     let withinGrace: string | undefined;
     let upcoming: string | undefined;
     for (const charge of charges) {
@@ -142,6 +133,15 @@ export class TrainingLibraryEligibility {
       if (reversed > 0n) return result(disciplineId, false, "reversed_overdue", "Um pagamento estornado deixou mensalidade vencida além da carência.", grace, { dueDate: charge.dueDate.slice(0, 10) });
       return result(disciplineId, false, "overdue", "Há mensalidade vencida além da carência configurada.", grace, { dueDate: charge.dueDate.slice(0, 10) });
     }
+    if (!policy.tuitionEnforcementEnabled) return result(disciplineId, true, "enforcement_disabled", "Sem débito vencido. A confirmação do plano é opcional.", grace);
+
+    if (!agreements.length) return result(disciplineId, false, "missing_agreement", "Não foi possível confirmar um acordo de mensalidade ligado a esta matrícula.", grace);
+    if (agreements.length > 1) return result(disciplineId, false, "ambiguous_agreement", "Há mais de um acordo vigente para esta modalidade; revise o financeiro.", grace);
+
+    if (missingExpected.length) return result(disciplineId, false, "missing_billing",
+      "Há períodos de mensalidade vencidos sem registro de cobrança; revise o financeiro.", grace,
+      { dueDate: missingExpected.sort()[0] });
+
     if (withinGrace) return result(disciplineId, true, "grace_period", "Mensalidade dentro do prazo de carência.", grace, { dueDate: withinGrace });
     if (upcoming) return result(disciplineId, true, "upcoming", "Próxima mensalidade ainda não venceu.", grace, { dueDate: upcoming });
 

@@ -1,0 +1,108 @@
+---
+const { krav } = Astro.props as { krav: boolean };
+const base = '/videos/modalidades/';
+const clips = krav ? [
+  { label: 'Guarapuava', file: 'krav-maga-guarapuava', title: 'Krav Maga Bukan em Guarapuava' },
+  { label: 'Escola Bukan', file: 'krav-maga-bukan', title: 'Escola Bukan de Krav Maga' },
+] : [
+  { label: 'Kung Fu', file: 'kung-fu', title: 'Kung Fu Shen Zhen Tao' },
+];
+---
+<div class="modality-media" data-modality-media>
+  {krav && <div class="clip-picker" role="radiogroup" aria-label="Vídeo de Krav Maga Bukan">
+    {clips.map((clip, i) => <label>
+      <input type="radio" name="krav-video" value={base + clip.file + '.mp4'} data-title={clip.title} checked={i === 0} />
+      <span>{clip.label}</span>
+    </label>)}
+  </div>}
+  <video controls playsinline preload="none" width="720" height="1280"
+    aria-label={clips[0].title} src={base + clips[0].file + '.mp4'}>
+    Seu navegador não suporta a reprodução deste vídeo.
+  </video>
+  <p role="status" hidden>Não foi possível carregar o vídeo. Tente novamente mais tarde.</p>
+</div>
+
+<script>
+  import { onPublicPage } from '../lib/public-page';
+
+  onPublicPage(signal => {
+    const players = document.querySelectorAll<HTMLVideoElement>('[data-modality-media] video');
+    if (!players.length) return;
+
+    // Load a preview from the MP4 only once the player is in view.
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !(entry.target instanceof HTMLVideoElement)) continue;
+        entry.target.preload = 'metadata';
+        observer.unobserve(entry.target);
+      }
+    });
+
+    for (const player of players) {
+      const root = player.closest<HTMLElement>('[data-modality-media]')!;
+      const message = root.querySelector<HTMLElement>('[role="status"]')!;
+      // The local film fades in from black. Preview the footage, then play from zero.
+      const previewTime = 1.2;
+      let previewing = false;
+      player.addEventListener('loadedmetadata', () => {
+        previewing = player.paused && player.currentTime === 0 && player.currentSrc.endsWith('/krav-maga-guarapuava.mp4');
+        if (previewing) player.currentTime = previewTime;
+      }, { signal });
+      observer.observe(player);
+      player.addEventListener('play', () => {
+        if (previewing && Math.abs(player.currentTime - previewTime) < .1) player.currentTime = 0;
+        previewing = false;
+        for (const other of players) if (other !== player) other.pause();
+      }, { signal });
+      player.addEventListener('error', () => { message.hidden = false; }, { signal });
+      root.addEventListener('change', event => {
+        const choice = event.target;
+        if (!(choice instanceof HTMLInputElement) || !choice.checked) return;
+        player.pause();
+        message.hidden = true;
+        player.setAttribute('aria-label', choice.dataset.title!);
+        player.src = choice.value;
+      }, { signal });
+    }
+    signal.addEventListener('abort', () => {
+      observer.disconnect();
+      for (const player of players) player.pause();
+    }, { once: true });
+  });
+</script>
+
+<style>
+  .modality-media { width: 100%; margin-inline: auto; }
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 9 / 16;
+    object-fit: contain;
+    border-radius: 16px;
+    background: #101010;
+  }
+  .clip-picker {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+  }
+  .clip-picker label { position: relative; cursor: pointer; }
+  .clip-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .clip-picker span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border-radius: 8px;
+    font-weight: 650;
+    font-size: .9rem;
+    color: var(--public-muted);
+    text-align: center;
+  }
+  input:checked + span { background: var(--public-accent); color: white; }
+  input:focus-visible + span, video:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>

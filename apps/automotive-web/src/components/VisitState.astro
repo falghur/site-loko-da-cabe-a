@@ -1,0 +1,7 @@
+---
+import type {LiveVehicle} from "../features/catalog/live";
+const {vehicle:v}=Astro.props as {vehicle:LiveVehicle};
+const money=(n:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(n/100);
+---
+{v.visit&&<p class="gm-place">{v.visit}</p>}
+{v.reduction&&<p class="gm-place">De <s>{money(v.reduction.previous)}</s> · economia de {money(v.reduction.previous-v.price)} em {new Date(v.reduction.date).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"})}</p>}

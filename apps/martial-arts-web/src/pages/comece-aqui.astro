@@ -1,0 +1,87 @@
+---
+import Base from "../layouts/Base.astro";
+import Editorial from "../components/Editorial.astro";
+import {loadContent} from "../lib/live";
+import {publicClasses,days} from "../lib/public-schedule";
+const result=await loadContent();
+const data=result.state==="ready"?result.data:null;
+const classes=publicClasses(data?.schedule??[]);
+const offers=data?.editorial.filter(item=>item.kind==="offer"&&item.offer)??[];
+const kids=(name:string)=>/infantil|kids/i.test(name);
+const krav=(name:string)=>/krav|bukan/i.test(name);
+if(!data)Astro.response.status=503;
+Astro.response.headers.set("Cache-Control","no-store");
+---
+<Base title="Comece aqui" description="Explore as modalidades e os horários da escola." school={data?.school}>
+ <div class="section start-guide">
+ <p class="eyebrow">Primeira aula</p><h1>Comece aqui</h1>
+ <p class="public-lead">Explore as turmas, compare horários e escolha uma aula para conhecer a escola.</p>
+ {data?<><Editorial data={data} items={data.editorial.filter(e=>["guide","method"].includes(e.kind))}/>
+ <section class="school-panel discovery" data-discovery>
+ <div><p class="eyebrow">Descubra sua modalidade</p><h2>Para quem é a aula?</h2>
+ <label>Público<select id="who"><option value="adult">Adulto</option><option value="children">Infantil</option></select></label>
+ <label>O que você gostaria de conhecer?<select id="interest"><option value="">Todas as opções</option><option value="kung">Kung Fu</option><option value="krav">Krav Maga</option></select></label>
+ <label>Aulas por semana<select id="times"><option value="">Qualquer frequência</option>{[1,2,3].map(n=><option value={n}>{n}</option>)}<option value="both">Plano combinado</option></select></label>
+ <p>Simulação informativa. Confirme os dias e a disponibilidade com a escola.</p></div>
+ <div aria-live="polite">
+ {classes.map(group=><article data-type={kids(group.name)?"children":"adult"} data-interest={krav(group.discipline)?"krav":"kung"} data-days={new Set(group.slots.map(s=>s.weekday)).size}>
+ <h3>{group.name}</h3>
+ {group.slots.map(s=><div class="slot"><span>{days[s.weekday]} · {s.startsAt.slice(0,5)}</span>
+ {data.school?.experimentalEnabled&&<a href={`/contato/?turma=${s.classId}&dia=${s.weekday}&inicio=${s.startsAt}#aula-experimental`}>Aula experimental ↗</a>}</div>)}
+ <a href={kids(group.name)?"/kung-fu-infantil/":"/modalidades/"+data.disciplines.find(d=>d.id===group.slots[0].disciplineId)?.slug+"/"}>Conhecer a turma →</a>
+ </article>)}
+ <p data-empty>Nenhum horário publicado para esta seleção.</p>
+ {offers.map(item=>item.offer&&<article data-offer data-type={item.offer.audience} data-interest={item.offer.targets.length>1?"both":krav(data.disciplines.find(d=>d.id===item.offer?.targets[0]?.discipline)?.name??"")?"krav":"kung"} data-frequency={item.offer.targets[0]?.weekly}>
+ <p class="eyebrow">Plano</p><h3>{item.title}</h3><p>{item.body}</p>
+ {item.offer.targets.map(t=><p>{data.disciplines.find(d=>d.id===t.discipline)?.name} · {t.weekly} por semana</p>)}
+ <strong>R$ {(BigInt(item.offer.price)/100n).toLocaleString("pt-BR")},{item.offer.price.padStart(3,"0").slice(-2)} a cada {item.offer.months} mês(es)</strong></article>)}
+ <p data-price>Consulte a escola sobre os valores para essa escolha.</p>
+ <a href="/horarios/">Grade completa e alterações de aula →</a>
+ </div></section>
+ <details class="school-panel"><summary>Conheça o Portal do Aluno</summary>
+ <p class="eyebrow">Prévia ilustrativa · sem dados de alunos</p>
+ <h3>Minha graduação</h3>
+ <p>Currículo · materiais consultados</p><progress aria-label="Exemplo de consulta" value="2" max="3"></progress> 2 de 3
+ <p>Avaliação técnica · registrada pelo professor, independente do estudo.</p>
+ <p>Os responsáveis podem acompanhar a agenda e a evolução dos dependentes conforme os acessos concedidos pela escola.</p>
+ </details>
+ <h2>Perguntas frequentes</h2>
+ <details><summary>Como confirmar minha primeira aula?</summary><p>Consulte os horários e aguarde a confirmação da escola antes de comparecer.</p></details>
+ <details><summary>O que levar para o treino?</summary><p>Confirme a roupa e os materiais indicados para sua turma com o professor.</p></details>
+ <details><summary>Como acompanhar a graduação?</summary><p>O Portal reúne frequência, currículo e avaliações conforme o acesso autorizado pela escola.</p><a href="/portal/">Acessar Portal →</a></details>
+ </>:<p role="status">Consulta indisponível no momento.</p>}
+ <div class="public-actions"><a class="button" href="/contato/">Falar com a escola</a><a href="/modalidades/">Modalidades →</a></div>
+ </div>
+</Base>
+<style>
+.start-guide{display:grid;gap:1.3rem}
+.start-guide h1{font-size:clamp(2.6rem,7vw,6rem);letter-spacing:-.05em;line-height:1.05}
+.discovery{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(1rem,5vw,5rem);padding:clamp(1rem,4vw,3rem)}
+.discovery label{display:grid;gap:.4rem;font-weight:700;margin-block:1rem}
+.discovery select{max-width:100%;font:inherit;padding:.75rem;background:var(--soft);color:var(--ink);border:1px solid #8887;border-radius:.75rem}
+.discovery article{padding:1.2rem 0;border-bottom:1px solid #8886;margin-bottom:.8rem}
+.discovery h3{font-size:1.35rem}
+.slot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-block:.7rem}
+summary{cursor:pointer;font-weight:700}details{padding-bottom:1rem;border-bottom:1px solid #8886}
+@media(max-width:760px){.discovery{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>
+document.addEventListener("astro:page-load",()=>{
+ const root=document.querySelector<HTMLElement>("[data-discovery]");
+ if(!root)return;
+ const who=root.querySelector<HTMLSelectElement>("#who")!,interest=root.querySelector<HTMLSelectElement>("#interest")!,frequency=root.querySelector<HTMLSelectElement>("#times")!;
+ function update(){
+   const child=who.value==="children",both=frequency.value==="both";
+   interest.disabled=child||both;
+   for(const node of root!.querySelectorAll<HTMLElement>("article")){
+     const d=node.dataset;
+     const multi=d.interest==="both";
+     node.hidden=(d.type!==who.value&&d.type!=="both")||(!interest.disabled&&!!interest.value&&d.interest!==interest.value)||
+      (d.offer!==undefined?(both?!multi:!!frequency.value&&(multi||d.frequency!==frequency.value)):!both&&Number(d.days)<Number(frequency.value));
+   }
+   root!.querySelector<HTMLElement>("[data-price]")!.hidden=!!root!.querySelector("[data-offer]:not([hidden])");
+   root!.querySelector<HTMLElement>("[data-empty]")!.hidden=!!root!.querySelector("[data-days]:not([hidden])");
+ }
+ root.addEventListener("change",update);update()
+})
+</script>

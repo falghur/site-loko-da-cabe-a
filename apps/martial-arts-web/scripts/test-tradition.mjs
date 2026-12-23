@@ -1,5 +1,11 @@
 // Isolated public frontend, deterministic loopback API, no commercial writes.
 import assert from 'node:assert/strict';
+import { videoChapters } from '../src/lib/video-chapters.ts';
+
+const notes = '00:00 Geral\r\n[V1] 01:15 Primeiro\n[V2] 02:34 Segundo\n[V2] 00:60 Inválido';
+assert.deepEqual(videoChapters(notes, 1).map(match=>match[3]), ['Geral','Primeiro']);
+assert.deepEqual(videoChapters(notes, 2).map(match=>match.slice(1)), [['00','00','Geral'],['02','34','Segundo']]);
+assert.equal(videoChapters(notes, 3).length, 1);
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -180,6 +186,33 @@ try {
   const second={...discipline,id:randomUUID(),slug:'krav-maga-bukan',name:'Krav Maga Bukan'};
   disciplines.push(second);
   discipline.name='Kung Fu Shen Zhen Tao';
+  await page.goto(origin+'/modalidades/');
+  const players=page.locator('[data-modality-media] video');
+  assert.equal(await players.count(),2);
+  for(const width of [360,390,768,1024,1440,1920]){
+    await page.setViewportSize({width,height:900});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    for(const media of await players.evaluateAll(nodes=>nodes.map(v=>({
+      ratio:v.clientWidth/v.clientHeight,fit:getComputedStyle(v).objectFit,
+      native:v.controls&&v.playsInline&&!v.autoplay, width:v.clientWidth,
+    })))){
+      assert(Math.abs(media.ratio-9/16)<0.002);
+      assert.equal(media.fit,'contain');
+      assert(media.native);
+      if(width>=1024)assert(media.width>=380&&media.width<=440);
+    }
+  }
+  await page.setViewportSize({width:1440,height:900});
+  const local=players.last();
+  await local.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-modality-media] video')[1].readyState>=2);
+  const beforeSwitch=await local.boundingBox();
+  await page.getByRole('radio',{name:'Guarapuava'}).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(()=>document.querySelectorAll('[data-modality-media] video')[1].currentSrc.endsWith('/krav-maga-bukan.mp4'));
+  assert.equal((await local.boundingBox()).height,beforeSwitch.height);
+  assert(await local.evaluate(v=>v.paused));
+
   const teacher={id:randomUUID(),name:'Perfil de teste',teachingTitle:'Professor',biography:'Biografia de teste para verificar a apresentação do perfil.',
     qualifications:'Qualificação de teste',graduation:'',photoMediaId:null,photoAlt:null,photoWidth:null,photoHeight:null,
     ranks:{[discipline.id]:'Graduação A'},classIds:[schedule[0].classId]};

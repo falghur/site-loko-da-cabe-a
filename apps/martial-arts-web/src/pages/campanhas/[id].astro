@@ -1,0 +1,13 @@
+---
+import Base from "../../layouts/Base.astro";
+import Editorial from "../../components/Editorial.astro";
+import {loadContent} from "../../lib/live";
+const result=await loadContent();
+const data=result.state==="ready"?result.data:null;
+const entry=data?.editorial.find(e=>e.kind==="campaign"&&e.id===Astro.params.id);
+if(!entry)Astro.response.status=data?404:503;
+Astro.response.headers.set("Cache-Control","no-store");
+---
+<Base title={entry?.title??"Campanha indisponível"} description={entry?.body.slice(0,145)??"Informações da escola"} school={data?.school}>
+<div class="section"><h1>{entry?.category||"Campanhas da escola"}</h1>{data&&entry?<Editorial data={data} items={[entry]}/>:<p>Campanha indisponível.</p>}</div>
+</Base>

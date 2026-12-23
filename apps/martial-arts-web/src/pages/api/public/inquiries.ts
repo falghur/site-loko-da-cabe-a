@@ -1,5 +1,5 @@
 import type {APIRoute} from 'astro';import {z} from 'zod';import {organization} from '../../../lib/live';
-const schema=z.strictObject({submissionKey:z.uuid(),name:z.string().max(150),phone:z.string().max(32),email:z.string().max(254).nullable(),disciplineId:z.uuid().nullable(),classId:z.uuid().nullable(),preferredDate:z.iso.date().nullable(),preferredSchedule:z.string().max(300).nullable(),message:z.string().max(2000).nullable(),guardianName:z.string().max(150).nullable(),guardianPhone:z.string().max(32).nullable(),privacyAccepted:z.boolean(),honeypot:z.string().max(500)});
+const schema=z.strictObject({submissionKey:z.uuid(),campaign:z.uuid().optional(),referral:z.uuid().optional(),name:z.string().max(150),phone:z.string().max(32),email:z.string().max(254).nullable(),disciplineId:z.uuid().nullable(),classId:z.uuid().nullable(),preferredDate:z.iso.date().nullable(),preferredSchedule:z.string().max(300).nullable(),message:z.string().max(2000).nullable(),guardianName:z.string().max(150).nullable(),guardianPhone:z.string().max(32).nullable(),privacyAccepted:z.boolean(),honeypot:z.string().max(500)});
 export const POST:APIRoute=async({request})=>{
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  const respond=(erro:string,status:number)=>Response.json({erro},{status,headers});

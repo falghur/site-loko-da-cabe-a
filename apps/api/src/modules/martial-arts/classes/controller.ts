@@ -13,7 +13,7 @@ import { Classes } from './service.js';
 @UseFilters(SchoolErrors)
 export class ClassesController {
  constructor(@Inject(SchoolAccess) private readonly access:SchoolAccess,@Inject(Classes) private readonly classes:Classes, @Inject(Enrollments) private readonly enrollments:Enrollments){}
- @Get() @Header('Cache-Control','no-store, private') async list(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.classes.read');return this.classes.list(org,parse(listing,query).page);}
+ @Get() @Header('Cache-Control','no-store, private') async list(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Query() query:unknown){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.classes.read');const {page,search}=parse(listing,query);return this.classes.list(org,page,search);}
  @Get(':id') @Header('Cache-Control','no-store, private') async detail(@Req() req:AuthRequest,@Param('organizationId') raw:string,@Param('id') rawId:string){const org=parse(uuid,raw);await this.access.authorize(req,org,'martial_arts.classes.read');return this.classes.detail(org,parse(uuid,rawId));}
  @Get(':id/students') @Header('Cache-Control','no-store, private')
  async students(@Req() req: AuthRequest, @Param('organizationId') raw: string, @Param('id') id: string, @Query() query: unknown) {

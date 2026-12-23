@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { mkdir, mkdtemp, writeFile, unlink, rm } from "node:fs/promises";
+import { readFile, mkdir, mkdtemp, writeFile, unlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { hashAdminPassword } from "@platform/auth-security/password-hash";
 import { connect, domains, isTest, required, settings, verifyTarget, withClient } from "./config.mjs";
@@ -45,6 +45,8 @@ const categoryId = randomUUID(), productId = randomUUID(), sellableId = randomUU
 const cancelledSessionId = randomUUID(), futureSessionId = randomUUID(), unmarkedSessionId = randomUUID(), lateSessionId = randomUUID();
 const libraryCategoryId=randomUUID(), libraryKravId=randomUUID(), librarySztId=randomUUID(), libraryOldId=randomUUID(), libraryClassId=randomUUID(), libraryChildId=randomUUID(), libraryDraftId=randomUUID(), libraryArchivedId=randomUUID(), libraryMediaId=randomUUID(), libraryVideoId=randomUUID(), childInitialEventId=randomUUID(), siblingInitialEventId=randomUUID();
 let libraryUploadId=randomUUID();
+const chapterTest=process.env.CHAPTER_TEST==="1" && process.env.CURRICULUM_ONLY==="1";
+const secondVideoId=randomUUID(),secondVideoKey=randomUUID().replaceAll("-","")+"-optimized.mp4";
 const libraryVideoKey=`${randomUUID().replaceAll("-","")}-optimized.mp4`;
 const children = [];
 let browser;
@@ -77,8 +79,8 @@ async function setup() {
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.events.read'),($1,'martial_arts.events.manage'),($1,'martial_arts.events.attendance')", [role]);
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.certificates.read'),($1,'martial_arts.certificates.manage')", [role]);
     await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,'martial_arts.certificates.read')", [readerRole]);
-    if (beltsOnly) {
-      for (const permission of ['graduation.read','students.read','instructors.read','disciplines.read','exams.read','exams.manage']) {
+    if (beltsOnly || curriculumOnly) {
+      for (const permission of ['students.sensitive.read','students.sensitive.manage','classes.manage','inquiries.read','inquiries.manage','classes.read','settings.read','settings.manage','plans.read','plans.manage','enrollments.manage','enrollments.read','payments.manage','payments.read','guardians.read','reports.read','attendance.read','graduation.read','students.read','instructors.read','disciplines.read','exams.read','exams.manage']) {
         await db.query("INSERT INTO platform.permissions(key) VALUES ($1) ON CONFLICT DO NOTHING",['martial_arts.'+permission]);
         await db.query("INSERT INTO platform.role_permissions(role_key,permission_key) VALUES ($1,$2)",[role,'martial_arts.'+permission]);
       }
@@ -173,7 +175,7 @@ async function setup() {
     await db.query(`INSERT INTO platform.training_materials(organization_id,id,category_id,title,description,content_markdown,audience,state,display_order,created_by,updated_by,published_at)
       VALUES ($1,$2,$3,'Material Krav atual sintético','Krav privado','## Técnica\n- defesa **básica**','adult','published',1,$4,$4,now()),
         ($1,$5,$3,'Material SZT atual sintético','SZT privado','Sequência segura','all','published',2,$4,$4,now()),
-        ($1,$6,$3,'Graduação antiga sintética','Não deve aparecer','Antiga','all','published',3,$4,$4,now()),
+        ($1,$6,$3,'Graduação antiga sintética','Faixa anterior autorizada','Antiga','all','published',3,$4,$4,now()),
         ($1,$7,$3,'Material de turma sintético','Somente turma associada','Privado da turma','all','published',4,$4,$4,now()),
         ($1,$8,$3,'Material infantil sintético','Faixa infantil','Infantil','child','published',5,$4,$4,now()),
         ($1,$9,$3,'Rascunho privado sintético','','Rascunho','all','draft',6,$4,$4,NULL),
@@ -183,17 +185,31 @@ async function setup() {
       VALUES ($1,$2,$3,$4,NULL),($1,$5,$6,$7,NULL),($1,$8,$3,$9,NULL),($1,$10,$3,$4,$11),($1,$12,$3,$4,NULL),($1,$13,$3,$4,NULL),($1,$14,$3,$4,NULL)`,
     [org,libraryKravId,disciplineId,kravLevelCurrentId,librarySztId,secondDisciplineId,sztLevelCurrentId,libraryOldId,kravLevelOldId,libraryClassId,kravClassId,libraryChildId,libraryDraftId,libraryArchivedId]);
     await db.query(`INSERT INTO platform.video_media(organization_id,id,source_type,visibility,title,state,video_key,output_bytes,duration_seconds,width,height,source_bytes,created_by,updated_by)
-      VALUES ($1,$2,'upload','training_library','Vídeo privado de teste','ready',$3,12,1,16,16,12,$4,$4)`, [org,libraryVideoId,libraryVideoKey,adminId]);
+      VALUES ($1,$2,'upload','training_library','Vídeo privado de teste','ready',$3,12,12,16,16,12,$4,$4)`, [org,libraryVideoId,libraryVideoKey,adminId]);
     await db.query(`INSERT INTO platform.training_material_assets(organization_id,id,material_id,asset_type,display_name,original_name,video_media_id,mime_type,byte_size,created_by)
       VALUES ($1,$2,$3,'video','Vídeo privado','video.mp4',$4,'video/mp4',12,$5)`, [org,libraryMediaId,librarySztId,libraryVideoId,adminId]);
   });
   const videoRoot = resolve(testMediaRoot, "martial-arts-videos");
-  await mkdir(videoRoot,{recursive:true,mode:0o700}); await writeFile(resolve(videoRoot,libraryVideoKey),Buffer.from("0123456789ab"),{mode:0o600});
+  await mkdir(videoRoot,{recursive:true,mode:0o700});
+  if(chapterTest){
+    const first=await readFile("/qa-video/1.mp4"),second=await readFile("/qa-video/2.mp4");
+    await writeFile(resolve(videoRoot,libraryVideoKey),first,{mode:0o600});
+    await writeFile(resolve(videoRoot,secondVideoKey),second,{mode:0o600});
+    await withDb(school,async db=>{
+      await db.query("UPDATE platform.training_materials SET content_markdown=$3 WHERE organization_id=$1 AND id=$2",[org,librarySztId,"[V1] 00:02 Primeiro trecho\n[V2] 00:05 Segundo trecho"]);
+      await db.query("UPDATE platform.video_media SET output_bytes=$3,source_bytes=$3,width=64,height=64 WHERE organization_id=$1 AND id=$2",[org,libraryVideoId,first.length]);
+      await db.query("UPDATE platform.training_material_assets SET byte_size=$3 WHERE organization_id=$1 AND id=$2",[org,libraryMediaId,first.length]);
+      await db.query(`INSERT INTO platform.video_media(organization_id,id,source_type,visibility,title,state,video_key,output_bytes,duration_seconds,width,height,source_bytes,created_by,updated_by)
+        VALUES ($1,$2,'upload','training_library','Segundo vídeo privado','ready',$3,$4,12,64,64,$4,$5,$5)`,[org,secondVideoId,secondVideoKey,second.length,adminId]);
+      await db.query(`INSERT INTO platform.training_material_assets(organization_id,material_id,asset_type,display_name,original_name,video_media_id,mime_type,byte_size,created_by,display_order)
+        VALUES ($1,$2,'video','Segundo vídeo','segundo.mp4',$3,'video/mp4',$4,$5,1)`,[org,librarySztId,secondVideoId,second.length,adminId]);
+    });
+  }else await writeFile(resolve(videoRoot,libraryVideoKey),Buffer.from("0123456789ab"),{mode:0o600});
 }
 
 function start(command, args, cwd, extra = {}) {
   const child = spawn(command, args, { cwd: resolve(workspace, cwd), env: {
-    ...process.env, NODE_ENV: "test", PLATFORM_DB_CLUSTER: "test", AUTH_SECRET: authSecret, AUTH_BRIDGE_KEY: bridge,
+    ...process.env, ...(curriculumOnly ? {MARTIAL_ARTS_ASSESSMENT_KEYS:JSON.stringify({qa:randomBytes(32).toString("base64url")}),MARTIAL_ARTS_ASSESSMENT_ACTIVE_KEY:"qa"}:{}), NODE_ENV: "test", PLATFORM_DB_CLUSTER: "test", AUTH_SECRET: authSecret, AUTH_BRIDGE_KEY: bridge,
     AUTH_ORIGIN: "http://automotive.localhost:5173", ADMIN_AUTH_ORIGIN: adminOrigin,
     ADMIN_AUTH_BRIDGE_KEY: adminBridge, ADMIN_AUTH_API_TARGET: apiOrigin,
     MARTIAL_ARTS_APP_ORIGIN: publicOrigin, MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: org,
@@ -280,6 +296,7 @@ async function cleanup() {
   await withDb(school, async (db) => {
     const certificateFiles = (await db.query("SELECT storage_key FROM platform.school_certificates WHERE organization_id=$1", [org])).rows.map(row => row.storage_key).filter(key => /^[a-f0-9]{32}-certificate\.pdf$/.test(key));
     for (const key of certificateFiles) await unlink(resolve(testMediaRoot,key)).catch(() => undefined);
+    await db.query("DELETE FROM platform.certificate_progression_links WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.school_certificate_events WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.school_certificates WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.school_certificate_templates WHERE organization_id=$1", [org]);
@@ -291,6 +308,7 @@ async function cleanup() {
     await db.query("UPDATE platform.school_event_registrations SET charge_id=NULL WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.school_event_registration_events WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.school_event_registrations WHERE organization_id=$1",[org]);
+    for(const table of ["material_placements","card_portrait_events","card_portraits"]) await db.query("DELETE FROM platform."+table+" WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.school_events WHERE organization_id=$1",[org]);
     if(eventChargeIds.length)await db.query("DELETE FROM platform.charges WHERE organization_id=$1 AND id=ANY($2)",[org,eventChargeIds]);
     await db.query("DELETE FROM platform.achievement_award_events WHERE organization_id=$1", [org]);
@@ -299,6 +317,11 @@ async function cleanup() {
     await db.query("DELETE FROM platform.student_assessment_events WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.student_assessments WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.academic_assessment_templates WHERE organization_id=$1", [org]);
+    if(curriculumOnly){
+      for(const table of ["curriculum_events","curriculum_views","curricula","exam_clearances","class_instructors","instructor_disciplines","instructors"]){
+        await db.query("DELETE FROM platform."+table+" WHERE organization_id=$1",[org]);
+      }
+    }
     await db.query("DELETE FROM platform.training_library_exemptions WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.training_library_policy_events WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.training_session_exercises WHERE organization_id=$1", [org]);
@@ -306,17 +329,36 @@ async function cleanup() {
     await db.query("DELETE FROM platform.training_routine_exercises WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.training_routine_targets WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.training_routines WHERE organization_id=$1", [org]);
+    for(const table of ["experimental_inquiry_events","experimental_inquiries","experimental_inquiry_limits","experience_feedback","collective_challenges","study_questions","study_acknowledgments","study_preferences","school_referrals"])
+      await db.query("DELETE FROM platform."+table+" WHERE organization_id=$1",[org]);
+    await db.query("DELETE FROM platform.study_list WHERE organization_id=$1",[org]);
+    await db.query("DELETE FROM platform.training_playback WHERE organization_id=$1", [org]);
+    await db.query("DELETE FROM platform.training_material_history WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.training_material_assets WHERE organization_id=$1 AND material_id=ANY($2)", [org,[libraryKravId,librarySztId,libraryOldId,libraryClassId,libraryChildId,libraryDraftId,libraryArchivedId,libraryUploadId]]);
-    await db.query("DELETE FROM platform.video_processing_jobs WHERE organization_id=$1 AND media_id=$2", [org,libraryVideoId]);
-    await db.query("DELETE FROM platform.video_events WHERE organization_id=$1 AND media_id=$2", [org,libraryVideoId]);
-    await db.query("DELETE FROM platform.video_media WHERE organization_id=$1 AND id=$2", [org,libraryVideoId]);
+    await db.query("DELETE FROM platform.video_processing_jobs WHERE organization_id=$1 AND media_id=ANY($2)", [org,[libraryVideoId,secondVideoId]]);
+    await db.query("DELETE FROM platform.video_events WHERE organization_id=$1 AND media_id=ANY($2)", [org,[libraryVideoId,secondVideoId]]);
+    await db.query("DELETE FROM platform.video_media WHERE organization_id=$1 AND id=ANY($2)", [org,[libraryVideoId,secondVideoId]]);
     await db.query("DELETE FROM platform.training_materials WHERE organization_id=$1 AND id=ANY($2)", [org,[libraryKravId,librarySztId,libraryOldId,libraryClassId,libraryChildId,libraryDraftId,libraryArchivedId,libraryUploadId]]);
     await db.query("DELETE FROM platform.training_library_categories WHERE organization_id=$1 AND id=$2", [org,libraryCategoryId]);
     await db.query("DELETE FROM platform.training_library_settings WHERE organization_id=$1", [org]);
+    if(curriculumOnly){
+      await db.query("DELETE FROM platform.school_editorial_versions WHERE organization_id=$1",[org]);
+      await db.query("DELETE FROM platform.financial_plan_disciplines WHERE organization_id=$1 AND plan_id=$2",[org,combinedPlanId]);
+    }
     await db.query("DELETE FROM platform.school_settings WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.portal_notifications WHERE organization_id=$1", [org]);
+    await db.query("DELETE FROM platform.announcement_contact_actions WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.portal_announcements WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.portal_announcement_settings WHERE organization_id=$1", [org]);
+    if(curriculumOnly){
+      await db.query("DELETE FROM platform.finance_events WHERE organization_id=$1 AND actor_id=$2",[org,adminId]);
+      await db.query("DELETE FROM platform.payments WHERE organization_id=$1 AND charge_id=ANY($2)",[org,[minorChargeId,siblingChargeId]]);
+      await db.query("DELETE FROM platform.charge_period_history WHERE organization_id=$1 AND student_plan_id=$2",[org,minorStudentPlanId]);
+      await db.query("DELETE FROM platform.charges WHERE organization_id=$1 AND student_plan_id=$2",[org,minorStudentPlanId]);
+      await db.query("DELETE FROM platform.student_plan_enrollments WHERE organization_id=$1 AND student_plan_id=$2",[org,minorStudentPlanId]);
+      await db.query("DELETE FROM platform.expense_versions WHERE organization_id=$1 AND actor_id=$2",[org,adminId]);
+      await db.query("DELETE FROM platform.payment_batches WHERE organization_id=$1 AND actor_id=$2",[org,adminId]);
+    }
     await db.query("DELETE FROM platform.payments WHERE organization_id=$1 AND id=ANY($2)", [org, [minorPaymentId, reversedPaymentId]]);
     await db.query("DELETE FROM platform.store_sale_items WHERE organization_id=$1 AND sale_id=$2", [org, storeSaleId]);
     await db.query("DELETE FROM platform.store_sales WHERE organization_id=$1 AND id=$2", [org, storeSaleId]);
@@ -342,7 +384,7 @@ async function cleanup() {
     await db.query("DELETE FROM platform.classes WHERE organization_id=$1 AND id=ANY($2)", [org, [kravClassId, sztClassId]]);
     await db.query("DELETE FROM platform.progression_current WHERE organization_id=$1 AND student_id=ANY($2)", [org,[adultId,minorId,siblingId]]);
     await db.query("DELETE FROM platform.progression_events WHERE organization_id=$1 AND student_id=ANY($2)", [org,[adultId,minorId,siblingId]]);
-    if (beltsOnly) {
+    if (beltsOnly || curriculumOnly) {
       await db.query("DELETE FROM platform.exam_participants WHERE organization_id=$1",[org]);
       await db.query("DELETE FROM platform.graduation_exams WHERE organization_id=$1",[org]);
       await db.query("DELETE FROM platform.fixed_modalities WHERE organization_id=$1",[org]);
@@ -350,6 +392,7 @@ async function cleanup() {
       await db.query("DELETE FROM platform.progression_levels WHERE organization_id=$1",[org]);
     }
     await db.query("DELETE FROM platform.progression_levels WHERE organization_id=$1 AND id=ANY($2)", [org, [kravLevelOldId, kravLevelCurrentId, sztLevelOldId, sztLevelCurrentId]]);
+    await db.query("DELETE FROM platform.enrollment_status_history WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.enrollments WHERE organization_id=$1 AND student_id=ANY($2)", [org, [adultId, minorId, siblingId]]);
     await db.query("DELETE FROM platform.student_guardians WHERE organization_id=$1 AND student_id=ANY($2)", [org, [adultId, minorId, siblingId]]);
     await db.query("DELETE FROM platform.students WHERE (organization_id=$1 AND id=ANY($2)) OR (organization_id=$3 AND id=$4)", [org, [adultId, minorId, siblingId], otherOrg, otherStudentId]);
@@ -359,9 +402,11 @@ async function cleanup() {
   });
   const rateHash=createHmac("sha256",authSecret).update(`certificate-verify:certificate-rate-${org}`).digest("hex");
   await withDb(core,async db=>db.query("DELETE FROM platform.login_limits WHERE key_hash=$1",[rateHash]));
+  if(chapterTest) await unlink(resolve(testMediaRoot,"martial-arts-videos",secondVideoKey)).catch(()=>undefined);
   await unlink(resolve(testMediaRoot,"martial-arts-videos",libraryVideoKey)).catch(()=>undefined);
 }
 
+const curriculumOnly = process.env.CURRICULUM_ONLY === "1";
 const beltsOnly = process.env.OFFICIAL_BELTS_ONLY === '1';
 const beltsComplete = Symbol('belts-complete');
 const emailOnly = process.env.PORTAL_EMAIL_TEST_ONLY === "1";
@@ -378,18 +423,33 @@ try {
     emailOnly ? { EMAIL_TRANSPORT:"mailpit", MARTIAL_ARTS_EMAIL_FROM:"school@example.test" } :
     pushOnly ? fakePushConfig : {PORTAL_PUSH_ENABLED:"false"});
   start(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "0.0.0.0", "--port", "5173"], "apps/admin");
-  start("pnpm", ["--filter", "@platform/martial-arts-web", "dev"], "", { MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: org });
+  if(curriculumOnly) start(process.execPath, ["node_modules/astro/bin/astro.mjs","dev","--host","0.0.0.0"], "apps/martial-arts-web");
+  else start("pnpm", ["--filter", "@platform/martial-arts-web", "dev"], "", { MARTIAL_ARTS_PUBLIC_ORGANIZATION_ID: org });
   await Promise.all([ready(apiOrigin + "/health/ready"), ready(adminOrigin + "/login"), ready(publicOrigin + "/portal/login/")]);
 
   const { chromium } = createRequire(process.env.PLAYWRIGHT_PACKAGE_PATH ?? "/opt/browser/package.json")("playwright-core");
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE ?? "/usr/bin/chromium", args: ["--no-sandbox"] });
   const adminContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const adminPage = await adminContext.newPage();
-  await adminPage.goto(adminOrigin + "/login");
+  await adminPage.goto(adminOrigin + (curriculumOnly?"/martial-arts":"/login"));
   await adminPage.getByLabel("E-mail").fill(adminEmail);
   await adminPage.getByLabel("Senha").fill(adminPassword);
   await adminPage.getByRole("button", { name: "Entrar", exact: true }).click();
   await adminPage.getByRole("navigation", { name: "Navegação principal" }).waitFor();
+  if (curriculumOnly) {
+    const {checkCurricula}=await import("./test-curricula.mjs");
+    if(process.env.CASH_ONLY!=='1')await checkCurricula({adminId,otherOrg,readerId,readerRole,libraryMediaId,librarySztId,withCore:fn=>withDb(core,fn),withSchool:fn=>withDb(school,fn),org,adminCall,page:adminPage,browser,adultId,minorId,siblingId,
+      otherStudentId,disciplineId,secondDisciplineId,kravClassId,kravLevelCurrentId,kravLevelOldId,sztLevelCurrentId,libraryKravId,
+      root,invitation,studentGrant,adultEmail,guardianEmail,guardianId,activate,portalPassword,guardianPassword,
+      publicOrigin,adminOrigin,portalCall,schoolToday,readerEmail,readerPassword});
+    {
+      const {checkCash}=await import("./test-cash.mjs");
+      await checkCash({withSchool:fn=>withDb(school,fn),minorId,minorStudentPlanId,disciplineId,adminCall,adminPage,org,otherOrg,guardianId,secondGuardianId,minorChargeId,siblingChargeId,schoolToday,kravClassId,adminOrigin});
+      const {checkEditorial}=await import("./test-editorial.mjs");
+      await checkEditorial({adminPage,adminCall,adminOrigin,publicOrigin,apiOrigin,org,otherOrg,combinedPlanId,disciplineId,secondDisciplineId,withSchool:fn=>withDb(school,fn)});
+    }
+    throw beltsComplete;
+  }
   if (beltsOnly) {
     const {checkBelts}=await import('./test-official-belts.mjs');
     await checkBelts({withSchool: fn=>withDb(school,fn),dateOffset,org,otherOrg,adminId,adminCall,adminPage,browser,
@@ -555,7 +615,7 @@ try {
       registrationOpensAt: dateTime(-1, "00"), registrationClosesAt: dateTime(2, "20"), paid: false, priceCents: 0,
       disciplineId: null, graduationLevelId: null, audience: "all", classId: null, state: "published",
     };
-    const certificateEvent = await adminCall(adminPage, eventRoot, "POST", certificateEventInput);
+    const certificateEvent = await adminCall(adminPage, eventRoot, "POST", {...certificateEventInput,startsAt:eventDate(3,"18"),endsAt:eventDate(3,"20")});
     assert.equal(certificateEvent.status, 201, JSON.stringify(certificateEvent.json));
     const registrations = await Promise.all([adultId, minorId, siblingId].map(studentId => adminCall(adminPage,
       `${eventRoot}/${certificateEvent.json.id}/registrations`, "POST", { studentId })));
@@ -648,15 +708,17 @@ try {
     console.info("GOAL 16C.0 focused Chromium + PostgreSQL _test passed: event graduation targeting/reopen, Unicode PDF extraction/rendering, embedded font, long recipient, QR, authenticity, and PDF authorization.");
     if (process.env.GOAL_16C0_ONLY === "1") throw goal16c0FocusedComplete;
   } else {
-  await adminPage.getByRole("link", { name: "Portal do aluno" }).click();
+  await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading", { name: "Acesso ao portal do aluno" }).waitFor();
   const adminRoot = await adminCall(adminPage, root);
   assert.equal(adminRoot.status, 200, `admin portal access denied: ${JSON.stringify(adminRoot)}`);
-  await adminPage.getByRole("link", { name: "Biblioteca de graduação" }).click();
-  await adminPage.getByRole("heading", { name: "Biblioteca de graduação" }).waitFor();
-  await adminPage.getByText("Entrega efetiva: desligada").waitFor();
+  await adminPage.goto(adminOrigin+"/martial-arts/training-library");
+  await adminPage.getByRole("heading", { name: "Conteúdos de treinamento" }).waitFor();
+  await adminPage.getByRole("tab", {name:"Acesso e mensalidades"}).click();
+  await adminPage.getByText(/Acesso efetivo:.*Desligado/).waitFor();
+  await adminPage.locator("#training-library-tab-materials").click();
   await adminPage.getByRole("button", { name: "Prévia" }).first().click();
-  await adminPage.getByText(/Prévia administrativa · público potencial:/).waitFor();
+  await adminPage.getByRole("heading",{name:"Prévia administrativa"}).waitFor();
   const achievementRoot = `/admin/martial-arts/${org}/achievements`;
   const attendanceDefinition = await adminCall(adminPage,`${achievementRoot}/definitions`,"POST",{name:"Presença sintética verificada",description:"Aulas registradas",icon:"Medal",disciplineId, audience:"adult",rule:"attendance",threshold:1,hidden:false,state:"active",revision:0});
   assert.equal(attendanceDefinition.status,201,JSON.stringify(attendanceDefinition.json));
@@ -672,44 +734,58 @@ try {
   assert.equal(manualDefinition.status,201,JSON.stringify(manualDefinition.json));
   await adminPage.goto(adminOrigin + "/martial-arts/achievements");
   await adminPage.getByRole("heading",{name:"Conquistas verificadas"}).waitFor();
-  await adminPage.getByRole("button",{name:/Presença sintética verificada/}).waitFor();
+  await adminPage.getByText("Presença sintética verificada",{exact:true}).first().waitFor();
   await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading",{name:"Acesso ao portal do aluno"}).waitFor();
   const trainingRoot=`/admin/martial-arts/${org}/training-library`;
   const createdDraft=await adminCall(adminPage,`${trainingRoot}/materials`,"POST",{title:"Anexo PDF sintético",description:"Material PDF","contentMarkdown":"Documento privado",categoryId:libraryCategoryId,audience:"adult",displayOrder:8,targets:[{disciplineId,graduationId:kravLevelCurrentId,classId:null}],revision:0});
   assert.equal(createdDraft.status,201,JSON.stringify(createdDraft.json));
   libraryUploadId=createdDraft.json.id;
-  const uploadedPdf=await adminPage.evaluate(async ({orgId,materialId})=>{const identity=await(await fetch("/auth/me")).json();const form=new FormData();form.append("file",new Blob(["%PDF-1.7\nPrivate synthetic document"],{type:"application/pdf"}),"lesson.pdf");const response=await fetch(`/admin/martial-arts/${orgId}/training-library/materials/${materialId}/assets/pdf?name=PDF%20de%20aula`,{method:"POST",body:form,headers:{"X-CSRF-Token":identity.csrf}});return {status:response.status,json:await response.json().catch(()=>null)};},{orgId:org,materialId:createdDraft.json.id});
+  const pdfFixture=execFileSync(process.execPath,["--input-type=module","-e",
+    'import {PDFDocument} from "pdf-lib"; const doc=await PDFDocument.create();doc.addPage();process.stdout.write(await doc.save())'],
+    {cwd:resolve(workspace,"apps/api")});
+  const uploadedPdf=await adminPage.evaluate(async ({orgId,materialId,bytes})=>{const identity=await(await fetch("/auth/me")).json();const form=new FormData();form.append("file",new Blob([new Uint8Array(bytes)],{type:"application/pdf"}),"lesson.pdf");const response=await fetch(`/admin/martial-arts/${orgId}/training-library/materials/${materialId}/assets/pdf?name=PDF%20de%20aula`,{method:"POST",body:form,headers:{"X-CSRF-Token":identity.csrf}});return {status:response.status,json:await response.json().catch(()=>null)};},{orgId:org,materialId:createdDraft.json.id,bytes:[...pdfFixture]});
   assert.equal(uploadedPdf.status,201,JSON.stringify(uploadedPdf.json));
   assert.equal(uploadedPdf.json.assetType,"pdf");
-  const publishedPdf=await adminCall(adminPage,`${trainingRoot}/materials/${createdDraft.json.id}/publish`,"POST",{revision:1});
-  assert.equal(publishedPdf.status,201,JSON.stringify(publishedPdf.json));
+  const publishPdf=()=>adminCall(adminPage,`${trainingRoot}/materials/${createdDraft.json.id}/publish`,"POST",{revision:1});
+  assert.equal((await publishPdf()).status,409,"aguarda verificação do PDF");
+  const scanner=start(process.execPath,["--import","tsx","src/modules/martial-arts/training-library/pdf-scan-worker.ts"],"apps/api");
+  let publishedPdf;
+  try{
+    for(let attempt=0;attempt<30;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      publishedPdf=await publishPdf();
+      if(publishedPdf.status!==409)break;
+    }
+    assert.equal(publishedPdf.status,201,JSON.stringify(publishedPdf.json));
+  }finally{scanner.kill("SIGTERM");}
   const routineRoot=`/admin/martial-arts/${org}/training-routines`;
-  await adminPage.getByRole("link",{name:"Rotinas de treino"}).click();
+  await adminPage.goto(adminOrigin+"/martial-arts/training-routines");
   await adminPage.getByRole("heading",{name:"Rotinas de treino"}).waitFor();
+  await adminPage.getByRole("button",{name:"Nova rotina"}).click();
   await adminPage.getByLabel("Título").fill("Rotina KMB Sintética");
-  await adminPage.getByLabel("Público",{exact:true}).selectOption("adult");
+  await adminPage.getByRole("combobox",{name:/Faixa etária/}).selectOption("adult");
   await adminPage.getByLabel("Duração estimada (minutos)").fill("25");
-  await adminPage.getByLabel("Prática recomendada por semana").fill("3");
+  await adminPage.getByLabel("Frequência recomendada por semana").fill("3");
   await adminPage.getByLabel("Descrição").fill("Sequência de teste sem técnica oficial inventada.");
   await adminPage.getByLabel("Modalidade").selectOption(disciplineId);
   await adminPage.getByLabel("Graduação oficial").selectOption(kravLevelCurrentId);
-  await adminPage.getByRole("button",{name:"Adicionar público"}).click();
-  const firstExercise=adminPage.locator("fieldset").nth(0);
+  await adminPage.getByRole("button",{name:"Adicionar combinação"}).click();
+  const firstExercise=adminPage.locator("fieldset").filter({hasText:/Etapa [0-9]/}).nth(0);
   await firstExercise.getByLabel("Nome").fill("Respiração controlada sintética");
   await firstExercise.getByLabel("Instruções").fill("Praticar sentado e interromper se houver desconforto.");
   await firstExercise.getByLabel("Supervisão").selectOption("guardian");
-  await firstExercise.getByLabel("Material da biblioteca (opcional)").selectOption(createdDraft.json.id);
+  await firstExercise.getByLabel("Material privado associado (opcional)").selectOption(createdDraft.json.id);
   await adminPage.getByRole("button",{name:"Adicionar exercício"}).click();
-  const secondExercise=adminPage.locator("fieldset").nth(1);
+  const secondExercise=adminPage.locator("fieldset").filter({hasText:/Etapa [0-9]/}).nth(1);
   await secondExercise.getByLabel("Nome").fill("Leitura técnica sintética");
   await secondExercise.getByLabel("Instruções").fill("Ler o material associado e registrar dúvida para o instrutor.");
   await secondExercise.getByLabel("Supervisão").selectOption("instructor");
-  await secondExercise.getByLabel("Conjuntos (opcional)").fill("2");
+  await secondExercise.getByLabel("Séries (opcional)").fill("2");
   await secondExercise.getByLabel("Repetições (opcional)").fill("4");
-  await adminPage.locator("fieldset").nth(0).getByRole("button",{name:"↓ Mover exercício"}).click();
+  await adminPage.locator("fieldset").filter({hasText:/Etapa [0-9]/}).nth(0).getByRole("button",{name:"↓ Mover etapa"}).click();
   await adminPage.getByRole("button",{name:"Salvar rascunho"}).click();
-  await adminPage.getByText("Rascunho de rotina salvo.").waitFor();
+  await adminPage.getByText("Rascunho salvo.").waitFor();
   const routineCreated=await adminCall(adminPage,routineRoot);
   assert.equal(routineCreated.status,200);
   const adminRoutine=routineCreated.json.items.find(item=>item.title==="Rotina KMB Sintética");
@@ -743,7 +819,7 @@ try {
     targets:[{disciplineId:secondDisciplineId,graduationId:sztLevelCurrentId,classId:null}],
     exercises:[{name:"Referência incompatível",instructions:"Tentativa negada.",sets:null,repetitions:null,durationSeconds:null,restSeconds:null,referencedMaterialId:createdDraft.json.id,supervision:"independent"}]});
   assert.equal(incompatibleRoutine.status,400,"server rejects a referenced private material with incompatible modality/graduation targets");
-  await adminPage.getByRole("link", { name: "Portal do aluno" }).click();
+  await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading", { name: "Acesso ao portal do aluno" }).waitFor();
 
   const adminChallenge = await fetch(`${apiOrigin}/auth/challenge`, { headers: { "x-auth-bridge": adminBridge } });
@@ -873,30 +949,39 @@ try {
   assert.ok(cancellationNotices.json.items.some(item=>item.category==="event_registration"&&item.title==="Evento cancelado"),"requester receives an event cancellation notification");
   const disabledLibrary=await adultPage.evaluate(async id=>{const r=await fetch(`/api/portal/training-library/${id}`,{cache:"no-store"});return {status:r.status,data:await r.json()};},adultId);
   assert.equal(disabledLibrary.status,200);assert.equal(disabledLibrary.data.available,false,"student delivery is disabled by default before the finance policy goal");
-  await adminPage.getByRole("link", { name: "Biblioteca de graduação" }).click();
-  await adminPage.getByRole("heading", { name: "Biblioteca de graduação" }).waitFor();
+  await adminPage.goto(adminOrigin+"/martial-arts/training-library");
+  await adminPage.getByRole("heading", { name: "Conteúdos de treinamento" }).waitFor();
   const configurePolicy=await adminCall(adminPage,`${trainingRoot}/settings`,"PUT",{studentAccessEnabled:false,tuitionEnforcementEnabled:false,gracePeriodDays:0,revision:1});
   assert.equal(configurePolicy.status,200,JSON.stringify(configurePolicy.json));
   const enableSynthetic=await adminCall(adminPage,`${trainingRoot}/settings`,"PUT",{studentAccessEnabled:true,tuitionEnforcementEnabled:false,gracePeriodDays:0,revision:configurePolicy.json.revision});
   assert.equal(enableSynthetic.status,200,JSON.stringify(enableSynthetic.json));
   await adminPage.reload();
-  await adminPage.getByRole("heading", { name: "Biblioteca de graduação" }).waitFor();
+  await adminPage.getByRole("heading", { name: "Conteúdos de treinamento" }).waitFor();
+  await adminPage.getByRole("tab", {name:"Acesso e mensalidades"}).click();
   await adminPage.getByLabel("Biblioteca e rotinas disponíveis aos alunos").waitFor();
-  await adminPage.getByText(/Entrega efetiva: ativada/).waitFor();
+  await adminPage.getByText(/Acesso efetivo:.*Ativado/).waitFor();
   const adultLibrary=await adultPage.evaluate(async id=>{const r=await fetch(`/api/portal/training-library/${id}`,{cache:"no-store"});return {status:r.status,data:await r.json()};},adultId);
   assert.equal(adultLibrary.status,200);
   const adultTitles=adultLibrary.data.items.map(item=>item.title);
   assert.ok(adultTitles.includes("Material Krav atual sintético")&&adultTitles.includes("Material SZT atual sintético"),"current exact graduations appear across both modalities");
   await adultPage.goto(`${publicOrigin}/portal/alunos/${adultId}/biblioteca/`);
-  await adultPage.getByRole("heading",{name:"Minha biblioteca"}).waitFor();
+  await adultPage.getByRole("heading",{name:"Minha graduação"}).waitFor();
+  await adultPage.locator(".training-lesson").filter({hasText:"Material Krav atual sintético"}).click();
   await adultPage.getByRole("heading",{name:"Material Krav atual sintético"}).waitFor();
   await adultPage.getByText("defesa",{exact:false}).waitFor();
   assert.equal(await adultPage.locator(".portal-library-text ul li strong").first().textContent(),"básica","formatted library text renders safely in the student portal");
+  await adultPage.keyboard.press("Escape");
   assert.ok(adultTitles.includes("Material de turma sintético"),"class-targeted content is limited to enrolled students in that class");
   assert.ok(adultTitles.includes("Anexo PDF sintético"),"the published private PDF appears to its eligible student");
-  assert.ok(!adultTitles.includes("Graduação antiga sintética")&&!adultTitles.includes("Rascunho privado sintético")&&!adultTitles.includes("Material arquivado sintético"),"older graduations, drafts and archived materials are excluded");
+  assert.ok(adultTitles.includes("Graduação antiga sintética")&&!adultTitles.includes("Rascunho privado sintético")&&!adultTitles.includes("Material arquivado sintético"),"previous grades are visible while drafts and archived materials stay hidden");
   const videoAsset=adultLibrary.data.items.find(item=>item.title==="Material SZT atual sintético").assets.find(asset=>asset.assetType==="video");
   assert.ok(videoAsset,"a processed private video is listed only through an eligible material");
+  const progressPath = `/api/portal/training-library/${adultId}/materials/${librarySztId}/progress/${videoAsset.id}`;
+  const savedPosition = await portalCall(adultPage, progressPath, "POST", { seconds: 7 });
+  assert.equal(savedPosition.status, 201);
+  const resumedLibrary = await portalCall(adultPage, `/api/portal/training-library/${adultId}`);
+  assert.equal(resumedLibrary.json.items.flatMap(item => item.assets).find(asset => asset.id === videoAsset.id)?.position, 7);
+  assert.equal((await portalCall(adultPage, progressPath.replace(librarySztId, libraryKravId), "POST", { seconds: 2 })).status, 404);
   const videoRange=await adultPage.evaluate(async url=>{const r=await fetch(url,{headers:{Range:"bytes=2-5"},cache:"no-store"});return {status:r.status,range:r.headers.get("content-range"),body:await r.text()};},videoAsset.href);
   assert.deepEqual(videoRange,{status:206,range:"bytes 2-5/12",body:"2345"},"private video range reads require the portal session and preserve byte ranges");
   const pdfItem=adultLibrary.data.items.find(item=>item.title==="Anexo PDF sintético");
@@ -947,14 +1032,21 @@ try {
   const routineToArchive=(await adminCall(adminPage,routineRoot)).json.items.find(item=>item.id===adminRoutine.id);
   assert.equal((await adminCall(adminPage,`${routineRoot}/${adminRoutine.id}/archive`,"POST",{revision:routineToArchive.revision})).status,201);
   const preservedHistory=await portalCall(adultPage,`/api/portal/training-routines/${adultId}`);
-  assert.ok(preservedHistory.json.sessions.some(item=>item.id===activeSession.id&&item.routineSnapshot.title==="Rotina KMB Sintética"),"completed history is retained after the routine is archived");
-  assert.ok(preservedHistory.json.sessions.find(item=>item.id===activeSession.id).exerciseRows.some(row=>row.exerciseSnapshot.instructions==="Ler o material associado e registrar dúvida para o instrutor."),"completed progress keeps the routine version snapshot");
+  assert.equal(preservedHistory.status,200);
+  assert.ok(!preservedHistory.json.sessions.some(item=>item.id===activeSession.id),"archived routine content is not authorized");
+  await withDb(school,async db=>{
+    const {rows}=await db.query(`SELECT s.routine_snapshot->>'title' AS title,x.exercise_snapshot->>'instructions' AS instructions
+      FROM platform.training_sessions s JOIN platform.training_session_exercises x ON x.organization_id=s.organization_id AND x.session_id=s.id
+      WHERE s.organization_id=$1 AND s.id=$2 AND s.student_id=$3 AND s.completed_at IS NOT NULL`,[org,activeSession.id,adultId]);
+    assert.equal(rows[0].title,"Rotina KMB Sintética");
+    assert.ok(rows.some(r=>r.instructions==="Ler o material associado e registrar dúvida para o instrutor."));
+  });
   const countsByModality=new Map(preservedHistory.json.counts.map(item=>[item.disciplineId,item.completedCount]));
   assert.equal(countsByModality.get(disciplineId),1);assert.equal(countsByModality.get(secondDisciplineId),1,"completion totals are independent by modality");
   const attendanceAfter=await withDb(school,async db=>(await db.query("SELECT count(*)::int AS count FROM platform.attendance WHERE organization_id=$1 AND student_id=$2",[org,adultId])).rows[0].count);
   assert.equal(attendanceAfter,attendanceBefore,"self-reported routine practice does not create attendance");
   assert.equal(await adultPage.evaluate(async id=>(await fetch(`/api/portal/training-library/${id}`,{cache:"no-store"})).status,otherStudentId),404,"cross-organization student lookup is rejected");
-  await adminPage.getByRole("link", { name: "Portal do aluno" }).click();
+  await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading", { name: "Acesso ao portal do aluno" }).waitFor();
   assert.equal(await adultPage.evaluate(async (id) => (await fetch(`/api/portal/dependents/${id}/contract`)).status, adultId), 403, "academic access alone does not grant contractual access");
   await withDb(core, (db) => db.query(`UPDATE platform.portal_access SET financial_access=true
@@ -967,25 +1059,25 @@ try {
   await adultPage.getByRole("link", { name: "Abrir acesso" }).first().click();
   await adultPage.getByRole("heading", { name: "Dados pessoais" }).waitFor();
   await adultPage.getByRole("heading", { name: "Minhas modalidades" }).waitFor();
-  await adultPage.getByText("Krav Maga Bukan", { exact: true }).first().waitFor();
-  await adultPage.getByText("Shen Zhen Tao", { exact: true }).first().waitFor();
-  await adultPage.getByText("Faixa Amarela", { exact: true }).waitFor();
-  await adultPage.getByText("Nível 2", { exact: true }).waitFor();
-  await adultPage.getByRole("link", { name: "Minha frequência" }).click();
+  await adultPage.getByRole("heading",{name:"Krav Maga Bukan",exact:true}).first().waitFor();
+  await adultPage.getByRole("heading",{name:"Shen Zhen Tao",exact:true}).first().waitFor();
+  await adultPage.locator("article").getByText("Faixa Amarela", { exact: true }).first().waitFor();
+  await adultPage.locator("article").getByText("Nível 2", { exact: true }).first().waitFor();
+  await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/frequencia/");
   await adultPage.getByRole("heading", { name: "Minha frequência" }).waitFor();
-  await adultPage.getByText("66,67% neste mês", { exact: true }).waitFor();
-  await adultPage.getByText("2 presenças em 3 chamadas contabilizadas.", { exact: true }).waitFor();
+  await adultPage.locator(".portal-summary").getByText("66,67%", { exact: true }).waitFor();
+  await adultPage.locator(".portal-summary article").filter({hasText:"Em 3 chamadas contabilizadas."}).getByText("2",{exact:true}).waitFor();
   assert.equal(await adultPage.getByText("Falta", { exact: true }).count(), 1, "future, cancelled and unrecorded sessions do not become absences");
   await adultPage.getByLabel("Filtrar por modalidade").selectOption(disciplineId);
-  await adultPage.getByText("50% neste mês", { exact: true }).waitFor();
+  await adultPage.locator(".portal-summary").getByText("50%", { exact: true }).waitFor();
   await adultPage.getByLabel("Filtrar por modalidade").selectOption(secondDisciplineId);
-  await adultPage.getByText("100% neste mês", { exact: true }).waitFor();
-  await adultPage.getByRole("link", { name: "Meus horários" }).click();
-  await adultPage.getByRole("heading", { name: "Meus horários" }).waitFor();
-  await adultPage.getByText("Próxima aula", { exact: true }).waitFor();
+  await adultPage.locator(".portal-summary").getByText("100%", { exact: true }).waitFor();
+  await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/horarios/");
+  await adultPage.getByRole("heading", { name: "Minha agenda" }).waitFor();
+  await adultPage.locator(".portal-next-class").getByText("Próxima aula", { exact: true }).waitFor();
   await adultPage.getByText("Turma Sintética KMB").first().waitFor();
-  await adultPage.getByRole("link", { name: "Minha progressão" }).click();
-  await adultPage.getByRole("heading", { name: "Minha progressão" }).waitFor();
+  await adultPage.goto(publicOrigin+"/portal/alunos/"+adultId+"/progresso/");
+  await adultPage.getByRole("heading", { name: "Minha graduação" }).waitFor();
   await adultPage.getByText("Faixa Amarela", { exact: true }).last().waitFor();
   await adultPage.getByLabel("Modalidade").selectOption(secondDisciplineId);
   await adultPage.getByText("Nível 2", { exact: true }).last().waitFor();
@@ -993,6 +1085,7 @@ try {
   const sessionCountBeforePolicy=await withDb(school,async db=>(await db.query("SELECT count(*)::int AS count FROM platform.training_sessions WHERE organization_id=$1 AND student_id=$2",[org,adultId])).rows[0].count);
   const adultAchievements = await portalCall(adultPage,`/api/portal/dependents/${adultId}/achievements`);
   assert.equal(adultAchievements.status,200,JSON.stringify(adultAchievements.json));
+  assert(adultAchievements.json.promotions.some(p=>p.id===kravPromotionEventId));
   assert.ok(adultAchievements.json.awards.some(item=>item.achievementId===attendanceDefinition.json.id),"official attendance grants an automatic achievement");
   for (const id of [durationDefinition.json.id,graduationDefinition.json.id,modalitiesDefinition.json.id]) {
     assert.ok(adultAchievements.json.awards.some(item=>item.achievementId===id),"authoritative sources grant configured automatic milestones");
@@ -1001,7 +1094,8 @@ try {
   assert.ok(!adultAchievements.json.awards.some(item=>item.achievementId===hiddenDefinition.json.id),"self-reported training sessions do not satisfy official attendance thresholds");
   assert.equal((await portalCall(adultPage,`/api/portal/dependents/${otherStudentId}/achievements`)).status,403,"cross-organization achievements are denied");
   await adultPage.goto(publicOrigin + `/portal/alunos/${adultId}/conquistas/`);
-  await adultPage.getByRole("heading",{name:"Minhas Conquistas"}).waitFor();
+  await adultPage.getByRole("heading",{name:"Desafios e conquistas"}).waitFor();
+  await adultPage.getByRole("heading",{name:"Hall da Fama pessoal"}).waitFor();
   await adultPage.getByText("Presença sintética verificada").waitFor();
   const awardedOnce = await withDb(school,async db=>(await db.query("SELECT count(*)::int AS count FROM platform.student_achievement_awards WHERE organization_id=$1 AND student_id=$2 AND achievement_id=$3",[org,adultId,attendanceDefinition.json.id])).rows[0].count);
   await portalCall(adultPage,`/api/portal/dependents/${adultId}/achievements`);
@@ -1045,12 +1139,12 @@ try {
   assert.equal((await adminCall(adminPage,`${assessmentRoot}/${childAssessment.json.id}/visibility`,"PUT",{revision:1,published:true})).status,200);
   await adminPage.goto(adminOrigin + "/martial-arts/academic-assessments");
   await adminPage.getByRole("heading",{name:"Avaliações e evolução",exact:true}).waitFor();
-  await adminPage.getByLabel("Modalidade",{exact:true}).selectOption(disciplineId);
-  await adminPage.getByRole("button",{name:"Avaliação técnica sintética · Ativo",exact:true}).waitFor();
+  await adminPage.getByRole("combobox",{name:/Modalidade/}).first().selectOption(disciplineId);
+  await adminPage.getByRole("row").filter({hasText:"Avaliação técnica sintética"}).getByText("Ativo",{exact:true}).waitFor();
   await adminPage.goto(adminOrigin + "/martial-arts/portal-access");
   await adminPage.getByRole("heading", { name: "Acesso ao portal do aluno" }).waitFor();
   await adultPage.goto(publicOrigin + `/portal/alunos/${adultId}/progresso/`);
-  await adultPage.getByRole("heading",{name:"Minha Evolução",exact:true}).waitFor();
+  await adultPage.getByRole("heading",{name:"Minha graduação",exact:true}).waitFor();
   await adultPage.getByText("Feedback corrigido",{exact:true}).waitFor();
   assert.equal(await adultPage.getByText("Nota interna secreta sintética",{exact:true}).count(),0);
   const independentTemplate = await adminCall(adminPage,`${assessmentRoot}/templates`,"POST",{...templateBody,disciplineId:secondDisciplineId,name:"Avaliação SZT sintética"});
@@ -1086,7 +1180,7 @@ try {
     await db.query("INSERT INTO platform.student_plans(organization_id,id,student_id,plan_id,agreed_cents,interval_months,starts_on,due_day) VALUES ($1,$2,$3,$4,17500,1,$5,10)",[org,adultStudentPlanId,adultId,combinedPlanId,schoolToday]);
     await db.query("INSERT INTO platform.student_plan_modalities(organization_id,student_plan_id,discipline_id,discipline_name,weekly_lessons) VALUES ($1,$2,$3,'Krav Maga Bukan',2),($1,$2,$4,'Shen Zhen Tao',1)",[org,adultStudentPlanId,disciplineId,secondDisciplineId]);
     await db.query("INSERT INTO platform.student_plan_enrollments(organization_id,student_plan_id,enrollment_id,student_id,discipline_id) SELECT $1,$2,e.id,e.student_id,e.discipline_id FROM platform.enrollments e WHERE e.organization_id=$1 AND e.student_id=$3 AND e.discipline_id IN ($4,$5) AND e.status='active'",[org,adultStudentPlanId,adultId,disciplineId,secondDisciplineId]);
-    await db.query("INSERT INTO platform.charges(organization_id,id,student_id,student_plan_id,kind,description,period_start,original_cents,discount_cents,due_date,created_by) VALUES ($1,$2,$3,$4,'recurring','Mensalidade sintética',date_trunc('month',$5::date)::date,10000,0,$6,$7)",[org,adultChargeId,adultId,adultStudentPlanId,schoolToday,dateOffset(-1),adminId]);
+    await db.query("INSERT INTO platform.charges(organization_id,id,student_id,student_plan_id,kind,description,period_start,original_cents,discount_cents,due_date,created_by) VALUES ($1,$2,$3,$4,'recurring','Mensalidade sintética',date_trunc('month',$5::date)::date,10000,0,$6,$7)",[org,adultChargeId,adultId,adultStudentPlanId,schoolToday,schoolToday,adminId]);
   });
   await withDb(school, async db => {
     await db.query("UPDATE platform.student_plans SET starts_on=(date_trunc('month',$3::date)-interval '1 month')::date WHERE organization_id=$1 AND id=$2", [org, adultStudentPlanId, schoolToday]);
@@ -1153,6 +1247,7 @@ try {
     fetch(video, { headers: { Range: "bytes=2-5" }, cache: "no-store" }).then(response => response.status),
     fetch(pdf, { cache: "no-store" }).then(response => response.status),
   ]), { video: videoAsset.href, pdf: pdfItem.assets[0].href });
+  assert.equal((await portalCall(adultPage, progressPath, "POST", { seconds: 8 })).status, 404);
   assert.deepEqual(mediaWhileRestricted, [404, 404], "overdue tuition denies previously issued private video and PDF URLs");
   const exemption=await adminCall(adminPage,`${trainingRoot}/students/${adultId}/exemptions`,"POST",{disciplineId:null,startsOn:schoolToday,endsOn:dateOffset(30),reason:"Isenção sintética autorizada para validação"});
   assert.equal(exemption.status,201,JSON.stringify(exemption.json));
@@ -1524,12 +1619,14 @@ try {
     });
   }
   const certificateEventInput = { ...freeEventInput, revision: 0, name: "Seminário de participação sintético", startsAt: eventDate(-3,"18"), endsAt: eventDate(-3,"20"), registrationOpensAt: eventDate(-6,"00"), registrationClosesAt: eventDate(1,"23"), capacity: null };
-  const certificateEvent = await adminCall(adminPage, eventRoot, "POST", certificateEventInput);
+  const certificateEvent = await adminCall(adminPage, eventRoot, "POST", {...certificateEventInput,startsAt:eventDate(3,"18"),endsAt:eventDate(3,"20")});
   assert.equal(certificateEvent.status, 201, JSON.stringify(certificateEvent.json));
   const siblingEnrollmentIds=await withDb(school,async db=>(await db.query("UPDATE platform.enrollments SET status='active' WHERE organization_id=$1 AND student_id=$2 AND status='suspended' RETURNING id",[org,siblingId])).rows.map(row=>row.id));
   const certificateRegistrations = await Promise.all([adultId,minorId,siblingId].map(studentId => adminCall(adminPage,`${eventRoot}/${certificateEvent.json.id}/registrations`,"POST",{studentId})));
   assert.deepEqual(certificateRegistrations.map(item=>item.status),[201,201,201],`admin can register eligible synthetic students for the certificate event: ${JSON.stringify(certificateRegistrations)}`);
   for (const registration of certificateRegistrations) assert.equal((await adminCall(adminPage,`${eventRoot}/registrations/${registration.json.id}/decision`,"PUT",{revision:1,action:"confirm"})).status,200);
+  // Advance only this isolated fixture to the participation phase after registration closes.
+  await withDb(school,db=>db.query("UPDATE platform.school_events SET starts_at=$3,ends_at=$4 WHERE organization_id=$1 AND id=$2",[org,certificateEvent.json.id,certificateEventInput.startsAt,certificateEventInput.endsAt]));
   const certificateAttendance = certificateRegistrations.map(item=>({registrationId:item.json.id,revision:2,status:"present",confirmParticipation:true}));
   assert.equal((await adminCall(adminPage,`${eventRoot}/${certificateEvent.json.id}/attendance/batch`,"POST",{items:certificateAttendance})).status,201,"certificates use only official attendance recorded by an administrator");
   await withDb(school,db=>db.query("UPDATE platform.enrollments SET status='suspended' WHERE organization_id=$1 AND id=ANY($2::uuid[])",[org,siblingEnrollmentIds]));
@@ -1556,6 +1653,20 @@ try {
   const individualCertificate = await adminCall(adminPage,`${adminCertificateRoot}/issue`,"POST",{eventId:certificateEvent.json.id,templateId:certificateTemplate.json.id,items:[{studentId:adultId}]});
   assert.equal(individualCertificate.status,201,JSON.stringify(individualCertificate.json));
   const originalParticipationCertificate = individualCertificate.json[0];
+  const graduationLink=adminCertificateRoot+"/"+originalParticipationCertificate.id+"/progression";
+  const linkChoices=await adminCall(adminPage,graduationLink);
+  assert.equal(linkChoices.status,200,JSON.stringify(linkChoices.json));
+  const choice=linkChoices.json.items[0];
+  assert(choice);
+  const assign=(revision,progression)=>adminCall(adminPage,graduationLink,"PUT",{revision,progression});
+  assert.equal((await assign(0,randomUUID())).status,409);
+  assert.equal((await assign(0,choice.id)).status,200);
+  assert.equal((await assign(0,null)).status,409);
+  const related=async()=> (await portalCall(adultPage,`/api/portal/dependents/${adultId}/progression`)).json.events.find(e=>e.id===choice.id).certificates;
+  assert.deepEqual(await related(),[originalParticipationCertificate.id]);
+  assert.equal((await assign(1,null)).status,200);
+  assert.deepEqual(await related(),[]);
+  console.log("20A certificate links OK");
   const bulkCertificates = await adminCall(adminPage,`${adminCertificateRoot}/issue`,"POST",{eventId:certificateEvent.json.id,templateId:certificateTemplate.json.id,items:[{studentId:minorId},{studentId:siblingId}]});
   assert.equal(bulkCertificates.status,201,JSON.stringify(bulkCertificates.json)); assert.equal(bulkCertificates.json.length,2,"bulk issuance supports multiple eligible participants");
   if (unicodeSmoke) {
@@ -1619,6 +1730,7 @@ try {
   assert.equal(adultPortalPdf.status,200);assert.match(adultPortalPdf.type,/application\/pdf/);assert.deepEqual(adultPortalPdf.signature,[37,80,68,70,45]);
   const unauthorizedDependentPdf=await adultPage.evaluate(async url=>(await fetch(url,{cache:"no-store"})).status,`/api/portal/dependents/${minorId}/certificates/${bulkCertificates.json[0].id}/pdf`);
   assert.equal(unauthorizedDependentPdf,403,"student cannot download another student's PDF");
+  await Promise.all([adultContext.close(),verificationPage.context().close(),certificateReaderPage.context().close()]);
   const academicGuardianCertificates=await portalCall(guardianPage,`/api/portal/dependents/${minorId}/certificates`);
   assert.equal(academicGuardianCertificates.status,200);assert.ok(academicGuardianCertificates.json.some(item=>item.id===bulkCertificates.json[0].id),"guardian with academic authorization can view dependent certificates");
   const guardianPdf=await guardianPage.evaluate(async url=>(await fetch(url,{cache:"no-store"})).status,`/api/portal/dependents/${minorId}/certificates/${bulkCertificates.json[0].id}/pdf`);
@@ -1688,13 +1800,16 @@ try {
     "guardian without an enrollment or academic grant has no independent routine access");
   const guardianLibrary=await guardianPage.evaluate(async id=>{const r=await fetch(`/api/portal/training-library/${id}`,{cache:"no-store"});return {status:r.status,data:await r.json()};},minorId);
   assert.equal(guardianLibrary.status,200,"guardian academic access is honored for an authorized dependent");
-  assert.deepEqual(guardianLibrary.data.items.map(item=>item.title),["Material infantil sintético"],"guardian library is scoped to the dependent's exact eligible audience");
+  assert.deepEqual(guardianLibrary.data.items.map(item=>item.title).sort(),["Graduação antiga sintética","Material infantil sintético"],"guardian library is scoped to the dependent's exact eligible audience");
   assert.ok(!guardianLibrary.data.items.some(item=>item.title==="Material Krav atual sintético"||item.title==="Material de turma sintético"),"adult targeting and class restrictions exclude the child dependent");
   const audience = { studentIds: [minorId, siblingId], disciplineId: null, classId: null, graduationId: null, ageGroup: "child", includeGuardians: true };
   const audiencePreview = await adminCall(adminPage, `${root}/announcements/preview`, "POST", audience);
   assert.equal(audiencePreview.status, 201, JSON.stringify(audiencePreview.json));
   assert.equal(audiencePreview.json.studentCount, 2, "announcement audience is resolved within the organization and age filter");
   assert.equal(audiencePreview.json.accountCount, 3, "preview counts only active student and explicitly authorized guardian accounts");
+  const financePreview = await adminCall(adminPage, `${root}/announcements/preview`, "POST", {...audience,channelScope:"financial"});
+  assert.equal(financePreview.status,201);
+  assert(financePreview.json.accountCount<audiencePreview.json.accountCount);
   const crossOrgPreview = await adminCall(adminPage, `${root}/announcements/preview`, "POST", { ...audience, studentIds: [otherStudentId] });
   assert.equal(crossOrgPreview.status, 201);
   assert.equal(crossOrgPreview.json.studentCount, 0, "audience preview cannot resolve another organization's student");
@@ -1757,10 +1872,10 @@ try {
   assert.deepEqual(contractFlow, { overview: 200, first: 201, duplicate: 409, missingCsrf: 403, canceled: 201 }, "verified guardian can request and cancel, without duplicate pending requests");
   await guardianPage.getByRole("link", { name: "Abrir acesso" }).first().click();
   await guardianPage.getByRole("heading", { name: "Minhas modalidades" }).waitFor();
-  await guardianPage.getByText("Krav Maga Bukan", { exact: true }).first().waitFor();
-  await guardianPage.getByRole("link", { name: "Minha frequência" }).click();
+  await guardianPage.getByRole("heading",{name:"Krav Maga Bukan",exact:true}).first().waitFor();
+  await guardianPage.goto(publicOrigin+"/portal/alunos/"+minorId+"/frequencia/");
   await guardianPage.getByText("Não há chamadas registradas para esta seleção.").waitFor();
-  await guardianPage.getByRole("link", { name: "Minha progressão" }).click();
+  await guardianPage.goto(publicOrigin+"/portal/alunos/"+minorId+"/progresso/");
   await guardianPage.getByText("Faixa Amarela", { exact: true }).last().waitFor();
   assert.equal(await guardianPage.getByRole("heading", { name: "Acesso financeiro" }).count(), 0, "financial permission does not expose financial details in the academic view");
   assert.equal(await guardianPage.getByRole("heading", { name: "Dados pessoais" }).count(), 0, "academic and payer access does not expose personal records");
@@ -1797,6 +1912,7 @@ try {
     financialAccess: false, childAccountAuthorized: false, relationshipVerified: true,
   }], "Segundo Responsável Portal Sintético", secondGuardianEmail)] });
   assert.equal(secondGuardianInvite.status, 201, JSON.stringify(secondGuardianInvite.json));
+  await guardianContext.close();
   const secondGuardianContext = await browser.newContext({ viewport: { width: 1024, height: 900 } });
   const secondGuardianPage = await secondGuardianContext.newPage();
   await activate(secondGuardianPage, secondGuardianInvite.json.items[0].invitationUrl, secondGuardianPassword);
@@ -1816,6 +1932,7 @@ try {
     assert.ok(restricted.json.restriction?.message?.length);
     assert.ok(!restricted.json.restriction.detail && !restricted.json.restriction.financialLink, "minors and academic-only guardians receive no financial reason or link");
   }
+  await Promise.all([minorContext.close(),secondGuardianContext.close()]);
   const disableAfterPrivacy = await adminCall(adminPage, `${trainingRoot}/settings`, "PUT", {studentAccessEnabled:true,tuitionEnforcementEnabled:false,gracePeriodDays:0,revision:8});
   assert.equal(disableAfterPrivacy.status, 200, JSON.stringify(disableAfterPrivacy.json));
   const linkedGuardians = await withDb(core, async (db) => (await db.query(`SELECT count(DISTINCT user_id)::int AS count FROM platform.portal_access
@@ -1857,16 +1974,18 @@ try {
   assert.equal((await portalCall(financeOnlyPage,`/api/portal/dependents/${minorId}/achievements`)).status,403,"financial-only guardians cannot read achievements");
   assert.equal(await financeOnlyPage.evaluate(async (id) => (await fetch(`/api/portal/dependents/${id}/contract`)).status, minorId), 403, "financial access alone does not grant contractual access");
 
-  await adminPage.locator(".stock-form select").first().selectOption("guardian");
+  await adminPage.goto(adminOrigin+"/martial-arts/portal-access");
+  await adminPage.getByRole("combobox",{name:/Tipo de acesso/}).selectOption("guardian");
   await adminPage.locator(".stock-form select").nth(1).selectOption(noEnrollmentGuardianId);
   await adminPage.getByLabel("Criar conta sem liberar dados de alunos").check();
   await adminPage.getByLabel(/Confirmei a identidade/).check();
   await adminPage.getByRole("button", { name: "Gerar convite" }).click();
   await adminPage.getByText("1 convite(s) gerado(s)").waitFor();
   const independentLink = await adminPage.locator(".portal-admin-links li").filter({ hasText: noEnrollmentGuardianEmail }).locator("input").inputValue();
+  await financeOnlyContext.close();
   const independentGuardianPage = await (await browser.newContext()).newPage();
   await activate(independentGuardianPage, independentLink, noEnrollmentGuardianPassword);
-  await independentGuardianPage.getByText("A escola ainda não vinculou um aluno a esta conta.").waitFor();
+  await independentGuardianPage.getByRole("status").filter({hasText:"A escola ainda não vinculou um aluno a esta conta."}).waitFor();
   assert.equal(await independentGuardianPage.getByRole("link", { name: "Abrir acesso" }).count(), 0,
     "a guardian can activate independently without receiving access to student records");
   assert.equal((await portalCall(independentGuardianPage,`/api/portal/training-routines/${adultId}`)).status,404,
@@ -1875,6 +1994,7 @@ try {
   const guardianUser = await withDb(core, async (db) => (await db.query("SELECT id FROM platform.users WHERE email=$1", [guardianEmail])).rows[0]);
   const recovery = await adminCall(adminPage, `${root}/recovery`, "POST", { userId: guardianUser.id, identityVerified: true });
   assert.equal(recovery.status, 201, JSON.stringify(recovery.json));
+  await independentGuardianPage.context().close();
   const recoveryPage = await (await browser.newContext()).newPage();
   await recoveryPage.goto(recovery.json.invitationUrl);
   await recoveryPage.getByRole("heading", { name: "Redefinir senha" }).waitFor();
@@ -1886,7 +2006,7 @@ try {
   await recoveryPage.getByLabel("Senha").fill("ResponsavelNovaSenha1234!");
   await recoveryPage.getByRole("button", { name: "Entrar" }).click();
   await recoveryPage.waitForURL(publicOrigin + "/portal/");
-  await recoveryPage.getByRole("heading", { name: /Olá,/ }).waitFor();
+  await recoveryPage.getByRole("heading", { name: /Olá,|Bom treino,/ }).waitFor();
 
 
   const suspend = await adminCall(adminPage, `${root}/accounts/${guardianUser.id}/status`, "POST", { status: "suspended" });
@@ -1925,5 +2045,6 @@ try {
 } finally {
   await browser?.close();
   for (const child of children) await stop(child).catch(() => child.kill("SIGKILL"));
-  await cleanup().catch((error) => console.error("Synthetic portal fixture cleanup failed:", error));
+  if(curriculumOnly) await cleanup();
+  else await cleanup().catch((error) => console.error("Synthetic portal fixture cleanup failed:", error));
 }

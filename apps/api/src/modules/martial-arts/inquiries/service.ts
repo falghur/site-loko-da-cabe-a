@@ -9,10 +9,42 @@ type Submission=z.infer<typeof submission>;type Update=z.infer<typeof updateInqu
   const {rows:[existing]}=await tx.execute(sql`SELECT id FROM platform.experimental_inquiries WHERE organization_id=${v.organizationId} AND submission_key=${v.submissionKey}`);if(existing)throw new ConflictException('Esta solicitação já foi recebida.');
   const hash=createHmac('sha256',authSecret()).update(v.organizationId+':'+v.phone).digest('hex');await tx.execute(sql`DELETE FROM platform.experimental_inquiry_limits WHERE organization_id=${v.organizationId} AND window_started<now()-interval '1 day'`);
   const {rows:[limit]}=await tx.execute(sql`INSERT INTO platform.experimental_inquiry_limits (organization_id,contact_hash,window_started,attempts) VALUES (${v.organizationId},${hash},now(),1) ON CONFLICT (organization_id,contact_hash) DO UPDATE SET attempts=CASE WHEN platform.experimental_inquiry_limits.window_started<now()-interval '1 hour' THEN 1 ELSE platform.experimental_inquiry_limits.attempts+1 END,window_started=CASE WHEN platform.experimental_inquiry_limits.window_started<now()-interval '1 hour' THEN now() ELSE platform.experimental_inquiry_limits.window_started END RETURNING attempts`);if(Number(limit.attempts)>5)throw new HttpException('Muitas solicitações. Tente novamente mais tarde.',HttpStatus.TOO_MANY_REQUESTS);
-  const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.experimental_inquiries (organization_id,name,phone,email,discipline_id,class_id,preferred_date,preferred_schedule,message,guardian_name,guardian_phone,submission_key) VALUES (${v.organizationId},${v.name},${v.phone},${v.email},${v.disciplineId},${v.classId},${v.preferredDate},${v.preferredSchedule},${v.message},${v.guardianName},${v.guardianPhone},${v.submissionKey}) RETURNING id`);await tx.execute(sql`INSERT INTO platform.experimental_inquiry_events (organization_id,inquiry_id,event_type,revision) VALUES (${v.organizationId},${row.id},'submitted',1)`);return {accepted:true};
+  const {rows:[row]}=await tx.execute(sql`INSERT INTO platform.experimental_inquiries (organization_id,name,phone,email,discipline_id,class_id,preferred_date,preferred_schedule,message,guardian_name,guardian_phone,submission_key,referral_id,campaign_id) VALUES (${v.organizationId},${v.name},${v.phone},${v.email},${v.disciplineId},${v.classId},${v.preferredDate},${v.preferredSchedule},${v.message},${v.guardianName},${v.guardianPhone},${v.submissionKey},
+    (SELECT r.id FROM platform.school_referrals r JOIN platform.students s ON s.organization_id=r.organization_id AND s.id=r.student_id
+      WHERE r.organization_id=${v.organizationId} AND r.id=${v.referral??null} AND r.revoked_at IS NULL AND s.status='active'
+      AND s.date_of_birth<=(now() AT TIME ZONE 'America/Sao_Paulo')::date-interval '18 years'
+      AND EXISTS(SELECT 1 FROM platform.enrollments e WHERE e.organization_id=s.organization_id AND e.student_id=s.id
+        AND e.status='active' AND (now() AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN e.start_date AND coalesce(e.end_date,'infinity'))),
+    (SELECT id FROM (SELECT id,state,content FROM platform.school_editorial_versions WHERE organization_id=${v.organizationId} AND id=${v.campaign??null}
+      AND state<>'draft' ORDER BY revision DESC LIMIT 1) c WHERE state='published' AND content->>'kind'='campaign'
+      AND (now() AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN coalesce((content->>'starts')::date,'-infinity') AND coalesce((content->>'ends')::date,'infinity'))) RETURNING id`);await tx.execute(sql`INSERT INTO platform.experimental_inquiry_events (organization_id,inquiry_id,event_type,revision) VALUES (${v.organizationId},${row.id},'submitted',1)`);return {accepted:true};
  });}
- async list(org:string,page:number){const {rows}=await this.db.execute(sql`SELECT id,name,phone,status,scheduled_at AS "scheduledAt",created_at AS "createdAt",revision FROM platform.experimental_inquiries WHERE organization_id=${org} ORDER BY created_at DESC,id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
- async detail(org:string,id:string){const {rows:[r]}=await this.db.execute(sql`SELECT id,name,phone,email,discipline_id AS "disciplineId",class_id AS "classId",preferred_date AS "preferredDate",preferred_schedule AS "preferredSchedule",message,guardian_name AS "guardianName",guardian_phone AS "guardianPhone",status,scheduled_at AS "scheduledAt",observations,student_id AS "studentId",enrollment_id AS "enrollmentId",revision,created_at AS "createdAt" FROM platform.experimental_inquiries WHERE organization_id=${org} AND id=${id}`);if(!r)throw new NotFoundException('Solicitação não encontrada.');return r;}
+ async list(org:string,page:number,referral?:string,search?:string){const {rows}=await this.db.execute(sql`SELECT id,name,${search?sql`NULL`:sql`phone`} AS phone,status,campaign_id AS campaign,referral_id AS referral,referral_id IS NOT NULL AS referred,scheduled_at AS "scheduledAt",created_at AS "createdAt",revision FROM platform.experimental_inquiries WHERE organization_id=${org} AND (${search??null}::text IS NULL OR strpos(lower(name),lower(${search??null}))>0) AND (${referral??null}::uuid IS NULL OR referral_id=${referral??null}) ORDER BY created_at DESC,id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20).map(row=>search?{id:row.id,name:row.name}:row),hasNext:rows.length>20,page};}
+ async detail(org:string,id:string){const {rows:[r]}=await this.db.execute(sql`SELECT id,name,phone,email,discipline_id AS "disciplineId",class_id AS "classId",preferred_date AS "preferredDate",preferred_schedule AS "preferredSchedule",message,guardian_name AS "guardianName",guardian_phone AS "guardianPhone",status,scheduled_at AS "scheduledAt",observations,student_id AS "studentId",enrollment_id AS "enrollmentId",revision,created_at AS "createdAt" FROM platform.experimental_inquiries WHERE organization_id=${org} AND id=${id}`);if(!r)throw new NotFoundException('Solicitação não encontrada.');
+  const {rows:events}=await this.db.execute<{actor:string|null;kind:string;at:string}>(sql`
+    SELECT actor_id AS actor,event_type AS kind,created_at AS at FROM platform.experimental_inquiry_events
+    WHERE organization_id=${org} AND inquiry_id=${id} ORDER BY created_at DESC,id LIMIT 100`);
+  const actors=[...new Set(events.flatMap(event=>event.actor?[event.actor]:[]))];
+  const operators=new Map<string,string>();
+  if(actors.length){
+    const {rows}=await this.database.connections.core.db.execute<{id:string;name:string}>(sql`
+      SELECT u.id,u.name FROM platform.users u JOIN platform.memberships m ON m.user_id=u.id AND m.organization_id=${org}
+      WHERE m.is_active AND u.is_active AND u.id IN (${sql.join(actors.map(a=>sql`${a}::uuid`),sql`,`)})`);
+    for(const row of rows)operators.set(row.id,row.name);
+  }
+  const {rows:[assessment]}=await this.db.execute(sql`SELECT submitted_at IS NOT NULL AS complete
+    FROM platform.assessments WHERE organization_id=${org} AND inquiry_id=${id} AND erased_at IS NULL
+    ORDER BY expires_at DESC,id DESC LIMIT 1`);
+  return {...r,questionnaire:assessment?.complete?"Concluído":assessment?"Pendente":"Não solicitado",
+    history:events.map(e=>({kind:e.kind,at:e.at,operator:e.actor?operators.get(e.actor)??"Equipe da escola":null}))};
+ }
+ async manualContact(org:string,id:string,actor:string,action="whatsapp_open"){
+  const {rows:[row]}=await this.db.execute(sql`INSERT INTO platform.experimental_inquiry_events
+    (organization_id,inquiry_id,actor_id,event_type,revision)
+    SELECT organization_id,id,${actor},${action},revision FROM platform.experimental_inquiries
+    WHERE organization_id=${org} AND id=${id} RETURNING id`);
+  if(!row)throw new NotFoundException();
+  return row;}
  async update(org:string,id:string,actor:string,v:Update){return this.db.transaction(async tx=>{if(v.classId){const {rows:[c]}=await tx.execute(sql`SELECT id FROM platform.classes WHERE organization_id=${org} AND id=${v.classId} AND (${v.disciplineId}::uuid IS NULL OR discipline_id=${v.disciplineId}::uuid) FOR SHARE`);if(!c)throw new ConflictException('Turma incompatível.');}const {rows:[r]}=await tx.execute(sql`UPDATE platform.experimental_inquiries SET status=${v.status},discipline_id=${v.disciplineId},class_id=${v.classId},scheduled_at=${v.scheduledAt},observations=${v.observations},revision=revision+1,updated_at=now() WHERE organization_id=${org} AND id=${id} AND revision=${v.revision} AND student_id IS NULL RETURNING revision`);if(!r)throw new ConflictException('Solicitação ausente, convertida ou alterada.');await tx.execute(sql`INSERT INTO platform.experimental_inquiry_events (organization_id,inquiry_id,actor_id,event_type,revision) VALUES (${org},${id},${actor},'updated',${v.revision+1})`);return r;});}
  async convert(org:string,id:string,actor:string,v:Conversion){return this.db.transaction(async tx=>{
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${org}, 1012))`);

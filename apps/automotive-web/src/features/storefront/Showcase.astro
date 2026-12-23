@@ -14,7 +14,7 @@ const slides = vehicles.map(v => ({
   model: v.model, brand: v.brand,
   category: v.category === "car" ? "Carro" : v.category === "motorcycle" ? "Motocicleta" : "Veículo",
   version: v.version,
-  status: statusLabels[v.status],
+  status: [statusLabels[v.status],v.visit].filter(Boolean).join(" · "),
   specs: vehicleSpecs(v),
   price: v.price === undefined ? undefined : formatBrlFromCents(priceInCents(v.price)),
   image: v.cover && browserPhoto(v.cover.src, "main"),

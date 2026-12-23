@@ -1,3 +1,4 @@
+import {feedback,manageFeedback,interact,referral,type feedbackInput,type studentInput} from "./community.js";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
@@ -19,7 +20,7 @@ export const trainingTargetsInput = z.array(z.object({
   if (new Set(keys).size !== keys.length) ctx.addIssue({ code: "custom", message: "Remova os públicos repetidos." });
 });
 export const materialInput = z.object({
-  title: z.string().trim().min(1).max(160), description: z.string().trim().max(1000).default(""),
+  instructorId: uuid.nullable().optional(), title: z.string().trim().min(1).max(160), description: z.string().trim().max(1000).default(""),
   contentMarkdown: z.string().max(20000).default(""), categoryId: uuid, audience: z.enum(["all", "adult", "child"]),
   displayOrder: z.number().int().min(0).max(10000), targets: trainingTargetsInput, revision: z.number().int().nonnegative(),
 });
@@ -34,9 +35,10 @@ const markdownSafePreview = (value: string) => value; // The portal renders a st
 
 type Target = z.infer<typeof trainingTargetsInput>[number];
 type MaterialRecord = {
+  instructorId: string|null; instructorName: string|null; notifyStudents:boolean;
   id: string; title: string; description: string; contentMarkdown: string; categoryId: string; categoryName: string;
   audience: string; state: string; displayOrder: number; revision: number; createdAt: Date; updatedAt: Date;
-  publishedAt: Date | null; targets: Target[]; assets: Array<{ id: string; assetType: "image" | "pdf" | "video"; displayName: string;
+  publishedAt: Date | null; targets: Array<Target & {disciplineName:string;graduationName:string}>; assets: Array<{ id: string; assetType: "image" | "pdf" | "video"; displayName: string;
     originalName: string; mimeType: string; byteSize: string | number; displayOrder: number; videoState: string | null;
     videoDuration: number | null; videoMediaId: string | null; state: string; scanErrorMessage: string | null }>;
 };
@@ -181,7 +183,9 @@ export class TrainingLibrary {
         WHERE organization_id=${organizationId} AND active ORDER BY discipline_id,display_order,id`),
       this.db.execute(sql`SELECT id,discipline_id AS "disciplineId",name FROM platform.classes WHERE organization_id=${organizationId} AND active ORDER BY name,id`),
     ]);
-    return { categories: categories.rows, disciplines: disciplines.rows, graduations: graduations.rows, classes: classes.rows,
+    const {rows:instructors}=await this.db.execute(sql`SELECT id,name FROM platform.instructors
+      WHERE organization_id=${organizationId} AND active ORDER BY name`);
+    return { instructors, categories: categories.rows, disciplines: disciplines.rows, graduations: graduations.rows, classes: classes.rows,
       settings: await this.settings(organizationId) };
   }
 
@@ -196,6 +200,15 @@ export class TrainingLibrary {
     return row;
   }
 
+  async matchTitles(org:string,term:string){
+    const {rows}=await this.db.execute<{id:string;title:string;targets:{classId:string|null;disciplineId:string}[]}>(sql`
+      SELECT m.id,m.title,coalesce((SELECT jsonb_agg(jsonb_build_object('classId',t.class_id,'disciplineId',t.discipline_id))
+        FROM platform.training_material_targets t WHERE t.organization_id=m.organization_id AND t.material_id=m.id),'[]') AS targets
+      FROM platform.training_materials m WHERE m.organization_id=${org} AND strpos(lower(m.title),lower(${term}))>0
+      ORDER BY m.title,m.id LIMIT 80`);
+    return rows;
+  }
+
   async listAdmin(organizationId: string, filter: { state?: string; categoryId?: string }) {
     const records = await this.materialRows(organizationId, false, filter);
     return { items: records, settings: await this.settings(organizationId) };
@@ -208,6 +221,11 @@ export class TrainingLibrary {
       const { rows: [category] } = await tx.execute(sql`SELECT 1 FROM platform.training_library_categories
         WHERE organization_id=${organizationId} AND id=${input.categoryId} AND active`);
       if (!category) throw new BadRequestException("Selecione uma categoria ativa desta escola.");
+      if(input.instructorId){
+        const {rows}=await tx.execute(sql`SELECT id FROM platform.instructors WHERE organization_id=${organizationId}
+          AND active AND id=${input.instructorId} FOR SHARE`);
+        if(!rows.length)throw new BadRequestException("Professor indisponível.");
+      }
       let savedId: string;
       if (materialId) {
         const { rows: [saved] } = await tx.execute(sql`UPDATE platform.training_materials SET title=${input.title},description=${input.description},
@@ -225,6 +243,8 @@ export class TrainingLibrary {
             ${input.displayOrder},${actor},${actor}) RETURNING id`);
         savedId = String(saved.id);
       }
+      if(input.instructorId!==undefined)await tx.execute(sql`UPDATE platform.training_materials SET instructor_id=${input.instructorId}
+        WHERE organization_id=${organizationId} AND id=${savedId}`);
       for (const target of input.targets) await tx.execute(sql`INSERT INTO platform.training_material_targets
         (organization_id,material_id,discipline_id,graduation_id,class_id)
         VALUES (${organizationId},${savedId},${target.disciplineId},${target.graduationId},${target.classId})`);
@@ -245,7 +265,7 @@ export class TrainingLibrary {
     }
   }
 
-  async changeState(organizationId: string, actor: string, id: string, revision: number, action: "publish" | "unpublish" | "archive") {
+  async changeState(organizationId: string, actor: string, id: string, revision: number, action: "publish" | "unpublish" | "archive", notify=false) {
     const next = action === "publish" ? "published" : action === "unpublish" ? "draft" : "archived";
     return this.db.transaction(async (tx) => {
       const { rows: [current] } = await tx.execute(sql`SELECT state,revision FROM platform.training_materials
@@ -261,7 +281,7 @@ export class TrainingLibrary {
             AND pdf_scan_state <> 'approved'`);
         if (Number(pending.count) > 0) throw new ConflictException("Aguarde a aprovação de todos os PDFs antes de publicar.");
       }
-      const { rows: [row] } = await tx.execute(sql`UPDATE platform.training_materials SET state=${next},
+      const { rows: [row] } = await tx.execute(sql`UPDATE platform.training_materials SET state=${next},notify_students=${action==="publish"&&notify},
         published_at=CASE WHEN ${action === "publish"} THEN now() ELSE NULL END,revision=revision+1,updated_at=now(),updated_by=${actor}
         WHERE organization_id=${organizationId} AND id=${id} AND revision=${revision} RETURNING id,state,revision`);
       if (!row) throw new ConflictException("O material mudou de estado ou revisão. Atualize a página.");
@@ -305,8 +325,12 @@ export class TrainingLibrary {
           AND e.start_date <= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${organizationId}),'America/Sao_Paulo'))::date
           AND (e.end_date IS NULL OR e.end_date >= (now() AT TIME ZONE COALESCE((SELECT timezone FROM platform.school_settings WHERE organization_id=${organizationId}),'America/Sao_Paulo'))::date)
           JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id AND d.active
-          JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=e.student_id AND pc.discipline_id=e.discipline_id AND pc.level_id=r."graduationId"
-          JOIN platform.progression_levels pl ON pl.organization_id=pc.organization_id AND pl.discipline_id=pc.discipline_id AND pl.id=pc.level_id
+          JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=e.student_id AND pc.discipline_id=e.discipline_id
+          JOIN platform.progression_levels pl ON pl.organization_id=pc.organization_id AND pl.discipline_id=pc.discipline_id AND pl.id=pc.level_id AND pl.active
+        JOIN platform.progression_levels required_level ON required_level.organization_id=pc.organization_id
+          AND required_level.discipline_id=pc.discipline_id AND required_level.id=r."graduationId" AND required_level.active
+          AND (required_level.id=pc.level_id OR (required_level.official_position<pl.official_position OR
+            (required_level.official_position IS NULL AND pl.official_position IS NULL AND required_level.display_order<pl.display_order)))
           WHERE r."classId" IS NULL OR EXISTS (SELECT 1 FROM platform.enrollment_classes ec JOIN platform.classes c
             ON c.organization_id=ec.organization_id AND c.id=ec.class_id AND c.active
             WHERE ec.organization_id=e.organization_id AND ec.enrollment_id=e.id AND ec.class_id=r."classId"
@@ -331,6 +355,9 @@ export class TrainingLibrary {
 
   private async materialRows(organizationId: string, publishedOnly: boolean, filter: { state?: string; categoryId?: string; id?: string } = {}) {
     const { rows } = await this.db.execute<MaterialRecord>(sql`SELECT m.id,m.title,m.description,m.content_markdown AS "contentMarkdown",
+      m.notify_students AS "notifyStudents",m.instructor_id AS "instructorId",
+      (SELECT i.name FROM platform.instructors i WHERE i.organization_id=m.organization_id AND i.active
+        AND (i.id=m.instructor_id OR (m.instructor_id IS NULL AND i.platform_user_id=m.created_by)) LIMIT 1) AS "instructorName",
       m.category_id AS "categoryId",category.name AS "categoryName",m.audience,m.state,m.display_order AS "displayOrder",m.revision,
       m.created_at AS "createdAt",m.updated_at AS "updatedAt",m.published_at AS "publishedAt",
       COALESCE((SELECT jsonb_agg(jsonb_build_object('disciplineId',t.discipline_id,'disciplineName',d.name,
@@ -341,7 +368,7 @@ export class TrainingLibrary {
         LEFT JOIN platform.classes c ON c.organization_id=t.organization_id AND c.id=t.class_id
         WHERE t.organization_id=m.organization_id AND t.material_id=m.id),'[]'::jsonb) AS targets,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'assetType',a.asset_type,'displayName',a.display_name,
-        'originalName',a.original_name,'mimeType',a.mime_type,'byteSize',a.byte_size,'displayOrder',a.display_order,
+        'revision',a.revision,'originalName',a.original_name,'mimeType',a.mime_type,'byteSize',a.byte_size,'displayOrder',a.display_order,
         'state',CASE WHEN a.asset_type='pdf' THEN a.pdf_scan_state WHEN a.video_media_id IS NULL THEN 'ready' ELSE video.state END,
         'scanErrorMessage',CASE a.pdf_scan_error_code
           WHEN 'malformed_pdf' THEN 'O arquivo está danificado ou não é um PDF válido.'
@@ -355,13 +382,13 @@ export class TrainingLibrary {
           WHEN 'scan_internal' THEN 'Não foi possível verificar o arquivo. Tente novamente.' ELSE NULL END,
         'videoState',CASE WHEN a.video_media_id IS NULL THEN 'ready' ELSE video.state END,
         'durationSeconds',video.duration_seconds,'videoDuration',video.duration_seconds,'videoMediaId',a.video_media_id)
-        ORDER BY a.display_order,a.id) FROM platform.training_material_assets a
+        ORDER BY a.display_order,a.created_at,a.id) FROM platform.training_material_assets a
         LEFT JOIN platform.video_media video ON video.organization_id=a.organization_id AND video.id=a.video_media_id
         WHERE a.organization_id=m.organization_id AND a.material_id=m.id AND a.removed_at IS NULL
           AND (${!publishedOnly} OR a.asset_type<>'pdf' OR a.pdf_scan_state='approved')),'[]'::jsonb) AS assets
       FROM platform.training_materials m JOIN platform.training_library_categories category
         ON category.organization_id=m.organization_id AND category.id=m.category_id
-      WHERE m.organization_id=${organizationId} AND (${!publishedOnly} OR m.state='published')
+      WHERE m.organization_id=${organizationId} AND (${!publishedOnly} OR (m.state='published' AND category.active))
         AND (${filter.state ?? null}::text IS NULL OR m.state=${filter.state ?? null})
         AND (${filter.categoryId ?? null}::uuid IS NULL OR m.category_id=${filter.categoryId ?? null}::uuid)
         AND (${filter.id ?? null}::uuid IS NULL OR m.id=${filter.id ?? null}::uuid)
@@ -384,8 +411,12 @@ export class TrainingLibrary {
         AND e.discipline_id=r."disciplineId" AND e.status='active'
       JOIN platform.disciplines d ON d.organization_id=e.organization_id AND d.id=e.discipline_id AND d.active
       JOIN platform.progression_current pc ON pc.organization_id=e.organization_id AND pc.student_id=s.id
-        AND pc.discipline_id=e.discipline_id AND pc.level_id=r."graduationId"
-      JOIN platform.progression_levels level ON level.organization_id=pc.organization_id AND level.discipline_id=pc.discipline_id AND level.id=pc.level_id
+        AND pc.discipline_id=e.discipline_id
+      JOIN platform.progression_levels level ON level.organization_id=pc.organization_id AND level.discipline_id=pc.discipline_id AND level.id=pc.level_id AND level.active
+        JOIN platform.progression_levels required_level ON required_level.organization_id=pc.organization_id
+          AND required_level.discipline_id=pc.discipline_id AND required_level.id=r."graduationId" AND required_level.active
+          AND (required_level.id=pc.level_id OR (required_level.official_position<level.official_position OR
+            (required_level.official_position IS NULL AND level.official_position IS NULL AND required_level.display_order<level.display_order)))
       WHERE e.start_date <= (now() AT TIME ZONE setting.timezone)::date
         AND (e.end_date IS NULL OR e.end_date >= (now() AT TIME ZONE setting.timezone)::date) AND ${ageClause}
         AND (r."classId" IS NULL OR EXISTS (SELECT 1 FROM platform.enrollment_classes ec JOIN platform.classes c
@@ -408,29 +439,110 @@ export class TrainingLibrary {
     return allowed;
   }
 
-  async listForStudent(organizationId: string, userId: string, studentId: string, academicAccess: boolean) {
+  async listForStudent(organizationId: string, userId: string, studentId: string, academicAccess: boolean, materialId?:string) {
     if (!academicAccess) return { items: [] };
     const config = await this.settings(organizationId);
     if (!this.policy.canReleaseToStudents(config.studentAccessEnabled, config.policyConfigured)) return { items: [], available: false };
-    const all = await this.materialRows(organizationId, true);
-    const eligible: MaterialRecord[] = [];
-    const decisions: TuitionDecision[] = [];
-    for (const material of all) {
-      const targets = await this.eligibleTargets(organizationId, studentId, material.audience as "all" | "adult" | "child", material.targets);
-      for (const disciplineId of new Set(targets.map((target) => target.disciplineId))) {
-        const decision = await this.eligibility.evaluate(organizationId, studentId, disciplineId, config);
-        if (decision.allowed) { eligible.push(material); break; }
-        decisions.push(decision);
-      }
+    const all = await this.materialRows(organizationId,true,{id:materialId});
+    const {modalities}=await this.eligibility.previewStudent(organizationId,studentId,config);
+    const allowed=new Set(modalities.filter(m=>m.allowed).map(m=>m.disciplineId));
+    const eligible:MaterialRecord[]=[];
+    const key=(target:Target)=>[target.disciplineId,target.graduationId,target.classId].join('/');
+    const matches=new Map<string,Set<string>>();
+    for(const audience of ["all","adult","child"] as const){
+      const targets=all.filter(m=>m.audience===audience).flatMap(m=>m.targets).filter(t=>allowed.has(t.disciplineId));
+      matches.set(audience,new Set((await this.eligibleTargets(organizationId,studentId,audience,targets)).map(key)));
     }
-    const hasFinancialDetail = await this.canShowFinancialDetail(organizationId, userId, studentId);
-    return { available: true, items: eligible.map((item) => this.studentView(item, studentId)),
-      restriction: eligible.length ? undefined : { message: "Ainda não há conteúdos disponíveis para este aluno.",
-        detail: hasFinancialDetail ? decisions : undefined, financialLink: hasFinancialDetail ? "/portal/financeiro/" : undefined } };
+    for(const item of all){
+      const targets=item.targets.filter(t=>matches.get(item.audience)?.has(key(t)));
+      if(targets.length)eligible.push({...item,targets});
+    }
+    const {rows:positions}=await this.db.execute<{id:string;seconds:number}>(sql`
+      SELECT asset_id AS id,position_seconds AS seconds FROM platform.training_playback
+      WHERE organization_id=${organizationId} AND student_id=${studentId}`);
+    const progress=new Map(positions.map(p=>[p.id,p.seconds]));
+    const decisions=modalities.filter(m=>!m.allowed);
+    const hasFinancialDetail=await this.canShowFinancialDetail(organizationId,userId,studentId);
+    const {rows:levels}=modalities.length ? await this.db.execute(sql`SELECT l.id,l.name,l.color,l.discipline_id AS "disciplineId",
+        l.display_order AS "displayOrder",NOT (l.id=current_level.id OR COALESCE(l.official_position<current_level.official_position,
+          l.official_position IS NULL AND current_level.official_position IS NULL AND l.display_order<current_level.display_order)) AS locked,l.id=current_level.id AS current
+      FROM platform.progression_current pc JOIN platform.progression_levels current_level ON current_level.organization_id=pc.organization_id
+        AND current_level.discipline_id=pc.discipline_id AND current_level.id=pc.level_id AND current_level.active
+      JOIN platform.progression_levels l ON l.organization_id=pc.organization_id AND l.discipline_id=pc.discipline_id AND l.active
+      WHERE pc.organization_id=${organizationId} AND pc.student_id=${studentId}
+        AND l.discipline_id IN (${sql.join(modalities.map(m=>sql`${m.disciplineId}::uuid`),sql`,`)})
+      ORDER BY l.official_position,l.display_order`) : {rows:[]};
+    const placements=eligible.length?(await this.db.execute<{id:string;version:number;document:boolean;event:string|null}>(sql`
+      SELECT DISTINCT ON(p.material_id) p.material_id AS id,p.material_revision AS version,p.document,
+       CASE WHEN e.state='published' AND EXISTS(SELECT 1 FROM platform.school_event_registrations r
+         WHERE r.organization_id=p.organization_id AND r.event_id=e.id AND r.status='confirmed' AND r.student_id=${studentId}) THEN e.id END AS event
+      FROM platform.material_placements p LEFT JOIN platform.school_events e ON e.organization_id=p.organization_id AND e.id=p.event_id
+      WHERE p.organization_id=${organizationId} AND p.material_id IN (${sql.join(eligible.map(i=>sql`${i.id}::uuid`),sql`,`)})
+      ORDER BY p.material_id,p.revision DESC`)).rows:[];
+    const byId=new Map(placements.map(p=>[p.id,p]));
+    return {available:true,levels,modalities:modalities.map(m=>({
+      id:m.disciplineId,name:m.disciplineName,allowed:m.allowed,
+      reason:m.allowed?null:!m.graduationName?"grade":!hasFinancialDetail?"restricted":
+        ["overdue","partial_overdue","reversed_overdue"].includes(m.reasonCode)?"overdue":"unknown"
+    })),items:eligible.map(item=>{
+        const info=byId.get(item.id);
+        return {...this.studentView(item,studentId,progress),...(info?.version===item.revision?{document:info.document,event:info.event}:{})};
+      }),
+      restriction: decisions.length || !modalities.length ? {
+        message: modalities.length?"Alguns conteúdos estão temporariamente indisponíveis.":"Nenhuma matrícula ativa para consultar a biblioteca.",
+        detail:hasFinancialDetail?decisions:undefined,financialLink:hasFinancialDetail?"/portal/financeiro/":undefined
+      }:undefined};
+  }
+
+  async linkedEvent(org:string,id:string){
+    const {rows:[last]}=await this.db.execute(sql`SELECT event_id FROM platform.material_placements WHERE organization_id=${org} AND material_id=${id} ORDER BY revision DESC LIMIT 1`);
+    return last?.event_id??null;
+  }
+  async community(org:string,material:string){
+    return feedback(this.db,org,material);
+  }
+  async moderate(org:string,material:string,actor:string,input:z.infer<typeof feedbackInput>){
+    return this.db.transaction(tx=>manageFeedback(tx,org,material,actor,input));
+  }
+  async studentInteraction(org:string,material:string,student:string,user:string,input:z.infer<typeof studentInput>){
+    await this.readForStudent(org,user,student,true,material);
+    return this.db.transaction(tx=>interact(tx,org,material,student,input));
+  }
+  async referral(org:string,student:string,action:"get"|"create"|"revoke"){
+    return this.db.transaction(tx=>referral(tx,org,student,action));
+  }
+  async studyList(org:string, student:string, kind:"routine"|"material", ids:string[]){
+    if(!ids.length)return [];
+    const {rows}=await this.db.execute(sql`SELECT resource_id AS id,saved,visited_at AS visited FROM platform.study_list
+      WHERE organization_id=${org} AND student_id=${student} AND kind=${kind}
+      AND resource_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)::uuid)
+      ORDER BY visited_at DESC NULLS LAST`);
+    return rows;
+  }
+
+  async studyAction(org:string,student:string,kind:"material"|"routine",id:string,action:"visit"|"save"|"remove"){
+    const {rows}=await this.db.execute(sql`INSERT INTO platform.study_list(organization_id,student_id,kind,resource_id,saved,visited_at)
+      VALUES(${org},${student},${kind},${id},${action==="save"},CASE WHEN ${action==="visit"} THEN now() END)
+      ON CONFLICT(organization_id,student_id,kind,resource_id) DO UPDATE SET
+      saved=CASE WHEN ${action==="visit"} THEN study_list.saved ELSE excluded.saved END,
+      visited_at=coalesce(excluded.visited_at,study_list.visited_at)
+      RETURNING resource_id AS id,saved,visited_at AS visited`);
+    return rows[0];
+  }
+
+  async savePlayback(org:string,student:string,material:string,asset:string,seconds:number){
+    const item=await this.readForStudent(org,"",student,true,material);
+    const video=item.assets.find(a=>a.id===asset && a.assetType==="video");
+    if(!video?.durationSeconds)throw new NotFoundException("Vídeo não disponível.");
+    const position=Math.min(seconds,video.durationSeconds);
+    await this.db.execute(sql`INSERT INTO platform.training_playback(organization_id,student_id,asset_id,position_seconds)
+      VALUES (${org},${student},${asset},${position}) ON CONFLICT(organization_id,student_id,asset_id)
+      DO UPDATE SET position_seconds=excluded.position_seconds,updated_at=now()`);
+    return {position};
   }
 
   async readForStudent(organizationId: string, userId: string, studentId: string, academicAccess: boolean, materialId: string) {
-    const listing = await this.listForStudent(organizationId, userId, studentId, academicAccess);
+    const listing = await this.listForStudent(organizationId, userId, studentId, academicAccess,materialId);
     if (!listing.available) throw new NotFoundException("Conteúdo não encontrado.");
     const item = listing.items.find((entry) => entry.id === materialId);
     if (!item) throw new NotFoundException("Conteúdo não encontrado.");
@@ -449,11 +561,12 @@ export class TrainingLibrary {
     return Boolean(grant?.allowed);
   }
 
-  private studentView(item: MaterialRecord, studentId: string) {
-    return { id: item.id, title: item.title, description: item.description, contentMarkdown: markdownSafePreview(item.contentMarkdown),
-      category: item.categoryName, displayOrder: item.displayOrder, assets: item.assets.filter((asset) => asset.assetType !== "video" || asset.videoState === "ready")
+  private studentView(item: MaterialRecord, studentId: string, progress: Map<string,number>) {
+    return { id: item.id, revision:item.revision, title: item.title, description: item.description, contentMarkdown: markdownSafePreview(item.contentMarkdown),
+      category: item.categoryName, instructorName:item.instructorName,targets:item.targets,notifyStudents:item.notifyStudents,
+      videoUnavailable:item.assets.some(a=>a.assetType==="video"&&a.videoState!=="ready"),displayOrder: item.displayOrder, assets: item.assets.filter((asset) => asset.assetType !== "video" || asset.videoState === "ready")
         .map((asset) => ({ id: asset.id, assetType: asset.assetType, displayName: asset.displayName, mimeType: asset.mimeType,
-          byteSize: Number(asset.byteSize), href: `/api/portal/training-library/${studentId}/materials/${item.id}/assets/${asset.id}/content`,
+          durationSeconds:asset.videoDuration,position:progress.get(asset.id)??0,byteSize: Number(asset.byteSize), href: `/api/portal/training-library/${studentId}/materials/${item.id}/assets/${asset.id}/content`,
           thumbnailHref: asset.assetType === "image" || asset.assetType === "video"
             ? `/api/portal/training-library/${studentId}/materials/${item.id}/assets/${asset.id}/thumbnail` : null })) };
   }

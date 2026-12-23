@@ -1,0 +1,18 @@
+---
+import Base from "../layouts/Base.astro";
+import Editorial from "../components/Editorial.astro";
+import {loadContent} from "../lib/live";
+const result=await loadContent();
+const data=result.state==="ready"?result.data:null;
+const entries=data?.editorial.filter(e=>["story","article","timeline","tour"].includes(e.kind))??[];
+const timeline=entries.filter(e=>e.kind==="timeline").sort((a,b)=>(a.day??"").localeCompare(b.day??""));
+if(!data)Astro.response.status=503;
+Astro.response.headers.set("Cache-Control","no-store");
+---
+<Base title="Revista da escola" description="História, relatos e notícias da escola." school={data?.school}>
+ <div class="section"><p class="eyebrow">Comunidade</p><h1>Revista da escola</h1>
+ {data&&timeline.length>0&&<><h2>História da escola</h2><Editorial data={data} items={timeline}/></>}
+ {data&&<Editorial data={data} items={entries.filter(e=>e.kind!=="timeline")}/>}
+ {!entries.length&&<p>{data?"Ainda não há publicações disponíveis.":"Revista indisponível no momento."}</p>}
+ <a href="/sobre/">Conheça a escola →</a></div>
+</Base>

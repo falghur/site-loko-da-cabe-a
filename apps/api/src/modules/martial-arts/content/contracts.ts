@@ -27,3 +27,20 @@ export const instructorInput = z.strictObject({
   graduation: optionalText(1000), phone, email: z.email().max(254).nullable(), platformUserId: uuid.nullable(),
   active: z.boolean(), published: z.boolean(), disciplineIds: z.array(uuid).max(50).refine(ids=>new Set(ids).size===ids.length), photoMediaId: uuid.nullable().optional(),
 });
+
+export const editorialInput=z.strictObject({
+ id:uuid,revision:z.number().int().min(0).max(2147483646),state:z.enum(["draft","published","archived"]),
+ approved:z.boolean(),content:z.strictObject({
+  sections:z.array(z.enum(["about","benefits","schedule","team","gallery","videos","store"])).max(7)
+    .refine(values=>new Set(values).size===values.length).optional(),
+  facultyId:uuid.nullable().optional(),eventId:uuid.nullable().optional(),
+  kind:z.enum(["guide","timeline","article","campaign","tour","story","kids","hero","offer","method","faculty"]),
+  title:z.string().trim().min(1).max(150),body:z.string().trim().min(1).max(12000),
+  category:z.string().trim().max(90),audience:z.string().trim().max(90),
+  discipline:uuid.nullable(),photo:uuid.nullable(),video:uuid.nullable(),plan:uuid.nullable(),planRevision:z.number().int().positive().nullable(),
+  day:z.iso.date().nullable(),starts:z.iso.date().nullable(),ends:z.iso.date().nullable(),order:z.number().int().min(0).max(999)
+ })
+}).refine(({content:c,state,approved})=>
+ (c.kind==="faculty"||(!c.facultyId&&!c.eventId))&&(!c.eventId||!!c.facultyId)&& (state!=="published"||approved)&&(!c.starts||!c.ends||c.starts<=c.ends)
+ &&(c.kind!=="timeline"||!!c.day)&&(c.kind==="hero"||!c.sections)
+ &&(c.kind==="offer"?!!c.plan&&!!c.planRevision:!c.plan&&!c.planRevision));

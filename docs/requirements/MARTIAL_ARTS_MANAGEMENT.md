@@ -1,5 +1,22 @@
 # Martial Arts — estado da gestão escolar
 
+## Operação escolar no GOAL 20
+
+- Em **Presenças**, use Hoje, selecione a sessão e confira os alunos previstos. O mapa agrupa as chamadas do período. Reposições dão crédito na obrigação original e têm contagem operacional própria. Evite somar esses totais. Selecione a turma para conferir as ausências efetivamente marcadas sem reposição e ajustar o limite. Uma chamada em branco não cria falta.
+- Para **Feriado ou recesso**, selecione a turma e confira datas e horários antes de confirmar. A operação é atômica por turma e aceita até 100 ocorrências futuras. Se já existir uma sessão, use o fluxo de exceção individual para revisá-la. Não altere a grade semanal histórica.
+- Em **Aulas experimentais**, o detalhe exibe os operadores por ação, a situação do questionário e o contato manual. A conversão exige permissões de atendimento, alunos, responsáveis e matrículas. Confira o vínculo da turma e monte o acordo após a conversão.
+- Em **Conquistas**, crie um desafio com período, fonte oficial e número de pessoas. Cada aluno conta uma vez. Não há premiação, promoção ou ranking automático.
+- Em **Dados da escola**, abra o editor, selecione o tipo, texto e mídia autorizada. Salve um rascunho e confira a prévia. Publicar exige aprovação explícita. Um rascunho posterior mantém a versão publicada. Confira o período antes de compartilhar uma campanha. Alterar um plano invalida a aprovação editorial daquele preço.
+- Em **Eventos**, mantenha a seleção explícita de divulgação. O aluno pode baixar o arquivo de calendário. O site público não recebe listas de participantes.
+
+Consulte [financeiro](MARTIAL_ARTS_FINANCE.md), [comunicação](MARTIAL_ARTS_COMMUNICATION.md) e [homologação](../GOAL_20_RELATORIO.md).
+
+## Treinamento → Currículos · GOAL 19C
+
+Monte módulos com os materiais e rotinas já publicados, escolha público, faixa e turmas, confira a prévia e publique. Use **Nova versão** para revisar uma trilha preservando avaliações anteriores. Acompanhe o aluno em **Avaliação técnica**, individualmente ou por turma e técnica. Em **Preparação para exames**, verifique os três indicadores e registre a decisão do professor. O cadastro de participantes continua em **Exames**.
+
+Consulte [fluxos, permissões e instruções de teste](MARTIAL_ARTS_CURRICULUM.md).
+
 ## Visão geral e gráficos financeiros
 
 Em **Início**, filtre as matrículas por situação. Selecione o período da frequência e alterne entre todas as marcações e as presenças, que incluem atrasos. O cartão operacional de sete dias permanece fixo para comparação.
@@ -239,6 +256,12 @@ Evidências de compatibilidade e autorização estão em [PROJECT_STATUS.md](../
 
 ### Elegibilidade por mensalidade — GOAL 15C.3
 
+**Conteúdos de treinamento** usa a permissão geral `martial_arts.content.manage` para gestão integral. Para limitar um professor, conceda somente `martial_arts.training.assigned.manage` neste domínio de conteúdo. Vincule o usuário ao instrutor ativo, suas modalidades e turmas. O servidor exige que todos os destinos anteriores e novos estejam no escopo desse professor. A permissão geral prevalece quando as duas coexistem.
+
+A primeira imagem anexada serve de capa. O vídeo mantém o armazenamento local privado e a reprodução autenticada por HTTP Range. O professor pode optar por avisar alunos ao publicar. A chave por destinatário e material evita duplicação. O histórico de revisões registra autoria e mudanças de estado.
+
+Débitos confirmados além da carência restringem a modalidade, salvo isenção. A opção de exigir plano e cobranças confirmados controla também o bloqueio quando os dados são insuficientes. Nesse caso, o aluno recebe uma orientação neutra.
+
 Antes de liberar a biblioteca e as rotinas, a escola deve salvar a política financeira: aplicação da restrição e dias de carência (0 a 365). O Admin permite consultar a elegibilidade por aluno/modalidade e registrar ou revogar isenção temporária com período e motivo. Essas operações exigem permissões financeiras; mudanças ficam auditadas. A avaliação usa acordo ligado explicitamente à matrícula, cobranças recorrentes, pagamentos não estornados e fuso da escola. Não cria cobranças, não altera lançamentos financeiros e não infere vínculo financeiro legado. Migration 049 e validação estão em [PROJECT_STATUS.md](../PROJECT_STATUS.md#goal-15c3--elegibilidade-da-biblioteca-por-mensalidade).
 
 ## Avaliações acadêmicas — GOAL 15C.4
@@ -290,3 +313,19 @@ A migração aditiva `069_school_profiles.sql` preserva as graduações gerais e
 Em **Galeria da escola**, edite a foto para escolher a modalidade e o álbum. Use o mesmo nome de álbum para agrupar imagens. A primeira na ordem de exibição é a capa. Um nome vazio deixa a foto avulsa. O filtro da modalidade também considera a foto da própria modalidade e os eventos públicos realizados. Os álbuns de eventos vêm dos vínculos existentes, sem duplicar arquivos. Na página inicial aparecem até três fotos, em ordem de exibição.
 
 Antes de publicar uma foto, confira as autorizações de todas as pessoas retratadas, inclusive responsáveis por menores. A imagem publicada pode aparecer também na galeria e na home. O cadastro de mídia não identifica as pessoas fotografadas. Para retirar uma foto de circulação, desative sua publicação. Vídeos exigem visibilidade pública, processamento concluído, autorização e publicação, além da seleção de exibição correspondente. A biblioteca privada de treinos permanece separada.
+
+### Continuação da operação escolar
+
+Em Aulas experimentais, use **Assumir atendimento** e **Registrar retorno**. O histórico identifica a equipe sem expor respostas de saúde. Filtre solicitações pelo mesmo link de indicação. A busca por nome no Ctrl+K devolve apenas nome e identificador.
+
+Em Dados da escola, escolha a abertura para ordenar ou ocultar blocos opcionais. A abertura publicada de menor ordem é usada na página inicial. Preview e publicação são operações distintas. No conteúdo para professores, selecione primeiro o perfil e depois um evento público. A retirada de visibilidade remove o destaque associado.
+
+Para a foto da carteira, abra a ficha com permissões de dados sensíveis e de responsáveis. Verifique a autorização específica, selecione o responsável autorizado para menores e escolha uma imagem de até 500 KB. Remover ou revogar limpa o conteúdo cifrado e mantém o histórico da operação. Não há exclusão remota de PDFs exportados.
+
+O Hall pessoal mostra as promoções oficiais e conquistas concedidas. Os detalhes de histórico e eventuais correções continuam na jornada. A retrospectiva inclui participações registradas em eventos publicados ou concluídos.
+
+### Eventos e certificados relacionados
+
+Ao atualizar a programação de um evento publicado, marque a opção de avisar os solicitantes no Portal. Para eventos gratuitos futuros, o gestor pode cancelar individualmente uma inscrição confirmada, sem cobrança e sem chamada registrada. O histórico permanece. A operação não cancela o evento nem desfaz transações financeiras. Uma inscrição cancelada perde o vínculo com a lista de materiais do evento.
+
+Em **Certificados**, use **Relacionar graduação** para associar um documento ativo a uma promoção oficial ou remover essa relação. São exigidas leitura e gestão de certificados e gestão de graduações. Confira se o documento realmente corresponde àquela etapa. Eventos de modalidade determinada restringem a seleção à mesma modalidade. A associação é uma referência na jornada e não altera o tipo do certificado, o PDF, sua verificação pública ou a graduação. A substituição de um PDF exige nova conferência do vínculo.

@@ -1,0 +1,36 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+export const prerender=false;
+Astro.response.headers.set("Cache-Control","private, no-store");
+Astro.response.headers.set("Referrer-Policy","no-referrer");
+---
+<BaseLayout title="Proposta comercial | Guara Motors" description="Consulta privada" noIndex publicPath="/proposta/">
+<main class="market-wrap market-page"><article class="gm-box" id="quote">
+<p class="market-label">Guara Motors · Proposta comercial</p><h1>Consulta privada</h1><p role="status">Conferindo validade…</p><dl></dl>
+<p>A proposta não representa contrato, reserva ou confirmação de pagamento.</p>
+<button class="market-button" hidden>Imprimir ou salvar PDF</button>
+</article></main></BaseLayout>
+<style>article{max-width:780px;margin:auto}dt{font-weight:700;margin-top:1.2rem}dd{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none!important}article{color:#111;background:white;border:none}}</style>
+<script>
+import {onPage} from "../scripts/page";
+onPage(async signal=>{
+ const box=document.querySelector<HTMLElement>("#quote");if(!box)return;
+ const status=box.querySelector("[role=status]")!;
+ const secret=location.hash.slice(1);history.replaceState(history.state,"",location.pathname);
+ try{
+ const answer=await fetch("/api/public/proposta",{method:"POST",cache:"no-store",body:secret,signal});
+ if(!answer.ok)throw Error();
+ const data=await answer.json();
+ box.querySelector("h1")!.textContent=data.description;
+ status.textContent="Versão "+data.revision+" · "+data.representative;
+ for(const [key,label] of Object.entries({advertised:"Anunciado",price:"Negociado",trade:"Troca",balance:"Saldo",terms:"Condições",expires:"Validade"})){
+   const dt=document.createElement("dt"),dd=document.createElement("dd");
+   dt.textContent=label;
+   dd.textContent=typeof data[key]==="number"?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(data[key]/100):data[key];
+   box.querySelector("dl")!.append(dt,dd);
+ }
+ const button=box.querySelector("button")!;button.hidden=false;button.onclick=()=>window.print();
+ window.addEventListener("pagehide",()=>box.replaceChildren(),{once:true,signal});
+ }catch{status.textContent="Link expirado, revogado ou indisponível."}
+});
+</script>

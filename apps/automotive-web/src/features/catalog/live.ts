@@ -9,11 +9,12 @@ const image = variant.extend({
   cover: z.boolean().optional(),
   variants: z.object({ main: variant, medium: variant, thumb: variant }).optional(),
 });
-const vehicleVideo = z.object({ id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.string().url().nullable(),
+const vehicleVideo = z.object({ id: z.uuid(), sourceType: z.enum(["upload", "youtube", "instagram"]), externalUrl: z.url().nullable(),
   title: z.string(), description: z.string().nullable(), transcript: z.string().nullable(), posterAlt: z.string().nullable(),
   posterUrl: z.string().nullable(), playbackUrl: z.string().nullable() });
 const vehicle = z.object({
-  demonstration: z.literal(false),
+  visit:z.string().optional(),reduction:z.object({previous:dimension,date:z.string()}).nullish(),
+  transparency:z.object({photoGroups:z.record(z.string(),z.string()).optional()}).catchall(z.unknown()).nullish(), demonstration: z.literal(false),
   slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   category: z.string(), brand: z.string(), model: z.string(), version: z.string().nullable(),
   manufactureYear: dimension, modelYear: dimension, mileage: z.number().int().nonnegative(),
@@ -55,7 +56,7 @@ export type InventoryResult<T> =
   | { state: "missing" | "unconfigured" | "unavailable" };
 
 type Filters = Partial<Record<"search" | "category" | "bodyType" | "brand" | "model" | "status" | "minPrice" |
-  "maxPrice" | "sort" | "page" | "pageSize" | "featured", string>>;
+  "maxPrice" | "sort" | "page" | "pageSize" | "featured" | "onsite" | "newly" | "reduced" | "collection" | "transmission" | "fuel", string>>;
 
 export function publicOrganization() {
   const value = process.env.AUTOMOTIVE_PUBLIC_ORGANIZATION_ID?.trim();
@@ -140,4 +141,13 @@ export async function liveVisitSchedule() {
     const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" }); if (!response.ok) return null;
     const parsed = visitSchedule.safeParse(await response.json()); return parsed.success && parsed.data.enabled ? parsed.data : null;
   } catch { return null; }
+}
+
+export async function discovery(){
+ const org=publicOrganization();
+ if(org)try{
+ const res=await fetch(new URL("/public/automotive/"+org+"/discovery",process.env.AUTOMOTIVE_PUBLIC_API_ORIGIN??"http://api:3000"),{cache:"no-store",signal:AbortSignal.timeout(2500),redirect:"error"});
+ if(res.ok)return z.object({trade:z.boolean(),collections:z.array(z.object({id:z.uuid(),title:z.string(),description:z.string(),cover:z.string()}))}).parse(await res.json());
+ }catch{/* Keep the existing catalog available during outages. */}
+ return {trade:false,collections:[]};
 }

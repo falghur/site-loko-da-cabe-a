@@ -43,7 +43,8 @@ export class AdminAutomotiveContactsController {
   async notifications(@Req() req: AuthRequest, @Param("organizationId") raw: string) {
     const org = parse(uuid, raw);
     const permissions = await this.access.notificationPermissions(req, org);
-    return this.contacts.notifications(org, permissions);
+    const actor=permissions.includes("automotive.deals.manage")?await this.access.authorize(req,org,"automotive.deals.manage"):undefined;
+    return this.contacts.notifications(org, permissions,actor);
   }
 
   @Get("settings")

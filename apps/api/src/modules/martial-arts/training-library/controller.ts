@@ -1,3 +1,5 @@
+import { feedbackInput } from "./community.js";
+import { trainingScope } from "./scope.js";
 import { BadRequestException, Body, Controller, Get, Header, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, UseFilters } from "@nestjs/common";
 import type { Multipart } from "@fastify/multipart";
 import type { Readable } from "node:stream";
@@ -23,16 +25,54 @@ export class AdminTrainingLibraryController {
     return { org: rawOrg, actor: await this.access.authorize(request, rawOrg, "martial_arts.content.manage", mutation) };
   }
 
+  private async scoped(req:AuthRequest,org:string,mutation=false,id?:string){
+    const scope=await trainingScope(this.access,req,org,mutation);
+    if(id&&!scope.global)scope.check((await this.library.previewMaterial(org,id)).targets);
+    return scope;
+  }
   @Get() @Header("Cache-Control", "no-store, private")
   async list(@Req() req: AuthRequest, @Param("organizationId") org: string, @Query("state") state?: string, @Query("categoryId") categoryId?: string) {
-    await this.authorize(req, org);
-    return this.library.listAdmin(org, { state, categoryId });
+    const scope=await this.scoped(req,org);
+    const data=await this.library.listAdmin(org,{state,categoryId});
+    return {...data,items:data.items.filter(item=>scope.permits(item.targets))};
+  }
+  @Get("search") @Header("Cache-Control","no-store, private")
+  async search(@Req() req:AuthRequest,@Param("organizationId",ParseUUIDPipe) org:string,@Query("term") raw:string){
+    const scope=await this.scoped(req,org);
+    const term=z.string().trim().min(2).max(80).safeParse(raw);
+    if(!term.success)throw new BadRequestException();
+    const matches=await this.library.matchTitles(org,term.data);
+    return {items:matches.filter(row=>scope.permits(row.targets)).slice(0,8).map(({id,title})=>({id,title}))};
+  }
+
+  @Get("materials/:id/discussion") @Header("Cache-Control","no-store, private")
+  async discussion(@Req() req:AuthRequest,@Param("organizationId",ParseUUIDPipe) org:string,@Param("id",ParseUUIDPipe) id:string,@Query("events") events?:string){
+    const scope=await this.scoped(req,org,false,id);
+    const info=await this.library.community(org,id);
+    if(!scope.global)return {...info,history:[]};
+    if(events==="1"){
+      await this.access.authorize(req,org,"martial_arts.events.read");
+      return {...info,eventId:await this.library.linkedEvent(org,id)};
+    }
+    return info;
+  }
+  @Post("materials/:id/discussion") @Header("Cache-Control","no-store, private")
+  async moderate(@Req() req:AuthRequest,@Param("organizationId",ParseUUIDPipe) org:string,@Param("id",ParseUUIDPipe) id:string,@Body() body:unknown){
+    const scope=await this.scoped(req,org,true,id);
+    const input=feedbackInput.safeParse(body);
+    if(!input.success)throw new BadRequestException();
+    if(input.data.action==="placement"&&input.data.eventId!==undefined)await this.access.authorize(req,org,"martial_arts.events.manage",true);
+    if(input.data.action==="placement"||input.data.action==="preferences")await this.authorize(req,org,true);
+    const result=await this.library.moderate(org,id,scope.actor,input.data);
+    return scope.global?result:{...result,history:[]};
   }
   @Get("options") @Header("Cache-Control", "no-store, private")
-  async options(@Req() req: AuthRequest, @Param("organizationId") org: string) { await this.authorize(req, org); return this.library.options(org); }
+  async options(@Req() req: AuthRequest, @Param("organizationId") org: string) { const scope=await this.scoped(req,org);
+    const data=scope.restrict(await this.library.options(org));
+    return {...data,instructors:data.instructors.filter(i=>scope.global||scope.assigned.some(a=>a.instructorId===i.id))}; }
   @Post("categories") @Header("Cache-Control", "no-store, private")
   async category(@Req() req: AuthRequest, @Param("organizationId") org: string, @Body() body: unknown) {
-    const { actor } = await this.authorize(req, org, true);
+    const { actor } = await this.scoped(req, org, true);
     const name = body && typeof body === "object" && "name" in body ? (body as { name: unknown }).name : undefined;
     return this.library.createCategory(org, actor, name);
   }
@@ -70,46 +110,47 @@ export class AdminTrainingLibraryController {
   }
   @Post("materials") @Header("Cache-Control", "no-store, private")
   async create(@Req() req: AuthRequest, @Param("organizationId") org: string, @Body() body: unknown) {
-    const { actor } = await this.authorize(req, org, true); return this.library.saveMaterial(org, actor, null, body);
+    const scope=await this.scoped(req,org,true); scope.validate(body); return this.library.saveMaterial(org,scope.actor,null,body);
   }
   @Put("materials/:id") @Header("Cache-Control", "no-store, private")
   async update(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const { actor } = await this.authorize(req, org, true); return this.library.saveMaterial(org, actor, id, body);
+    const scope=await this.scoped(req,org,true,id); scope.validate(body); return this.library.saveMaterial(org,scope.actor,id,body);
   }
   @Post("materials/:id/:action") @Header("Cache-Control", "no-store, private")
   async state(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) id: string,
     @Param("action") action: "publish" | "unpublish" | "archive", @Body() body: unknown) {
-    const { actor } = await this.authorize(req, org, true);
+    const { actor } = await this.scoped(req, org, true,id);
     if (!["publish", "unpublish", "archive"].includes(action)) throw new BadRequestException("Ação inválida.");
     const revision = body && typeof body === "object" && "revision" in body ? Number((body as { revision: unknown }).revision) : NaN;
     if (!Number.isSafeInteger(revision) || revision < 1) throw new BadRequestException("Revisão inválida.");
-    return this.library.changeState(org, actor, id, revision, action);
+    return this.library.changeState(org, actor, id, revision, action,z.object({notify:z.boolean().optional()}).parse(body).notify);
   }
   @Post("reorder") @Header("Cache-Control", "no-store, private")
   async reorder(@Req() req: AuthRequest, @Param("organizationId") org: string, @Body() body: unknown) {
-    const { actor } = await this.authorize(req, org, true);
+    const scope=await this.scoped(req,org,true);
     const ids = body && typeof body === "object" && "ids" in body ? (body as { ids: unknown }).ids : null;
     if (!Array.isArray(ids) || ids.some((item) => typeof item !== "string")) throw new BadRequestException("Lista de ordem inválida.");
-    return this.library.reorder(org, actor, ids);
+    if(!scope.global)for(const id of z.array(z.string().uuid()).max(500).parse(ids))scope.check((await this.library.previewMaterial(org,id)).targets);
+    return this.library.reorder(org, scope.actor, ids);
   }
   @Post("preview-audience") @Header("Cache-Control", "no-store, private")
   async preview(@Req() req: AuthRequest, @Param("organizationId") org: string, @Body() raw: unknown) {
-    await this.authorize(req, org);
+    const scope=await this.scoped(req,org); scope.validate(raw);
     const body = z.object({ audience: z.enum(["all", "adult", "child"]), targets: trainingTargetsInput }).parse(raw);
     return this.library.previewAudience(org, body.audience, body.targets);
   }
   @Get("materials/:id/preview") @Header("Cache-Control", "no-store, private")
   async material(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) id: string) {
-    await this.authorize(req, org); return this.library.previewMaterial(org, id);
+    await this.scoped(req,org,false,id); return this.library.previewMaterial(org, id);
   }
   @Get("materials/:id/preview-students") @Header("Cache-Control", "no-store, private")
   async students(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) id: string) {
-    await this.authorize(req, org); return this.library.previewStudents(org, id);
+    await this.scoped(req,org,false,id); return this.library.previewStudents(org, id);
   }
   @Post("materials/:id/assets/:type") @Header("Cache-Control", "no-store, private")
   async upload(@Req() req: UploadRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) id: string,
     @Param("type") type: string, @Query("name") displayName?: string) {
-    const { actor } = await this.authorize(req, org, true);
+    const { actor } = await this.scoped(req, org, true,id);
     if (!["image", "pdf", "video"].includes(type)) throw new BadRequestException("Tipo de arquivo inválido.");
     if (!req.isMultipart()) throw new BadRequestException("Envie um arquivo multipart.");
     if (this.activeUploads >= 2) throw new BadRequestException("Há envios em andamento. Tente novamente.");
@@ -130,20 +171,20 @@ export class AdminTrainingLibraryController {
   @Post("materials/:id/assets/:assetId/remove") @Header("Cache-Control", "no-store, private")
   async remove(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) material: string,
     @Param("assetId", ParseUUIDPipe) asset: string, @Body() raw: unknown) {
-    const { actor } = await this.authorize(req, org, true);
+    const { actor } = await this.scoped(req, org, true,material);
     const revision = raw && typeof raw === "object" && "revision" in raw ? Number((raw as { revision: unknown }).revision) : NaN;
     return this.library.removeAsset(org, actor, material, asset, revision);
   }
   @Post("materials/:id/assets/:assetId/retry-scan") @Header("Cache-Control", "no-store, private")
   async retryPdfScan(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) material: string,
     @Param("assetId", ParseUUIDPipe) asset: string) {
-    await this.authorize(req, org, true);
+    await this.scoped(req,org,true,material);
     return this.library.retryPdfScan(org, material, asset);
   }
   @Get("materials/:id/assets/:assetId/:kind") @Header("Cache-Control", "no-store, private")
   async adminAsset(@Req() req: AuthRequest, @Param("organizationId") org: string, @Param("id", ParseUUIDPipe) material: string,
     @Param("assetId", ParseUUIDPipe) asset: string, @Param("kind") kind: string, @Req() request: AuthRequest, @Res() reply: Reply) {
-    await this.authorize(request, org);
+    await this.scoped(request,org,false,material);
     return this.send(reply, await this.library.adminAsset(org, material, asset, kind === "thumbnail", request.headers.range));
   }
   private send(reply: Reply, data: unknown) {

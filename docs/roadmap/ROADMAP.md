@@ -1,5 +1,27 @@
 # Roadmap
 
+## GOAL 21 · Guara Motors
+
+Expansão local de descoberta, estoque presencial, Radar, visitas, CRM, troca, propostas, fechamento, custos e publicação editorial. Core 023 e Automotive 020–021 aplicadas após validação isolada. Operação depende de permissões e curadoria. Homologação visual humana e implantação pendentes. GM-19 a GM-22 excluídas.
+
+[Matriz das 26 ideias e presença](../GOAL_21.md) · [Testes e limites](../GOAL_21_RELATORIO.md)
+
+## GOAL 20 · Continuação local
+
+[Matriz das 48 ideias](../GOAL_20.md) · [Homologação e capturas](../GOAL_20_RELATORIO.md)
+
+A continuação revisou as 24 lacunas e a reutilização do calendário. As migrations 074 a 078 foram preservadas. As aditivas 079 a 082 passaram em banco isolado antes do ambiente local, com conferência de 12 tabelas. A suíte geral do Portal e os cenários focados cobrem família, certificados, foto privada, documentos, inscrição em eventos, comunicação interna, chamada, três decisões de ciclo, pagamentos e editor. Sem publicação externa.
+
+A experiência está disponível localmente. A matriz registra 27 implementações validadas, 20 com configuração operacional pendente e uma reutilização validada. Os cenários adicionais cobriram ausências, boas-vindas, exportação, capítulos de dois vídeos privados, preferências, graduações e filtros de horários. A aprovação visual humana continua pendente. A escola deve conferir autorizações, materiais, perfis, vínculos de certificados e preferências antes de ativar recursos opcionais. Não há autorização de produção.
+
+## GOAL 19C · Currículo e progressão técnica
+
+- [x] 19C.1 · Editor e versões de currículos vinculados à biblioteca privada e à graduação oficial.
+- [x] 19C.2 · Avaliação individual e por técnica com histórico no portal e no painel.
+- [x] 19C.3 · Preparação e liberação explícita para os exames existentes.
+
+Implementação local. [Guia para a escola](../requirements/MARTIAL_ARTS_CURRICULUM.md).
+
 ## GOAL 19B — Graduações oficiais
 
 - [x] Catálogos protegidos e provisionamento por organização, com preservação de referências e revisão de níveis antigos.

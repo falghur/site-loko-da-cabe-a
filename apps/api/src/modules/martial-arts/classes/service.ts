@@ -8,7 +8,7 @@ type Input=z.infer<typeof classInput>;
 export class Classes {
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
  private get db(){return this.database.connections.martialArts.db;}
- async list(org:string,page:number){const {rows}=await this.db.execute(sql`SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,c.capacity,c.location,c.active,c.public_schedule AS "publicSchedule",c.revision FROM platform.classes c JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE c.organization_id=${org} ORDER BY c.name,c.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
+ async list(org:string,page:number,search=''){const {rows}=await this.db.execute(sql`SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,c.capacity,c.location,c.active,c.public_schedule AS "publicSchedule",c.revision FROM platform.classes c JOIN platform.disciplines d ON d.organization_id=c.organization_id AND d.id=c.discipline_id WHERE c.organization_id=${org} AND strpos(lower(c.name),lower(${search}))>0 ORDER BY c.name,c.id LIMIT 21 OFFSET ${(page-1)*20}`);return {items:rows.slice(0,20),hasNext:rows.length>20,page};}
  async detail(org: string, id: string) {
   const { rows: [item] } = await this.db.execute<{ capacity: number | null; studentCount: number }>(sql`
     SELECT c.id,c.name,c.discipline_id AS "disciplineId",d.name AS discipline,

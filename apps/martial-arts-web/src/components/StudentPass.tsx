@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { savePass } from "../lib/pass-pdf";
 
 export type StudentCard = {
-  cardCode: string; verificationQr: string;
+  portrait?:string; cardCode: string; verificationQr: string;
   name: string; studentNumber: string | null; studentStatus: string;
   practiceStart: string | null; schoolName: string | null;
-  modalities: { id: string; name: string; graduation: string | null; practiceStart: string; status: string }[];
+  modalities: { id: string; name: string; graduation: string | null; beltColor?:string|null; practiceStart: string; status: string }[];
 };
 const cardStatus: Record<string, string> = {
   active: "Ativa", suspended: "Suspensa", inactive: "Inativa", ended: "Encerrada", former: "Encerrada",
@@ -15,9 +15,9 @@ const date = (value: string) => value.split("-").reverse().join("/");
 const status = (value: string) => cardStatus[value] ?? "Indisponível";
 
 const backs = (card: StudentCard) => Math.max(1, Math.ceil(card.modalities.length / 3));
-type Artwork = { logo: HTMLImageElement; qr: HTMLImageElement };
+type Artwork = {portrait?:HTMLImageElement; logo: HTMLImageElement; qr: HTMLImageElement };
 
-function drawFace(card: StudentCard, {logo, qr}: Artwork, side: number) {
+function drawFace(card: StudentCard, {logo, qr,portrait}: Artwork, side: number) {
   const canvas = document.createElement("canvas");
   canvas.width = 1712;
   canvas.height = 1080;
@@ -55,14 +55,23 @@ function drawFace(card: StudentCard, {logo, qr}: Artwork, side: number) {
     text(card.schoolName || "Shen Zhen Tao",162,79,32,634);
     text("CARTEIRINHA DO ALUNO",164,114,18,620,gold);
     rule(162);
+    const nameWidth=portrait?555:750;
+    if(portrait){
+      const side=Math.min(portrait.naturalWidth,portrait.naturalHeight);
+      ctx.save();
+      ctx.beginPath();ctx.roundRect(641,183,158,158,23);
+      ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();ctx.clip();
+      ctx.drawImage(portrait,(portrait.naturalWidth-side)/2,(portrait.naturalHeight-side)/2,side,side,641,183,158,158);
+      ctx.restore();
+    }
     text("ALUNO",48,219,19,760,gold);
     const words = card.name.trim().split(/\s+/);
     ctx.font = "750 52px Jakarta, sans-serif";
-    const split = words.findIndex((_,i) => ctx.measureText(words.slice(0,i+1).join(" ")).width > 750);
+    const split = words.findIndex((_,i) => ctx.measureText(words.slice(0,i+1).join(" ")).width > nameWidth);
     if (split > 0) {
-      text(words.slice(0,split).join(" "),48,273,44,750);
-      text(words.slice(split).join(" "),48,326,44,750);
-    } else text(card.name,48,294,52,750,ivory,750);
+      text(words.slice(0,split).join(" "),48,273,44,nameWidth);
+      text(words.slice(split).join(" "),48,326,44,nameWidth);
+    } else text(card.name,48,294,52,nameWidth,ivory,750);
     const active = card.modalities.filter(item => item.status === "active").map(item => item.name);
     text("MODALIDADES ATIVAS",48,397,18,750,gold);
     const summary = active.slice(0,3).join("   /   ") + (active.length > 3 ? `   +${active.length-3}` : "");
@@ -104,11 +113,14 @@ export function StudentPass({card}:{card:StudentCard}) {
     const qr = new Image();
     qr.src = card.verificationQr;
     let current = true;
-    Promise.all([image.decode(), qr.decode(), document.fonts.load("700 32px Jakarta")])
-      .then(() => { if (current) setArt({logo:image, qr}); })
+    const portrait=card.portrait?new Image():undefined;
+    if(portrait)portrait.src=card.portrait!;
+    setArt(null);
+    Promise.all([portrait?.decode(),image.decode(), qr.decode(), document.fonts.load("700 32px Jakarta")])
+      .then(() => { if (current) setArt({logo:image, qr,portrait}); })
       .catch(() => { if (current) setError("Não foi possível montar a carteirinha. Atualize a página."); });
     return () => { current = false; };
-  }, [card.verificationQr]);
+  }, [card.verificationQr,card.portrait]);
   async function download() {
     if (!art) return;
     setBusy(true);
@@ -120,7 +132,7 @@ export function StudentPass({card}:{card:StudentCard}) {
   return <div className="student-pass">
     <section className="pass-preview" aria-label="Prévia da carteirinha">
       <div className="pass-face" role="img" aria-label={side ? "Verso com matrículas e QR Code de validação" : "Frente com nome e modalidades ativas"}
-        ref={node => { if (node && art) node.replaceChildren(drawFace(card,art,side)); }}/>
+        ref={node => { if(node)node.replaceChildren(...(art?[drawFace(card,art,side)]:[])); }}/>
       <div className="pass-actions">
         <button type="button" onClick={() => setSide((side+1)%sides)}>
           {side === sides-1 ? "Ver frente" : side ? "Próximo verso" : "Ver verso"} ↻
@@ -146,7 +158,7 @@ export function StudentPass({card}:{card:StudentCard}) {
       <h3>Modalidades</h3>
       {card.modalities.length ? <ul>{card.modalities.map(item => <li key={item.id}>
         <div><strong>{item.name}</strong><span>{status(item.status)}</span></div>
-        {item.graduation && <p>Graduação · {item.graduation}</p>}
+        {item.graduation && <p>{item.beltColor&&/^#[a-f0-9]{6}$/i.test(item.beltColor)&&<i className="study-belt" style={{backgroundColor:item.beltColor}}/>}Graduação · {item.graduation}</p>}
         <p>Início · {date(item.practiceStart)}</p>
       </li>)}</ul> : <p>Nenhuma matrícula registrada.</p>}
       <a href="/portal/">Trocar aluno →</a>

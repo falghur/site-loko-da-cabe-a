@@ -33,3 +33,10 @@ export const awardCorrectionInput = z.strictObject({
   message: z.string().trim().max(2000),
   privateJustification: z.string().trim().min(5).max(2000),
 });
+
+export const challengeInput=z.discriminatedUnion("action",[
+ z.strictObject({action:z.literal("archive"),id:uuid}),
+ z.strictObject({action:z.literal("create"),title:z.string().trim().min(3).max(110),
+ source:z.enum(["attendance","events","assessments","awards"]),target:z.number().int().min(1).max(10000),
+ starts:z.iso.date(),ends:z.iso.date()}).refine(x=>x.ends>=x.starts)
+]);

@@ -33,6 +33,7 @@ const fields = [
         <h1>Radar de Veículos</h1>
         <p>Cadastre o veículo que você procura e veja as opções disponíveis agora. Os avisos por WhatsApp dependem da ativação do serviço e da verificação do número.</p>
       </header>
+      <div class="gm-tools" id="manage-actions" hidden><button type="button" id="radar-toggle" hidden>Pausar</button></div>
       <form id="radar-form">
         <fieldset class="radar-panel radar-person">
           <legend>Seus dados</legend>
@@ -43,6 +44,7 @@ const fields = [
         </fieldset>
         <fieldset class="radar-panel radar-vehicle">
           <legend>Veículo desejado</legend>
+          <label id="reduction" hidden>Redução de preço deste anúncio<input class="form-control" name="reducedSlug" readonly /></label>
           <p class="form-help" id="radar-criteria">Selecione o tipo e informe pelo menos mais um critério nesta seção ou nos filtros avançados.</p>
           <div class="radar-grid" aria-describedby="radar-criteria">
             <label>Tipo de veículo <select class="form-control" name="category" required><option value="">Selecione</option><option value="car">Carro</option><option value="motorcycle">Moto</option><option value="other">Outro</option></select></label>
@@ -70,7 +72,7 @@ const fields = [
       </form>
       <p class="form-message" id="radar-status" role="status" aria-live="polite"></p>
       <ContactButton channel="whatsapp" id="radar-verify" label="Confirmar meu número pelo WhatsApp" hidden />
-      <a class="button button--secondary" id="radar-link" hidden>Guardar link privado para cancelar</a>
+      <a class="button button--secondary" id="radar-link" hidden>Guardar link privado para gerenciar ou cancelar</a>
       <ul id="radar-matches"></ul>
       <form id="radar-cancel" hidden>
         <p>Ao cancelar este interesse, o Radar remove seu nome e telefone deste cadastro.</p>
@@ -131,9 +133,48 @@ const fields = [
     const verify = document.querySelector<HTMLAnchorElement>("#radar-verify")!;
     const link = document.querySelector<HTMLAnchorElement>("#radar-link")!;
     const matches = document.querySelector<HTMLUListElement>("#radar-matches")!;
+    let version="",state="";
+    const token=()=>location.hash.slice(8);
+    const toggle=document.querySelector<HTMLButtonElement>("#radar-toggle")!;
+    const controls=document.querySelector<HTMLElement>("#manage-actions")!;
+    function fill(name:string,value:string){
+      const input=form!.elements.namedItem(name);
+      if(input instanceof HTMLInputElement||input instanceof HTMLSelectElement||input instanceof HTMLTextAreaElement)input.value=value;
+    }
+    const filter=new URLSearchParams(location.search);
+    if(filter.has("reducao")){
+      fill("reducedSlug",filter.get("reducao")||"");fill("category",filter.get("category")||"");
+      document.querySelector<HTMLElement>("#reduction")!.hidden=false;
+    }
+    async function manage(action:string,patch:object={}){
+      const key=token();
+      const result=await submit("manage",{token:key,action,version,...patch});
+      if(key!==token())return;
+      version=result.version;state=result.state;
+      form!.reset();form!.hidden=false;
+      const privateFields=form!.querySelector<HTMLFieldSetElement>(".radar-person")!;
+      privateFields.disabled=true;privateFields.hidden=true;
+      const consent=form!.querySelector<HTMLInputElement>("[name=consent]")!;
+      consent.required=false;consent.closest("label")!.hidden=true;
+      for(const [name,val] of Object.entries(result.criteria))fill(name,["minPrice","maxPrice"].includes(name)?(Number(val)/100).toFixed(2).replace(".",","):String(val));
+      document.querySelector<HTMLElement>("#reduction")!.hidden=!result.criteria.reducedSlug;
+      fill("preferences",result.preferences??"");
+      form!.querySelector<HTMLInputElement>('[name=similar][value="'+(result.allowSimilar?"yes":"no")+'"]')!.checked=true;
+      form!.querySelector("button")!.textContent="Salvar critérios";
+      controls.hidden=false;toggle.hidden=state==="pending_verification";
+      toggle.textContent=state==="paused"?"Reativar busca":"Pausar busca";
+      status.textContent=(state==="paused"?"Busca pausada":state==="active"?"Busca ativa":"Telefone aguardando verificação")+" · "+result.matches.length+" correspondências";
+      matches.replaceChildren();
+      for(const v of result.matches){
+        const li=document.createElement("li"),a=document.createElement("a");a.href="/veiculos/"+encodeURIComponent(v.slug)+"/";a.textContent=v.brand+" "+v.model;li.append(a);matches.append(li);
+      }
+    }
+    toggle.onclick=()=>void manage(state==="paused"?"resume":"pause").catch(e=>status.textContent=e.message);
     const readLink = () => {
       cancel.hidden = !/^#cancel=[A-Za-z0-9_-]{43}$/.test(location.hash);
+      if(version){location.reload();return}
       form.hidden = !cancel.hidden;
+      if(!cancel.hidden)void manage("read").catch(e=>status.textContent=e.message);
     };
     window.addEventListener("hashchange", readLink, { signal });
     readLink();
@@ -177,7 +218,7 @@ const fields = [
         const data = new FormData(form);
         const text = (key: string) => String(data.get(key) ?? "").trim();
         const criteria: Record<string, string | number> = { category: text("category") };
-        for (const key of ["brand", "model", "version", "bodyType", "transmission", "fuel"]) {
+        for (const key of ["brand", "model", "version", "bodyType", "transmission", "fuel","reducedSlug"]) {
           if (text(key)) criteria[key] = text(key);
         }
         for (const key of ["minYear", "maxYear", "maxMileage"]) {
@@ -188,6 +229,7 @@ const fields = [
         }
         for (const key of ["minPrice", "maxPrice"]) if (text(key)) criteria[key] = priceCents(text(key));
         if (Object.keys(criteria).length === 1) throw new Error("Informe pelo menos um critério além do tipo de veículo.");
+        if(version){await manage("edit",{criteria,allowSimilar:data.get("similar")==="yes",preferences:text("preferences")||undefined});return}
         const result = await submit("register", {
           name: text("name"), phone: text("phone"), preferences: text("preferences") || undefined, criteria,
           allowSimilar: data.get("similar") === "yes", consent: data.has("consent"),
@@ -239,6 +281,7 @@ const fields = [
         matches.replaceChildren();
         readLink();
         status.dataset.kind = "success";
+        if(version)location.replace("/radar/");
         status.textContent = "Interesse cancelado e dados de contato removidos.";
       } catch (error) {
         status.dataset.kind = "error";
