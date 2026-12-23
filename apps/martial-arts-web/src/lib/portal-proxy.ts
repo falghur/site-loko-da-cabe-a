@@ -89,6 +89,10 @@ export const portalProxy: APIRoute = async ({ request, params, clientAddress }) 
   if (endpoint.apiPath === "/portal/notifications" && new URL(request.url).searchParams.get("unread") === "true") {
     target.searchParams.set("unread", "true");
   }
+  if (endpoint.apiPath === "/portal/notifications") {
+    const before = new URL(request.url).searchParams.get("before");
+    if (before) target.searchParams.set("before", before);
+  }
   const forwarded = new Headers({ "x-auth-bridge": bridge });
   if (isMutation) {
     forwarded.set("Origin", origin);

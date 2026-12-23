@@ -9,7 +9,7 @@ if (result.state === 'unavailable') Astro.response.status = 503;
 const data = result.state === 'ready' ? result.data : null;
 const school = data?.school;
 const photo = data?.sectionImages.aboutSchool;
-const sections = school ? [['História', school.history], ['Filosofia', school.philosophy], ['Valores', school.valuesText]].filter(([, text]) => text) : [];
+const sections = school ? [['Filosofia', school.philosophy], ['Valores', school.valuesText]].filter(([, text]) => text) : [];
 ---
 <Base title="A escola" description={school?.introduction || 'Conheça a escola e sua proposta de prática.'} school={school}>
   {!school && <h1 class="section">Conheça a escola</h1>}
@@ -29,7 +29,7 @@ const sections = school ? [['História', school.history], ['Filosofia', school.p
         </div>
       </div>
     </section>
-    {sections.length > 0 && <section class="section school-card-grid" aria-label="História, filosofia e valores">
+    {sections.length > 0 && <section class="section school-card-grid" aria-label={sections.map(([title]) => title).join(" e ")}>
       {sections.map(([label,text]) => <article class="school-panel"><h2>{label}</h2><p class="school-preline">{text}</p></article>)}
     </section>}
     {!!data?.instructors.length && <section class="section border">

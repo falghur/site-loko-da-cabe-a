@@ -4,7 +4,6 @@ import Editorial from "../../components/Editorial.astro";
 import BukanHistory from '../../components/bukan/BukanHistory.astro';
 import BukanBanner from '../../components/bukan/BukanBanner.astro';
 import ShenBanner from '../../components/shen-zhen-tao/ShenBanner.astro';
-import ShenHistory from '../../components/shen-zhen-tao/ShenHistory.astro';
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PublicSchedule from '../../components/PublicSchedule.astro';
@@ -18,24 +17,24 @@ const item = data?.disciplines.find(value => value.slug === Astro.params.slug);
 const modalityIdentity = `${item?.slug ?? ''} ${item?.name ?? ''}`.toLocaleLowerCase('pt-BR');
 const isKravMagaBukan = /krav[\s_-]*maga|bukan/.test(modalityIdentity);
 const showShenBanner = item?.slug === 'shen-zhen-tao';
+const Intro = showShenBanner ? ShenBanner : PageIntro;
 const showBukanBanner = item?.slug === 'krav-maga-bukan';
 const schedule = data?.schedule.filter(slot => slot.disciplineId === item?.id) ?? [];
 if (result.state !== 'ready') Astro.response.status = 503;
 else if (!item) Astro.response.status = 404;
 
 const sections = item ? [
-  { title: 'História da modalidade', copy: item.history },
+  { title: 'História da modalidade', copy: showShenBanner ? '' : item.history },
   { title: 'Benefícios da prática', copy: item.benefits },
   { title: 'Público', copy: item.audience },
 ].filter(section => section.copy.trim()) : [];
 ---
 
 <Base title={item?.name || 'Modalidade indisponível'} description={item?.summary || 'Informações sobre modalidades.'} school={data?.school}>
-  <PageIntro label="Modalidade" title={item?.name || 'Modalidade não encontrada.'} description={item?.summary || ''}>
+  <Intro label="Modalidade" title={item?.name || 'Modalidade não encontrada.'} description={item?.summary || ''}>
     {result.state !== 'ready' && <ContentState state={result.state} />}
     {item && <>
       {showBukanBanner && <><BukanBanner /><BukanHistory /></>}
-      {showShenBanner && <><ShenBanner /><ShenHistory /></>}
       {(!(showBukanBanner || showShenBanner) || item.description || sections.length > 0 || item.photoMediaId) &&
       <div class:list={["modality-detail",isKravMagaBukan && "krav"]}>
         <div>
@@ -58,7 +57,7 @@ const sections = item ? [
       <a class="button secondary" href="/modalidades/">Todas as modalidades</a>
       {item && data?.school?.experimentalEnabled && <a class="button" href={`/contato/?modalidade=${item.slug}#aula-experimental`}>Solicitar aula experimental</a>}
     </div>
-  </PageIntro>
+  </Intro>
 </Base>
 
 <style>

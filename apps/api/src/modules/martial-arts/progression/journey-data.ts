@@ -4,6 +4,7 @@ import { creditObligations } from "../attendance/credit-query.js";
 import { beltTenure } from "./tenure.js";
 import {
   milestonesFor,
+  noticePeriods,
   summaries,
   type Milestone,
   practice,
@@ -183,69 +184,111 @@ export async function journal(
   };
 }
 
-// Like other academic notices, reconcile at inbox access. No external delivery.
-export async function periodNotices(db: Db, org: string, student: string, user: string) {
-  if (!(await installed(db))) return [];
+export type PeriodGrant = { accessId: string; grantedAt: string };
+
+// A notification can prove a past reconciliation, but its reporting period
+// is not an access date. Never import evidence from a previous grant.
+export async function periodNotices(
+  db: MartialTransaction,
+  org: string,
+  student: string,
+  user: string,
+  grant: PeriodGrant,
+) {
   const {
     rows: [clock],
-  } = await db.execute<{ today: string; prior: string[] }>(sql`
-    SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM platform.school_settings
-      WHERE organization_id=${org}),'America/Sao_Paulo'))::date::text AS today,
-      ARRAY(SELECT source_key FROM platform.portal_notifications
-        WHERE organization_id=${org} AND student_id=${student} AND recipient_user_id=${user}
-        AND (source_key LIKE 'academic:year:%' OR source_key LIKE 'academic:month:%')) AS prior`);
-  const month = new Date(Date.parse(clock.today.slice(0, 7) + "-01T00:00:00Z") - 86400000)
-    .toISOString()
-    .slice(0, 7);
-  const year = String(Number(clock.today.slice(0, 4)) - 1);
+  } = await db.execute<{
+    today: string;
+    installed: boolean;
+    enabled: boolean;
+    prior: string[];
+    evidence: string | null;
+  }>(sql`WITH clock AS (
+    SELECT coalesce((SELECT timezone FROM platform.school_settings WHERE organization_id=${org}),
+      'America/Sao_Paulo') AS zone
+  ), prior AS (
+    SELECT source_key,created_at FROM platform.portal_notifications
+    WHERE organization_id=${org} AND student_id=${student} AND recipient_user_id=${user}
+      AND (source_key LIKE 'academic:year:%' OR source_key LIKE 'academic:month:%')
+  )
+  SELECT (now() AT TIME ZONE zone)::date::text AS today,
+    to_regclass('platform.journey_rules') IS NOT NULL AS installed,
+    to_regclass('platform.portal_period_reconciliations') IS NOT NULL AS enabled,
+    ARRAY(SELECT source_key FROM prior) AS prior,
+    (SELECT to_char(min(created_at) AT TIME ZONE zone,'YYYY-MM') FROM prior
+     WHERE created_at >= ${grant.grantedAt}::timestamptz) AS evidence FROM clock`);
+  const keys: string[] = [];
+  const missing: { key: string; title: string; message: string; href: string }[] = [];
+  if (!clock.installed) return { keys, missing };
+
+  const month = clock.today.slice(0, 7);
+  let first = true;
+  let since = clock.evidence ?? month;
+  if (clock.enabled) {
+    // Same transaction as notification insertion. The unique key serializes
+    // concurrent first visits. Re-read the winning row after a conflict.
+    const created = await db.execute(sql`INSERT INTO platform.portal_period_reconciliations
+      (organization_id,recipient_user_id,student_id,access_id,first_month)
+      VALUES (${org},${user},${student},${grant.accessId},${since + "-01"}::date)
+      ON CONFLICT DO NOTHING RETURNING first_month`);
+    first = created.rows.length > 0;
+    if (!first) {
+      const {
+        rows: [row],
+      } = await db.execute<{ since: string }>(sql`SELECT to_char(first_month,'YYYY-MM') AS since
+        FROM platform.portal_period_reconciliations WHERE organization_id=${org} AND recipient_user_id=${user}
+          AND student_id=${student} AND access_id=${grant.accessId}`);
+      since = row.since;
+    }
+  }
   const href = `/portal/alunos/${student}/progresso/`;
-  const [{ rows: periods }, facts, { rows: tracks }] = await Promise.all([
-    db.execute<{ discipline: string; day: string }>(sql`${creditObligations(org, student)}
+  const { rows: periods } = await db.execute<{
+    discipline: string;
+    day: string;
+  }>(sql`${creditObligations(org, student)}
       SELECT DISTINCT discipline_id AS discipline,to_char("creditDate",'YYYY-MM') AS day
-      FROM obligations WHERE "creditDate"<date_trunc('month',${clock.today}::date)`),
-    factsFor(db, org, student),
-    db.execute<{
-      id: string;
-      name: string;
-    }>(sql`SELECT id,name FROM platform.disciplines d WHERE organization_id=${org}
+      FROM obligations WHERE "creditDate"<date_trunc('month',${clock.today}::date)`);
+  const facts = await factsFor(db, org, student);
+  const { rows: tracks } = await db.execute<{
+    id: string;
+    name: string;
+  }>(sql`SELECT id,name FROM platform.disciplines d WHERE organization_id=${org}
       AND (EXISTS(SELECT 1 FROM platform.enrollments e WHERE e.organization_id=d.organization_id
         AND e.discipline_id=d.id AND e.student_id=${student})
         OR EXISTS(SELECT 1 FROM platform.progression_current p WHERE p.organization_id=d.organization_id
-        AND p.discipline_id=d.id AND p.student_id=${student}))`),
-  ]);
-  const notices = [];
+        AND p.discipline_id=d.id AND p.student_id=${student}))`);
+  const prior = new Set(clock.prior);
   const sources = [...periods, ...facts];
-  // Start with the last closed period. On later reads recover intervening periods as well.
-  const firstYear =
-    clock.prior
-      .filter((k) => k.startsWith("academic:year:"))
-      .sort()[0]
-      ?.split(":")[2] ?? year;
-  if (tracks.length)
-    for (const y of new Set(sources.map((f) => f.day.slice(0, 4)))) {
-      if (y >= firstYear && y <= year)
-        notices.push({
-          key: "academic:year:" + y,
-          title: "Retrospectiva de " + y,
-          message: "Relembre os registros da sua jornada.",
-          href: href + "?resumo=" + y,
-        });
-    }
-  for (const path of tracks) {
-    const first =
-      clock.prior
-        .filter((k) => k.startsWith("academic:month:") && k.endsWith(":" + path.id))
-        .sort()[0]
-        ?.split(":")[2] ?? month;
-    for (const m of new Set(sources.filter((f) => f.discipline === path.id).map((f) => f.day.slice(0, 7)))) {
-      if (m >= first && m <= month)
-        notices.push({
-          key: "academic:month:" + m + ":" + path.id,
-          title: "Resumo de " + m.split("-").reverse().join("/"),
-          message: path.name + " · Confira o mês encerrado.",
-          href: href + "?resumo=" + m + "&modalidade=" + path.id,
-        });
+  const years = new Set<string>();
+  const months = new Map<string, Set<string>>();
+  for (const source of sources) {
+    years.add(source.day.slice(0, 4));
+    if (!source.discipline) continue;
+    const series = months.get(source.discipline) ?? new Set<string>();
+    series.add(source.day.slice(0, 7));
+    months.set(source.discipline, series);
+  }
+
+  // Revisit the open-ended range on every read, including late corrections.
+  // Keys already saved remain visible only while the report is eligible.
+  function series(periods: Set<string>, discipline?: { id: string; name: string }) {
+    const length = discipline ? 7 : 4;
+    const candidates = noticePeriods(periods, month.slice(0, length), since.slice(0, length), first);
+    for (const { period, recover } of candidates) {
+      const key = discipline ? "academic:month:" + period + ":" + discipline.id : "academic:year:" + period;
+      keys.push(key);
+      if (!recover || prior.has(key)) continue;
+      missing.push({
+        key,
+        title: discipline ? "Resumo de " + period.split("-").reverse().join("/") : "Retrospectiva de " + period,
+        message: discipline
+          ? discipline.name + " · Confira o mês encerrado."
+          : "Relembre os registros da sua jornada.",
+        href: href + "?resumo=" + period + (discipline ? "&modalidade=" + discipline.id : ""),
+      });
     }
   }
-  return notices;
+  if (tracks.length) series(years);
+  for (const track of tracks) series(months.get(track.id) ?? new Set(), track);
+  return { keys, missing };
 }

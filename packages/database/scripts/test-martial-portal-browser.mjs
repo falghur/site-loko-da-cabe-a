@@ -346,6 +346,7 @@ async function cleanup() {
       await db.query("DELETE FROM platform.financial_plan_disciplines WHERE organization_id=$1 AND plan_id=$2",[org,combinedPlanId]);
     }
     await db.query("DELETE FROM platform.school_settings WHERE organization_id=$1", [org]);
+    await db.query("DELETE FROM platform.portal_period_reconciliations WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.portal_notifications WHERE organization_id=$1", [org]);
     await db.query("DELETE FROM platform.announcement_contact_actions WHERE organization_id=$1",[org]);
     await db.query("DELETE FROM platform.portal_announcements WHERE organization_id=$1", [org]);
@@ -761,14 +762,14 @@ try {
   }finally{scanner.kill("SIGTERM");}
   const routineRoot=`/admin/martial-arts/${org}/training-routines`;
   await adminPage.goto(adminOrigin+"/martial-arts/training-routines");
-  await adminPage.getByRole("heading",{name:"Rotinas de treino"}).waitFor();
+  await adminPage.getByRole("heading",{name:"Rotinas marciais"}).waitFor();
   await adminPage.getByRole("button",{name:"Nova rotina"}).click();
   await adminPage.getByLabel("Título").fill("Rotina KMB Sintética");
   await adminPage.getByRole("combobox",{name:/Faixa etária/}).selectOption("adult");
   await adminPage.getByLabel("Duração estimada (minutos)").fill("25");
   await adminPage.getByLabel("Frequência recomendada por semana").fill("3");
   await adminPage.getByLabel("Descrição").fill("Sequência de teste sem técnica oficial inventada.");
-  await adminPage.getByLabel("Modalidade").selectOption(disciplineId);
+  await adminPage.getByRole("group", { name: "Público autorizado" }).getByLabel("Modalidade").selectOption(disciplineId);
   await adminPage.getByLabel("Graduação oficial").selectOption(kravLevelCurrentId);
   await adminPage.getByRole("button",{name:"Adicionar combinação"}).click();
   const firstExercise=adminPage.locator("fieldset").filter({hasText:/Etapa [0-9]/}).nth(0);
@@ -1654,6 +1655,13 @@ try {
     await withDb(school,db=>db.query("UPDATE platform.students SET full_name=$1 WHERE organization_id=$2 AND id=$3",[unicodeNames[2],org,siblingId]));
   }
   const individualCertificate = await adminCall(adminPage,`${adminCertificateRoot}/issue`,"POST",{eventId:certificateEvent.json.id,templateId:certificateTemplate.json.id,items:[{studentId:adultId}]});
+  // The inbox regression uses the current receipt-only policy. Keep the legacy
+  // issuance suite intact for its original environment.
+  if (process.env.PORTAL_NOTIFICATIONS_ONLY === "1") {
+    assert.equal(individualCertificate.status,403);
+    assert.match(individualCertificate.json.erro,/Emissão desativada/);
+    await adultContext.close();
+  } else {
   assert.equal(individualCertificate.status,201,JSON.stringify(individualCertificate.json));
   const originalParticipationCertificate = individualCertificate.json[0];
   const graduationLink=adminCertificateRoot+"/"+originalParticipationCertificate.id+"/progression";
@@ -1763,6 +1771,8 @@ try {
   let certificateRateStatus=0;
   for(let attempt=0;attempt<60;attempt++)certificateRateStatus=(await fetch(`${apiOrigin}/public/martial-arts/certificates/${randomBytes(32).toString("base64url")}`,{headers:{Origin:publicOrigin,"x-auth-bridge":bridge,"x-auth-address":rateAddress}})).status;
   assert.equal(certificateRateStatus,429,"public authenticity verification is rate limited by a hashed address");
+
+  }
 
   if (process.env.CERTIFICATES_ONLY !== "1") {
   const guardianEventRequest=await portalCall(guardianPage,`/api/portal/dependents/${minorId}/events/${minorPaidEvent.json.id}/registrations`,"POST",{studentId:minorId});

@@ -1,5 +1,17 @@
 # Estado do projeto
 
+## Shen Zhen Tao · apresentação institucional · 23/12/2026
+
+A [apresentação da Shen Zhen Tao](SHEN_APRESENTACAO.md) reúne o título e a logo oficial do tema. A composição dos mestres e a linha do tempo deixaram de ser renderizadas. A página A escola mantém Filosofia e Valores sem o bloco História. Arquivos originais, conteúdo armazenado e apresentação da Bukan preservados.
+
+Check, build e duas suítes públicas Chromium passaram. Nas duas páginas, oito larguras em cada tema sem overflow ou requisição da prévia dos mestres. [Comparativos desktop e mobile](SHEN_APRESENTACAO.md#capturas). Aprovação visual do cliente pendente.
+
+## Shen Zhen Tao · recuperação de avisos da Jornada · 23/12/2026
+
+[Relatório de aceite e capturas](AUTOMACAO_JORNADA.md) · [Evidências](qa/JORNADA_AUTOMACAO.md). **Aprovado com ressalvas em teste local.** AUT 12/12 e COR 25/25. A migration 088 registra o primeiro mês por vínculo mesmo sem atividade. O Início recupera avisos desde essa referência, inclusive sem notificação anterior na modalidade ou no ano. Primeira consulta com histórico seleciona apenas o mês elegível mais recente por modalidade e o último ano elegível. A Central permite consultar além de 200 avisos e preserva leituras.
+
+Passaram 33 testes unitários da API, 18 do Admin, nove roteiros PostgreSQL, os fluxos Chromium de Portal, Jornada, notificações, QR e PWA e os três checks e builds. A suíte histórica sem filtro ainda exige emissão de certificado, bloqueada pela escola. O teste focado validou a recusa e as notificações. ClamAV preexistente indisponível, validação de PDF feita com scanner temporário. Sem ativação operacional. A aplicação da 088 após 087 e a homologação humana estão pendentes.
+
 ## Shen Zhen Tao · Jornada Marcial Integrada · 23/12/2026
 
 Implementada e validada localmente em bases de teste. Minha evolução reúne requisitos, feedback compartilhado, marcos e períodos encerrados por modalidade. O Admin utiliza a ficha, a configuração de graduações, a preparação acessível por Exames e as pendências existentes. Sem promoção automática ou classificação técnica adicional. A revisão de critérios e o feedback usam a migration aditiva 087, aplicada somente em `martial_arts_test`.

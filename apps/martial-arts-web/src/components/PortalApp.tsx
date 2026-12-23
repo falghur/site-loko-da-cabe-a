@@ -107,7 +107,7 @@ function takeFragment(): string {
 type Route = { mode: Mode; studentId?: string };
 type StudentProfile = { id: string; name: string; preferredName: string | null; dateOfBirth: string };
 type ContractOverview = { contracts: Contract[]; requests: Array<{ id: string; type: string; description: string; status: string }> };
-type Inbox = { items: PortalNotification[]; unreadCount: number };
+type Inbox = { items: PortalNotification[]; unreadCount: number; nextCursor?: string | null };
 
 async function loadPortal({ mode, studentId }: Route, preferred: string, signal: AbortSignal) {
   const get = <T,>(path: string) => api<T>(path, { signal });
@@ -445,7 +445,7 @@ function PortalPage({ mode, studentId, data, navigate }: Route & { data?: Screen
 
   if (mode === "notifications") return shell(<section className="portal-panel"><p className="eyebrow">Caixa de entrada</p><h1>Notificações</h1>
 
-    {inbox && <NotificationCenter csrf={auth.csrf} initial={inbox.items} updateCount={setReadCount} multiple={dependents.length>1}/>}</section>);
+    {inbox && <NotificationCenter csrf={auth.csrf} initial={inbox} updateCount={setReadCount} multiple={dependents.length>1}/>}</section>);
 
   if (mode === "profile") {
     if (!studentId) return shell(<section className="portal-panel portal-profile"><p className="eyebrow">Portal do aluno</p><h1>Minha conta</h1>
@@ -1230,27 +1230,44 @@ function NotificationCenter({
   multiple,
 }: {
   csrf: string;
-  initial: PortalNotification[];
+  initial: Inbox;
   updateCount: (count: number) => void;
   multiple: boolean;
 }) {
-  const [items, setItems] = useState(initial);
+  const [page, setPage] = useState(initial);
+  const { items, nextCursor } = page;
+  const [cursors, setCursors] = useState<string[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load(filter = unreadOnly) {
-    const result = await api<Inbox>(filter ? "notifications?unread=true" : "notifications");
-    setItems(result.items);
+  const inboxRef = useRef<HTMLDivElement>(null);
+  async function load(filter = unreadOnly, history = cursors) {
+    const query = new URLSearchParams();
+    if (filter) query.set("unread", "true");
+    const before = history.at(-1);
+    if (before) query.set("before", before);
+    const result = await api<Inbox>(query.size ? "notifications?" + query : "notifications");
+    if (before && !result.items.length) {
+      // The last unread item or an authorization can disappear between requests.
+      await load(filter, []);
+      return;
+    }
+    setPage(result);
+    setCursors(history);
+    setUnreadOnly(filter);
     updateCount(result.unreadCount);
   }
-  async function toggleFilter() {
+  async function changePage(history: string[], filter = unreadOnly) {
     setBusy(true);
     setMessage("");
     try {
-      await load(!unreadOnly);
-      setUnreadOnly(!unreadOnly);
+      await load(filter, history);
+      requestAnimationFrame(() => {
+        inboxRef.current?.focus({ preventScroll: true });
+        inboxRef.current?.scrollIntoView({ block: "start" });
+      });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Não foi possível filtrar os avisos.");
+      setMessage(error instanceof Error ? error.message : "Não foi possível carregar os avisos.");
     } finally {
       setBusy(false);
     }
@@ -1275,7 +1292,7 @@ function NotificationCenter({
     setMessage("");
     try {
       await api("notifications/read-all", { method: "POST", headers: { "X-CSRF-Token": csrf } });
-      await load();
+      await load(unreadOnly, []);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível marcar todas como lidas.");
     } finally {
@@ -1301,21 +1318,26 @@ function NotificationCenter({
           aria-checked={unreadOnly}
           className="portal-unread"
           disabled={busy}
-          onClick={toggleFilter}
+          onClick={() => void changePage([], !unreadOnly)}
         >
           <span aria-hidden="true" />
           Somente não lidas
         </button>
         <button
           className="j-link"
-          disabled={busy || !items.some((item) => !item.readAt)}
+          disabled={busy || !page.unreadCount}
           onClick={() => void markAll()}
         >
           Marcar todas como lidas
         </button>
       </div>
       {message && <p role="alert">{message}</p>}
-      <div className="j-inbox" aria-busy={busy}>
+      <div className="j-inbox" aria-busy={busy} ref={inboxRef} tabIndex={-1}>
+        {!!cursors.length && (
+          <button type="button" disabled={busy} className="j-link" onClick={() => void changePage(cursors.slice(0, -1))}>
+            ← Avisos mais recentes
+          </button>
+        )}
         {items.length ? (
           [...groups].map(([day, notices]) => (
             <section key={day}>
@@ -1362,6 +1384,11 @@ function NotificationCenter({
           <p className="portal-empty" role="status">
             Não há notificações neste filtro.
           </p>
+        )}
+        {nextCursor && (
+          <button type="button" disabled={busy} className="j-link" onClick={() => void changePage([...cursors, nextCursor])}>
+            Ver avisos anteriores →
+          </button>
         )}
       </div>
     </>

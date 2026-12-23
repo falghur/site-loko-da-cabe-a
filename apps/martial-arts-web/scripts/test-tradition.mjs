@@ -130,12 +130,44 @@ try {
   await page.context().setOffline(false);
   await page.getByRole('button',{name:'Tentar novamente'}).click();
   await page.locator('[data-schedule]').waitFor();
-  // Production must retain the two scheduled classes without shipping the uniform study.
+  // Keep the published texts and schedule around the new school presentation.
+  school.history = 'História de teste da escola';
+  school.philosophy = 'Filosofia de teste';
+  school.valuesText = 'Valores de teste';
+  await page.goto(origin+'/sobre/');
+  const about = await page.locator('main').innerText();
+  assert(!about.includes(school.history));
+  assert(about.includes(school.philosophy) && about.includes(school.valuesText));
+  discipline.history = 'História de teste da Shen Zhen Tao';
+  discipline.summary = 'Resumo de teste da modalidade';
   await page.goto(origin+'/modalidades/shen-zhen-tao/');
-  assert.equal(await page.locator('.shen-banner li').count(),3);
-  assert.equal(await page.locator('[src*="masters-preview"]').count(),0);
-  assert.equal(await page.locator('.shen-history li').count(),4);
+  assert.equal(await page.locator('main h1').innerText(),discipline.name);
+  assert((await page.locator('main').innerText()).includes(discipline.summary));
+  assert(!(await page.locator('main').innerText()).includes(discipline.history));
+  assert.equal(await page.locator('.lineage, .shen-history, [src*="masters-preview"], [href*="#shen-history"]').count(),0);
   assert.equal(await page.locator('.bukan-banner').count(),0);
+  for (const theme of ['dark','light']) {
+    if (await page.locator('html').getAttribute('data-school-theme') !== theme) await page.locator('.grouped-theme').click();
+    const mark = page.locator('.shen-banner img:visible');
+    assert.equal(await mark.getAttribute('src'),'/branding/shen-zhen-tao-'+theme+'.webp');
+    await mark.evaluate(img=>img.decode());
+    for (const width of [320,360,390,430,768,1024,1440,1920]) {
+      await page.setViewportSize({width,height:900});
+      const layout = await mark.evaluate(img=>{
+        const box = img.getBoundingClientRect();
+        return {
+          centered: Math.abs(box.x + box.width/2 - innerWidth/2) < 1,
+          proportional: Math.abs(box.height - box.width * img.naturalHeight/img.naturalWidth) < 1,
+          fit: getComputedStyle(img).objectFit,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+      assert(layout.proportional && layout.fit==='contain' && !layout.overflow,theme+' '+width);
+      if (width<=430) assert(layout.centered);
+    }
+  }
+  discipline.history = '';
+  discipline.summary = '';
   for (const slot of schedule) {
     const list = await page.locator('[data-schedule]').innerText();
     assert(list.includes(slot.class) && list.includes(slot.startsAt));

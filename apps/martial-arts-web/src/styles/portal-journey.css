@@ -288,6 +288,8 @@ html[data-portal-theme=light] .portal-page .journey {--good:#166446;--gold:#8552
 }
 
 /* Inbox */
+.j-inbox{scroll-margin-top:6rem}
+.journey .j-inbox > button.j-link{min-height:44px}
 .j-mail-tools{display:flex;gap:4px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .j-mail-tools .j-link:disabled{color:var(--portal-muted);cursor:default}
 .portal-page .journey .portal-main .j-inbox h2{font-size:14px;color:var(--portal-muted);letter-spacing:0;margin:20px 0 8px}

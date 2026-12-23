@@ -429,10 +429,10 @@ export class PortalController {
   }
 
   @Get("notifications") @Header("Cache-Control", "no-store, private")
-  async notifications(@Req() request: AuthRequest, @Query("unread") unread?: string) {
+  async notifications(@Req() request: AuthRequest, @Query("unread") unread?: string, @Query("before") before?: string) {
     const secure = bridge(request); const { row } = await this.auth.session(cookie(request, portalCookie(secure, "session")));
     const dependents = await this.auth.dependents(row.userId);
-    return this.announcements.inbox(await this.auth.organizationId(), row.userId, dependents.dependents, unread === "true");
+    return this.announcements.inbox(await this.auth.organizationId(), row.userId, dependents.dependents, unread === "true", before ? parse(uuid, before) : undefined);
   }
 
   @Post("notifications/read/:notificationId") @Header("Cache-Control", "no-store, private")

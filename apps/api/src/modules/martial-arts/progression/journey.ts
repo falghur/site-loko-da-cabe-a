@@ -179,6 +179,19 @@ export function milestonesFor(credits: Credit[], facts: Milestone[], discipline:
   return events.sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
 }
 
+// Periods use the school calendar in sortable YYYY-MM or YYYY form.
+// Only the initial reconciliation may go back before the coverage boundary.
+export function noticePeriods(periods: Set<string>, open: string, since: string, initial: boolean) {
+  const closed = [...periods]
+    .filter((period) => period < open)
+    .sort()
+    .reverse();
+  return closed.map((period, index) => ({
+    period,
+    recover: period >= since || (initial && index === 0),
+  }));
+}
+
 export function summaries(today: string, credits: Credit[], facts: Milestone[], size: 4 | 7) {
   const closed = (day: string) => day.slice(0, size) < today.slice(0, size);
   const periods = new Map<string, { calls: Credit[]; events: Milestone[] }>();

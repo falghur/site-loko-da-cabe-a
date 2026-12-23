@@ -5,6 +5,7 @@ import {
   progress,
   summaries,
   milestonesFor,
+  noticePeriods,
   frequency,
 } from "../src/modules/martial-arts/progression/journey.ts";
 import { ruleInput, feedbackInput } from "../src/modules/martial-arts/progression/journey-management.ts";
@@ -130,4 +131,28 @@ test("contratos recusam atribuição de autoria, nota e limites inválidos", () 
   assert(!feedbackInput.safeParse(entry).success);
   assert(feedbackInput.safeParse({ ...entry, guidance: "Teste" }).success);
   assert(!feedbackInput.safeParse({ ...entry, guidance: "Teste", score: 10 }).success);
+});
+
+test("primeira reconciliação só avisa o último período elegível de cada série", () => {
+  const months = new Set(["2031-02", "2031-12", "2031-10", "2032-01"]);
+  assert.deepEqual(noticePeriods(months, "2031-12", "2031-12", true), [
+    { period: "2031-10", recover: true },
+    { period: "2031-02", recover: false },
+  ]);
+  assert.deepEqual(noticePeriods(new Set(), "2031", "2031", true), []);
+  assert.deepEqual(noticePeriods(new Set(["2027", "2031"]), "2031", "2031", true), [
+    { period: "2027", recover: true },
+  ]);
+});
+
+test("retorno inclui correções e lacunas mesmo sem aviso na série, excluindo períodos abertos", () => {
+  const months = new Set(["2028-09", "2028-10", "2028-10", "2028-12"]);
+  assert.deepEqual(noticePeriods(months, "2028-12", "2028-10", false), [
+    { period: "2028-10", recover: true },
+    { period: "2028-09", recover: false },
+  ]);
+  assert.deepEqual(noticePeriods(new Set(["1995", "2028", "2030"]), "2030", "1995", false), [
+    { period: "2028", recover: true },
+    { period: "1995", recover: true },
+  ]);
 });

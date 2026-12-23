@@ -232,8 +232,9 @@ export class PortalAnnouncements {
     if(!ids.length)return keys;
     const recipients=await this.recipientsFor(org,ids,"academic",true);
     for(const student of ids){
-      if(!recipients.some(r=>r.userId===user&&r.studentId===student))continue;
-      const rows=await periodNotices(this.school,org,student,user);
+      const grant = recipients.find(r => r.userId === user && r.studentId === student);
+      if (!grant) continue;
+      const rows: {key:string;title:string;message:string;href:string}[] = [];
       if(settings.eventNoticesEnabled){
         const events=await this.events.portalEvents(org,student);
         for(const event of events){
@@ -263,20 +264,25 @@ export class PortalAnnouncements {
           message:`${exam.name} · ${String(exam.day).split("-").reverse().join("/")}. Confira os detalhes com o professor.`,
           href:`/portal/alunos/${student}/progresso/`});
       }
-      if(!rows.length)continue;
-      keys.push(...rows.map(r=>student+":"+r.key));
-      await this.school.execute(sql`INSERT INTO platform.portal_notifications
-        (organization_id,recipient_user_id,student_id,category,required_scope,source_key,title,message,href)
-        SELECT ${org},${user},${student},'announcement','academic',n.key,n.title,n.message,n.href
-        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) n(key text,title text,message text,href text)
-        ON CONFLICT DO NOTHING`);
+      await this.school.transaction(async tx => {
+        const periodic = await periodNotices(tx, org, student, user, grant);
+        for (const key of periodic.keys) keys.push(student + ":" + key);
+        for (const row of rows) keys.push(student + ":" + row.key);
+        const pending = rows.concat(periodic.missing);
+        if (!pending.length) return;
+        await tx.execute(sql`INSERT INTO platform.portal_notifications
+          (organization_id,recipient_user_id,student_id,category,required_scope,source_key,title,message,href)
+          SELECT ${org},${user},${student},'announcement','academic',n.key,n.title,n.message,n.href
+          FROM jsonb_to_recordset(${JSON.stringify(pending)}::jsonb) n(key text,title text,message text,href text)
+          ORDER BY n.key ON CONFLICT DO NOTHING`);
+      });
     }
     return keys;
   }
 
-  async inbox(org: string, userId: string, dependents: Dependent[], unreadOnly = false) {
+  private async visibleNotices(org: string, userId: string, dependents: Dependent[]) {
     const allowed = this.allowedScopes(dependents);
-    if (!allowed.size) return { items: [], unreadCount: 0 };
+    if (!allowed.size) return null;
     const settings=await this.generate(org,userId,dependents);
     const academicKeys=await this.academicNotices(org,userId,dependents,settings);
     const studentIds = [...allowed.keys()];
@@ -321,34 +327,54 @@ export class PortalAnnouncements {
           WHERE (platform.portal_notifications.title,platform.portal_notifications.message) IS DISTINCT FROM (excluded.title,excluded.message)`);
       }
     }
-    const { rows } = await this.school.execute(sql`SELECT n.id,n.student_id AS "studentId",s.full_name AS "studentName",n.category,
+    // Filter permissions before counting, pagination and individual or bulk reads.
+    const scopes = [...allowed].flatMap(([id, grants]) => [...grants].map(scope => id + ":" + scope));
+    return sql`SELECT n.id,n.student_id AS "studentId",s.full_name AS "studentName",n.category,
       n.required_scope AS "requiredScope",n.title,n.message,n.href,n.created_at AS "createdAt",n.read_at AS "readAt"
       FROM platform.portal_notifications n JOIN platform.students s ON s.organization_id=n.organization_id AND s.id=n.student_id
       LEFT JOIN platform.portal_announcements a ON a.organization_id=n.organization_id AND a.id=n.announcement_id
       WHERE n.organization_id=${org} AND n.recipient_user_id=${userId} AND n.student_id IN (${sql.join(studentIds.map((id) => sql`${id}::uuid`), sql`, `)})
         AND (n.source_key NOT LIKE 'academic:%' OR (n.student_id::text||':'||n.source_key) IN (SELECT jsonb_array_elements_text(${JSON.stringify(academicKeys)}::jsonb)))
         AND (n.category<>'training' OR (n.student_id::text||':'||n.source_key) IN (SELECT jsonb_array_elements_text(${JSON.stringify(trainingKeys)}::jsonb)))
-        AND (${unreadOnly}::boolean=false OR n.read_at IS NULL) AND (n.announcement_id IS NULL OR
-          (a.state='published' AND a.starts_at<=now() AND (a.expires_at IS NULL OR a.expires_at>now())))
-      ORDER BY n.created_at DESC,n.id DESC LIMIT 200`);
-    const items = rows.filter((row) => allowed.get(String(row.studentId))?.has(String(row.requiredScope)));
-    return { items, unreadCount: items.filter((item) => !item.readAt).length };
+        AND (n.student_id::text||':'||n.required_scope) IN (SELECT jsonb_array_elements_text(${JSON.stringify(scopes)}::jsonb))
+        AND (n.announcement_id IS NULL OR
+          (a.state='published' AND a.starts_at<=now() AND (a.expires_at IS NULL OR a.expires_at>now())))`;
+  }
+
+  async inbox(org: string, userId: string, dependents: Dependent[], unreadOnly = false, before?: string) {
+    const visible = await this.visibleNotices(org, userId, dependents);
+    if (!visible) return { items: [], unreadCount: 0, nextCursor: null };
+    const pageSize = 200;
+    // Resolve the cursor within the authorized set, keeping PostgreSQL timestamp precision.
+    const cursor = before ? sql`AND ("createdAt",id) < (SELECT "createdAt",id FROM visible WHERE id=${before})` : sql``;
+    const {rows} = await this.school.execute(sql`WITH visible AS (${visible})
+      SELECT *, (SELECT count(*)::int FROM visible WHERE "readAt" IS NULL) AS unread
+      FROM visible WHERE (${!unreadOnly} OR "readAt" IS NULL) ${cursor}
+      ORDER BY "createdAt" DESC,id DESC LIMIT ${pageSize + 1}`);
+    const items = rows.slice(0, pageSize).map(({unread, ...item}) => item);
+    return { items, unreadCount: Number(rows[0]?.unread ?? 0),
+      nextCursor: rows.length > pageSize ? String(items.at(-1)?.id) : null };
   }
 
   async markRead(org: string, userId: string, notificationId: string, dependents: Dependent[]) {
-    const inbox = await this.inbox(org, userId, dependents);
-    if (!inbox.items.some((item) => String(item.id) === notificationId)) throw new NotFoundException("Notificação indisponível.");
-    await this.school.execute(sql`UPDATE platform.portal_notifications SET read_at=COALESCE(read_at,now())
-      WHERE organization_id=${org} AND recipient_user_id=${userId} AND id=${notificationId}`);
+    const visible = await this.visibleNotices(org, userId, dependents);
+    if (!visible) throw new NotFoundException("Notificação indisponível.");
+    const {rows} = await this.school.execute(sql`WITH visible AS (${visible})
+      UPDATE platform.portal_notifications SET read_at=coalesce(read_at,now())
+      WHERE organization_id=${org} AND recipient_user_id=${userId} AND id=${notificationId}
+        AND id IN (SELECT id FROM visible) RETURNING id`);
+    if (!rows.length) throw new NotFoundException("Notificação indisponível.");
     return { status: "read" };
   }
 
   async markAllRead(org: string, userId: string, dependents: Dependent[]) {
-    const inbox = await this.inbox(org, userId, dependents);
-    const ids = inbox.items.filter((item) => !item.readAt).map((item) => String(item.id));
-    if (ids.length) await this.school.execute(sql`UPDATE platform.portal_notifications SET read_at=now()
-      WHERE organization_id=${org} AND recipient_user_id=${userId} AND id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
-    return { updated: ids.length };
+    const visible = await this.visibleNotices(org, userId, dependents);
+    if (!visible) return { updated: 0 };
+    const {rows} = await this.school.execute(sql`WITH visible AS (${visible})
+      UPDATE platform.portal_notifications SET read_at=now()
+      WHERE organization_id=${org} AND recipient_user_id=${userId} AND read_at IS NULL
+        AND id IN (SELECT id FROM visible) RETURNING id`);
+    return { updated: rows.length };
   }
 
   private allowedScopes(dependents: Dependent[]) {
@@ -387,11 +413,12 @@ export class PortalAnnouncements {
   async recipientsFor(org: string, studentIds: string[], scope: "academic" | "financial" | "contract", includeGuardians: boolean,guardiansOnly=false) {
     if (!studentIds.length) return [];
     const field = scope === "academic" ? "academic_access" : scope === "financial" ? "financial_access" : "contract_access";
-    const { rows: grants } = await this.core.execute(sql`SELECT DISTINCT pa.user_id AS "userId",pa.student_id AS "studentId",pa.access_kind AS kind,pa.guardian_id AS "guardianId"
+    const { rows: grants } = await this.core.execute(sql`SELECT pa.user_id AS "userId",pa.student_id AS "studentId",pa.access_kind AS kind,pa.guardian_id AS "guardianId",
+        pa.id AS "accessId",pa.created_at::text AS "grantedAt"
       FROM platform.portal_access pa JOIN platform.portal_accounts a ON a.organization_id=pa.organization_id AND a.user_id=pa.user_id AND a.status='active'
       JOIN platform.users u ON u.id=pa.user_id AND u.is_active
       WHERE pa.organization_id=${org} AND pa.student_id IN (${sql.join(studentIds.map((id) => sql`${id}::uuid`), sql`, `)})
-        AND pa.revoked_at IS NULL AND pa.${sql.raw(field)} AND (pa.access_kind='student' OR ${includeGuardians}) AND (NOT ${guardiansOnly} OR pa.access_kind<>'student')`);
+        AND pa.revoked_at IS NULL AND pa.${sql.raw(field)} AND (pa.access_kind='student' OR ${includeGuardians}) AND (NOT ${guardiansOnly} OR pa.access_kind<>'student') ORDER BY pa.created_at,pa.id`);
     const guardianGrants = grants.filter((grant) => grant.kind === "guardian" || grant.kind === "payer");
     const validGuardians = new Set<string>();
     if (guardianGrants.length) {
@@ -411,7 +438,7 @@ export class PortalAnnouncements {
     }
     return grants.filter((grant) => grant.kind === "student" ? !ownMinorIds.has(String(grant.studentId))
       : (grant.kind === "guardian" || grant.kind === "payer") && validGuardians.has(`${grant.userId}:${grant.studentId}`))
-      .map((grant) => ({ userId: String(grant.userId), studentId: String(grant.studentId) }));
+      .map((grant) => ({ userId: String(grant.userId), studentId: String(grant.studentId), accessId: String(grant.accessId), grantedAt: String(grant.grantedAt) }));
   }
 
   async generate(org: string, userId: string, dependents: Dependent[], since: Date | null = null) {

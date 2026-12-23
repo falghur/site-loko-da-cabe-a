@@ -622,6 +622,32 @@ try {
       if (name === "frequencia") await capture("claro-1440");
       await mobile();
     }
+    // Equal timestamps exercise the UUID tie-breaker across pages, including unread-only.
+    await fixture(2, q => q(`INSERT INTO platform.portal_notifications
+      (organization_id,recipient_user_id,student_id,category,required_scope,source_key,title,message,href)
+      SELECT $1,$2,$3,'announcement','academic','page-'||n,'Aviso de teste '||n,'Teste de histórico','/portal/'
+      FROM generate_series(1,235) n`, user, person));
+    await open(routes.avisos);
+    await unread.click();
+    await el('.portal-unread[aria-checked="true"]').waitFor();
+    const older = page.getByRole("button", { name: /Ver avisos anteriores/ });
+    const newer = page.getByRole("button", { name: /Avisos mais recentes/ });
+    const titles = el(".j-letter strong");
+    const firstBatch = await titles.allTextContents();
+    assert.equal(firstBatch.length, 200);
+    await older.focus();
+    await page.keyboard.press("Enter");
+    await newer.waitFor();
+    await fit("segunda página de avisos");
+    assert.equal(await titles.count(), 35);
+    assert.equal(new Set([...firstBatch, ...await titles.allTextContents()]).size, 235);
+    await el(".j-read button").first().click();
+    await page.waitForFunction(() => document.querySelectorAll(".j-letter").length === 34);
+    await newer.click();
+    await older.waitFor();
+    await el(".j-mail-tools .j-link").click();
+    await el(".j-inbox .portal-empty").waitFor();
+    console.log("235 avisos, paginação e leitura global");
     await el(".portal-account-menu summary").click();
     await el(".portal-account-menu button").click();
     await page.waitForURL("**/portal/login/");
